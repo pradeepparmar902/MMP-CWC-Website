@@ -141,9 +141,9 @@ function MasterSelectInput({
 }
 
 const DEFAULT_COMPOSITE_SUBFIELDS = [
-  { label: "Name", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false },
-  { label: "Father Name", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false },
-  { label: "Surname", type: "dropdown", masterKey: "surnames", supportTableId: "", sourceColumn: "", options: [], allowOther: true }
+  { label: "Name", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false, hidden: false },
+  { label: "Father Name", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false, hidden: false },
+  { label: "Surname", type: "dropdown", masterKey: "surnames", supportTableId: "", sourceColumn: "", options: [], allowOther: true, hidden: false }
 ];
 
 const normalizeCompositeSubFields = (rawList) => {
@@ -159,7 +159,8 @@ const normalizeCompositeSubFields = (rawList) => {
         supportTableId: "",
         sourceColumn: "",
         options: [],
-        allowOther: false
+        allowOther: false,
+        hidden: false
       };
     }
     return {
@@ -170,7 +171,8 @@ const normalizeCompositeSubFields = (rawList) => {
       sourceColumn: item?.sourceColumn || "",
       options: Array.isArray(item?.options) ? [...item.options] : [],
       inlineOptionsText: Array.isArray(item?.options) ? item.options.join(", ") : item?.inlineOptionsText || "",
-      allowOther: Boolean(item?.allowOther)
+      allowOther: Boolean(item?.allowOther),
+      hidden: Boolean(item?.hidden)
     };
   });
 };
@@ -185,7 +187,9 @@ function CompositeSubFieldsInput({
   required = false,
   resolveSubFieldOptions
 }) {
-  const items = normalizeCompositeSubFields(subFields);
+  const allItems = normalizeCompositeSubFields(subFields);
+  const visibleOnly = allItems.filter((it) => !it.hidden);
+  const items = visibleOnly.length > 0 ? visibleOnly : allItems;
   const sep = separator !== undefined && separator !== null ? String(separator) : " ";
 
   const toTitleCase = (str) =>
@@ -2641,7 +2645,8 @@ export default function MatrimonyPage({ onBack }) {
             supportTableId: isDd ? sf.supportTableId || "" : "",
             sourceColumn: isDd ? sf.sourceColumn || "" : "",
             options: isDd && !sf.masterKey && !sf.supportTableId ? sfInlineOpts : [],
-            allowOther: isDd ? Boolean(sf.allowOther) : false
+            allowOther: isDd ? Boolean(sf.allowOther) : false,
+            hidden: Boolean(sf.hidden)
           };
         })
       : [];
@@ -6966,17 +6971,20 @@ export default function MatrimonyPage({ onBack }) {
                             sf.type === "dropdown"
                               ? getLinkedTableForSource(sf.masterKey, sf.supportTableId)
                               : null;
+                          const visibleCount = subList.filter((x) => !x.hidden).length;
+                          const isLastVisible = !sf.hidden && visibleCount <= 1;
                           return (
                             <div
                               key={idx}
                               style={{
-                                background: "#FFFFFF",
-                                border: "1px solid #BAE6FD",
+                                background: sf.hidden ? "#F8FAFC" : "#FFFFFF",
+                                border: sf.hidden ? "1px dashed #CBD5E1" : "1px solid #BAE6FD",
                                 borderRadius: 8,
                                 padding: "8px 10px",
                                 display: "flex",
                                 flexDirection: "column",
-                                gap: 8
+                                gap: 8,
+                                opacity: sf.hidden ? 0.72 : 1
                               }}
                             >
                               <div
@@ -6989,7 +6997,10 @@ export default function MatrimonyPage({ onBack }) {
                               >
                                 <div className="mat-field">
                                   <label className="mat-label" style={{ fontSize: "0.72rem" }}>
-                                    Sub-Field #{idx + 1} Label *
+                                    Sub-Field #{idx + 1} Label *{" "}
+                                    {sf.hidden && (
+                                      <span style={{ color: "#92400E", fontWeight: 700 }}>(Hidden)</span>
+                                    )}
                                   </label>
                                   <input
                                     className="mat-input"
@@ -7013,16 +7024,41 @@ export default function MatrimonyPage({ onBack }) {
                                     <option value="dropdown">Dropdown (Master Data)</option>
                                   </select>
                                 </div>
-                                <button
-                                  type="button"
-                                  className="mat-btn mat-btn-danger mat-btn-sm"
-                                  disabled={subList.length <= 2}
-                                  title="Remove Sub-Field (min 2 required)"
-                                  style={{ padding: "6px 8px", fontSize: "0.76rem", opacity: subList.length <= 2 ? 0.45 : 1 }}
-                                  onClick={() => removeSubAt(idx)}
-                                >
-                                  🗑️
-                                </button>
+                                <div style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>
+                                  <button
+                                    type="button"
+                                    className="mat-btn mat-btn-outline mat-btn-sm"
+                                    disabled={isLastVisible}
+                                    title={
+                                      sf.hidden
+                                        ? "Unhide this sub-field on the form"
+                                        : isLastVisible
+                                        ? "At least 1 sub-field must remain visible"
+                                        : "Hide this sub-field (keeps settings saved)"
+                                    }
+                                    style={{
+                                      padding: "6px 8px",
+                                      fontSize: "0.76rem",
+                                      borderColor: sf.hidden ? "#0D4B5E" : "#CBD5E1",
+                                      color: sf.hidden ? "#0D4B5E" : "#475569",
+                                      background: sf.hidden ? "#E0F2FE" : "#FFFFFF",
+                                      opacity: isLastVisible ? 0.45 : 1
+                                    }}
+                                    onClick={() => updateSubAt(idx, { hidden: !sf.hidden })}
+                                  >
+                                    {sf.hidden ? "👁️ Unhide" : "🙈 Hide"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="mat-btn mat-btn-danger mat-btn-sm"
+                                    disabled={subList.length <= 2}
+                                    title="Remove Sub-Field (min 2 required)"
+                                    style={{ padding: "6px 8px", fontSize: "0.76rem", opacity: subList.length <= 2 ? 0.45 : 1 }}
+                                    onClick={() => removeSubAt(idx)}
+                                  >
+                                    🗑️
+                                  </button>
+                                </div>
                               </div>
 
                               {sf.type === "dropdown" && (
