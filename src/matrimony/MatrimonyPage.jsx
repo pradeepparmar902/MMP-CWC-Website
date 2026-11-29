@@ -141,9 +141,9 @@ function MasterSelectInput({
 }
 
 const DEFAULT_COMPOSITE_SUBFIELDS = [
-  { label: "Name", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false, hidden: false },
-  { label: "Father Name", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false, hidden: false },
-  { label: "Surname", type: "dropdown", masterKey: "surnames", supportTableId: "", sourceColumn: "", options: [], allowOther: true, hidden: false }
+  { label: "Name", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false, hidden: false, syncToField: "" },
+  { label: "Father Name", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false, hidden: false, syncToField: "" },
+  { label: "Surname", type: "dropdown", masterKey: "surnames", supportTableId: "", sourceColumn: "", options: [], allowOther: true, hidden: false, syncToField: "" }
 ];
 
 const normalizeCompositeSubFields = (rawList) => {
@@ -160,7 +160,8 @@ const normalizeCompositeSubFields = (rawList) => {
         sourceColumn: "",
         options: [],
         allowOther: false,
-        hidden: false
+        hidden: false,
+        syncToField: ""
       };
     }
     return {
@@ -172,7 +173,8 @@ const normalizeCompositeSubFields = (rawList) => {
       options: Array.isArray(item?.options) ? [...item.options] : [],
       inlineOptionsText: Array.isArray(item?.options) ? item.options.join(", ") : item?.inlineOptionsText || "",
       allowOther: Boolean(item?.allowOther),
-      hidden: Boolean(item?.hidden)
+      hidden: Boolean(item?.hidden),
+      syncToField: item?.syncToField || ""
     };
   });
 };
@@ -264,12 +266,22 @@ function CompositeSubFieldsInput({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, subSig, sep, autoTitleCase]);
 
+  const buildSyncedMap = (arr) => {
+    const map = {};
+    items.forEach((subCfg, idx) => {
+      if (subCfg?.syncToField) {
+        map[subCfg.syncToField] = formatPartForCombine(arr[idx], idx);
+      }
+    });
+    return map;
+  };
+
   const handlePartChange = (idx, nextText) => {
     const nextParts = [...parts];
     while (nextParts.length < items.length) nextParts.push("");
     nextParts[idx] = nextText;
     setParts(nextParts);
-    onChange(combine(nextParts));
+    onChange(combine(nextParts), buildSyncedMap(nextParts));
   };
 
   const handlePartBlur = (idx) => {
@@ -277,7 +289,7 @@ function CompositeSubFieldsInput({
     const nextParts = [...parts];
     nextParts[idx] = toTitleCase(nextParts[idx] || "");
     setParts(nextParts);
-    onChange(combine(nextParts));
+    onChange(combine(nextParts), buildSyncedMap(nextParts));
   };
 
   const combinedPreview = combine(parts);
@@ -1723,7 +1735,13 @@ export default function MatrimonyPage({ onBack }) {
             </label>
             <CompositeSubFieldsInput
               value={val || ""}
-              onChange={setVal}
+              onChange={(combined, syncedMap = {}) => {
+                setForm((prev) => ({
+                  ...prev,
+                  ...syncedMap,
+                  customFields: { ...(prev.customFields || {}), [cf.id]: combined }
+                }));
+              }}
               subFields={Array.isArray(cf.subFields) && cf.subFields.length >= 2 ? cf.subFields : DEFAULT_COMPOSITE_SUBFIELDS}
               separator={cf.subFieldSeparator !== undefined ? cf.subFieldSeparator : " "}
               autoTitleCase={cf.autoTitleCase !== false}
@@ -1969,15 +1987,35 @@ export default function MatrimonyPage({ onBack }) {
     return fallbackLabel;
   };
 
+  const isSurnameSyncedFromComposite = useMemo(() => {
+    const fnCfg = activeFieldConfig?.fullName;
+    if (fnCfg?.type === "composite" && Array.isArray(fnCfg.subFields)) {
+      if (normalizeCompositeSubFields(fnCfg.subFields).some((sf) => !sf.hidden && sf.syncToField === "surname")) {
+        return true;
+      }
+    }
+    return activeCustomFields.some(
+      (cf) =>
+        cf.type === "composite" &&
+        Array.isArray(cf.subFields) &&
+        normalizeCompositeSubFields(cf.subFields).some((sf) => !sf.hidden && sf.syncToField === "surname")
+    );
+  }, [activeFieldConfig, activeCustomFields]);
+
+  const isCoreLockedField = (fieldKey) => {
+    if (fieldKey === "surname" && isSurnameSyncedFromComposite) return false;
+    return CORE_LOCKED_FIELDS.has(fieldKey);
+  };
+
   const isBuiltInRequired = (fieldKey, defaultReq = false) => {
-    if (CORE_LOCKED_FIELDS.has(fieldKey)) return true;
+    if (isCoreLockedField(fieldKey)) return true;
     const cfg = activeFieldConfig?.[fieldKey];
     if (cfg && typeof cfg.required === "boolean") return cfg.required;
     return defaultReq;
   };
 
   const isFieldHidden = (fieldKey) => {
-    if (CORE_LOCKED_FIELDS.has(fieldKey)) return false;
+    if (isCoreLockedField(fieldKey)) return false;
     return Boolean(activeFieldConfig?.[fieldKey]?.hidden);
   };
 
@@ -2305,7 +2343,7 @@ export default function MatrimonyPage({ onBack }) {
   };
 
   const handleHideField = (fieldKey) => {
-    if (CORE_LOCKED_FIELDS.has(fieldKey)) return;
+    if (isCoreLockedField(fieldKey)) return;
     setFieldConfigDraft((prev) => ({
       ...prev,
       [fieldKey]: { ...(prev[fieldKey] || {}), hidden: true }
@@ -2646,7 +2684,8 @@ export default function MatrimonyPage({ onBack }) {
             sourceColumn: isDd ? sf.sourceColumn || "" : "",
             options: isDd && !sf.masterKey && !sf.supportTableId ? sfInlineOpts : [],
             allowOther: isDd ? Boolean(sf.allowOther) : false,
-            hidden: Boolean(sf.hidden)
+            hidden: Boolean(sf.hidden),
+            syncToField: sf.syncToField || ""
           };
         })
       : [];
@@ -2731,7 +2770,7 @@ export default function MatrimonyPage({ onBack }) {
           visibility: quickFieldDraft.visibility || existingCfg.visibility || "public",
           filterable: Boolean(quickFieldDraft.filterable),
           colSpan: quickFieldDraft.colSpan || "1",
-          ...(!CORE_LOCKED_FIELDS.has(editingModalFieldKey) ? { required: Boolean(quickFieldDraft.required) } : {}),
+          ...(!isCoreLockedField(editingModalFieldKey) ? { required: Boolean(quickFieldDraft.required) } : {}),
           ...(!isFixedSpecial
             ? {
                 type: quickFieldDraft.type || "text",
@@ -2822,8 +2861,8 @@ export default function MatrimonyPage({ onBack }) {
       ...Object.values(DEFAULT_SECTION_FIELD_ORDER).flat(),
       ...activeCustomFields.map((f) => f.id)
     ];
-    return allKeys.filter((k) => !CORE_LOCKED_FIELDS.has(k) && Boolean(activeFieldConfig?.[k]?.hidden));
-  }, [activeFieldConfig, activeCustomFields]);
+    return allKeys.filter((k) => !isCoreLockedField(k) && Boolean(activeFieldConfig?.[k]?.hidden));
+  }, [activeFieldConfig, activeCustomFields, isSurnameSyncedFromComposite]);
 
   const getMasterKeyLabel = (k) => {
     const prettyMap = {
@@ -3141,7 +3180,13 @@ export default function MatrimonyPage({ onBack }) {
           </label>
           <CompositeSubFieldsInput
             value={val}
-            onChange={(combined) => setForm({ ...form, [fieldKey]: combined })}
+            onChange={(combined, syncedMap = {}) => {
+              setForm((prev) => ({
+                ...prev,
+                ...syncedMap,
+                [fieldKey]: combined
+              }));
+            }}
             subFields={Array.isArray(cfg.subFields) && cfg.subFields.length >= 2 ? cfg.subFields : DEFAULT_COMPOSITE_SUBFIELDS}
             separator={cfg.subFieldSeparator !== undefined ? cfg.subFieldSeparator : " "}
             autoTitleCase={cfg.autoTitleCase !== false}
@@ -3219,7 +3264,7 @@ export default function MatrimonyPage({ onBack }) {
         );
       }
 
-      const isCore = CORE_LOCKED_FIELDS.has(fieldKey);
+      const isCore = isCoreLockedField(fieldKey);
       const isEditingThis = editingFieldKey === fieldKey;
       const isDragging = dragFieldInfo?.sectionKey === sectionKey && dragFieldInfo?.idx === idx;
       const isDragOver =
@@ -7148,6 +7193,51 @@ export default function MatrimonyPage({ onBack }) {
                                   </label>
                                 </div>
                               )}
+
+                              {/* Link / Auto-Sync this sub-field to a Database / Reporting field (e.g. Surname) */}
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 8,
+                                  flexWrap: "wrap",
+                                  paddingTop: 4,
+                                  borderTop: "1px dashed #E2E8F0"
+                                }}
+                              >
+                                <span style={{ fontSize: "0.72rem", fontWeight: 600, color: "#0D4B5E" }}>
+                                  🔗 Sync to Database / Report Field:
+                                </span>
+                                <select
+                                  className="mat-select"
+                                  style={{ width: "auto", padding: "4px 8px", fontSize: "0.75rem" }}
+                                  value={sf.syncToField || ""}
+                                  onChange={(e) => updateSubAt(idx, { syncToField: e.target.value })}
+                                >
+                                  <option value="">-- None (Combined Only) --</option>
+                                  <option value="surname">Surname (Database &amp; Surname-Wise Reports)</option>
+                                  <option value="fatherName">Father&apos;s Name</option>
+                                  <option value="motherName">Mother&apos;s Name</option>
+                                  <option value="gotra">Gotra / Kuldevi</option>
+                                  <option value="nativeVillage">Native Village (Vatan)</option>
+                                  <option value="city">Current City</option>
+                                  <option value="mosal">Mosal</option>
+                                </select>
+                                {sf.syncToField === "surname" && (
+                                  <span
+                                    style={{
+                                      fontSize: "0.71rem",
+                                      fontWeight: 700,
+                                      color: "#166534",
+                                      background: "#DCFCE7",
+                                      padding: "2px 8px",
+                                      borderRadius: 999
+                                    }}
+                                  >
+                                    ✓ Auto-fills DB Surname &amp; unlocks hiding standalone Surname card
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           );
                         })}
