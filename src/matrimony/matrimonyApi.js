@@ -1491,3 +1491,235 @@ export const exportSingleBiodataPdf = (p, customFields = [], supportTables = [],
 
   doc.save(`${p.profileId || "Biodata"}_${(p.surname || "Profile").replace(/\s+/g, "_")}.pdf`);
 };
+
+const formatWhatsAppPhone = (mobile = "") => {
+  const digits = String(mobile || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length > 10) return digits;
+  return digits;
+};
+
+export const buildProposedMatchesWhatsAppText = (
+  baseProfile,
+  matchedProfiles = [],
+  customFields = [],
+  supportTables = [],
+  masterTables = {}
+) => {
+  const list = Array.isArray(matchedProfiles) ? matchedProfiles.filter(Boolean) : [];
+  if (list.length === 0) return "";
+  const expanded = expandCustomFieldDescriptors(customFields, supportTables, masterTables);
+
+  const recipientName = baseProfile?.fullName || baseProfile?.profileId || "Candidate";
+  const lines = [
+    `🙏 *Namaste ${recipientName}*,`,
+    `Here ${list.length === 1 ? "is a proposed matrimony match" : `are ${list.length} proposed matrimony matches`} selected for *${baseProfile?.fullName || "-"} (${baseProfile?.profileId || "-"})* from Community Matrimony Portal:`,
+    ""
+  ];
+
+  list.forEach((p, idx) => {
+    const age = calculateAge(p.dob) ?? "-";
+    lines.push(`━━━━━━━━━━━━━━━━━━`);
+    lines.push(`*${idx + 1}. ${p.fullName || "-"} (${p.profileId || "-"})*`);
+    if (p.surname) lines.push(`• *Surname:* ${p.surname}`);
+    if (p.gender) lines.push(`• *Gender:* ${p.gender}`);
+    lines.push(`• *Age / DOB:* ${age} Yrs (${p.dob || "-"})`);
+    if (p.height) lines.push(`• *Height:* ${p.height}`);
+    if (p.maritalStatus) lines.push(`• *Marital Status:* ${p.maritalStatus}`);
+    if (p.education) lines.push(`• *Education:* ${p.education}`);
+    if (p.occupation) lines.push(`• *Occupation:* ${p.occupation}`);
+    if (p.company) lines.push(`• *Company / Business:* ${p.company}`);
+    if (p.income) lines.push(`• *Annual Income:* ${p.income}`);
+    if (p.nativeVillage) lines.push(`• *Native Village (Vatan):* ${p.nativeVillage}`);
+    if (p.mosal) lines.push(`• *Mosal:* ${p.mosal}`);
+    if (p.gotra) lines.push(`• *Gotra / Kuldevi:* ${p.gotra}`);
+    if (p.city) lines.push(`• *Current City:* ${p.city}${p.isNri ? " (NRI)" : ""}`);
+    if (p.diet) lines.push(`• *Diet:* ${p.diet}`);
+    if (p.fatherName) lines.push(`• *Father:* ${p.fatherName}`);
+    if (p.motherName) lines.push(`• *Mother:* ${p.motherName}`);
+    if (p.siblings) lines.push(`• *Siblings:* ${p.siblings}`);
+    if (p.managedBy) lines.push(`• *Profile Managed By:* ${p.managedBy}`);
+    if (p.mobile) lines.push(`• *Contact:* ${p.mobile}`);
+
+    expanded.forEach((desc) => {
+      const val = p.customFields?.[desc.key];
+      if (val === undefined || val === null || val === "" || (Array.isArray(val) && val.length === 0)) return;
+      const display = Array.isArray(val)
+        ? val.join(", ")
+        : typeof val === "boolean"
+        ? val
+          ? "Yes"
+          : "No"
+        : desc.type === "file"
+        ? "File Attached"
+        : String(val);
+      if (display && display !== "-") {
+        lines.push(`• *${desc.labelEn || desc.key}:* ${display}`);
+      }
+    });
+
+    if (p.notes) lines.push(`• *Notes:* ${p.notes}`);
+    lines.push("");
+  });
+
+  lines.push(`Please review and let us know if you would like to proceed.`);
+  lines.push(`— *Community Matrimony Committee*`);
+  return lines.join("\n");
+};
+
+export const openProposedMatchesWhatsAppText = (
+  baseProfile,
+  matchedProfiles = [],
+  customFields = [],
+  supportTables = [],
+  masterTables = {}
+) => {
+  const text = buildProposedMatchesWhatsAppText(
+    baseProfile,
+    matchedProfiles,
+    customFields,
+    supportTables,
+    masterTables
+  );
+  if (!text) return { ok: false, reason: "No matches selected." };
+  const phone = formatWhatsAppPhone(baseProfile?.mobile);
+  const url = phone
+    ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
+    : `https://wa.me/?text=${encodeURIComponent(text)}`;
+  window.open(url, "_blank", "noopener,noreferrer");
+  return { ok: true, hasPhone: Boolean(phone) };
+};
+
+export const shareOrSendProposedMatchesPdf = async (
+  baseProfile,
+  matchedProfiles = [],
+  customFields = [],
+  supportTables = [],
+  masterTables = {}
+) => {
+  const list = Array.isArray(matchedProfiles) ? matchedProfiles.filter(Boolean) : [];
+  if (list.length === 0) return { ok: false, reason: "No matches selected." };
+
+  const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+  const expanded = expandCustomFieldDescriptors(customFields, supportTables, masterTables);
+  const baseLabel = `${baseProfile?.fullName || "Candidate"} (${baseProfile?.profileId || "-"})`;
+
+  list.forEach((p, idx) => {
+    if (idx > 0) doc.addPage();
+    const age = calculateAge(p.dob) ?? "-";
+
+    // Header Banner
+    doc.setFillColor(13, 75, 94);
+    doc.rect(0, 0, 595, 82, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(16);
+    doc.text(
+      list.length > 1
+        ? `PROPOSED MATCH ${idx + 1} OF ${list.length} — COMMUNITY MATRIMONY`
+        : "PROPOSED MATCH BIODATA — COMMUNITY MATRIMONY",
+      40,
+      32
+    );
+    doc.setFontSize(10);
+    doc.text(`Prepared For: ${baseLabel}`, 40, 51);
+    doc.text(`Match Profile ID: ${p.profileId || ""}   |   Status: ${(p.status || "approved").toUpperCase()}`, 40, 67);
+
+    // Optional Photo (if inline base64 data URL)
+    const hasInlinePhoto = Boolean(p.photo && String(p.photo).startsWith("data:image"));
+    if (hasInlinePhoto) {
+      try {
+        doc.addImage(p.photo, "JPEG", 445, 98, 110, 125);
+        doc.setDrawColor(217, 119, 6);
+        doc.rect(445, 98, 110, 125);
+      } catch {}
+    }
+
+    const rows = [
+      ["Full Name", p.fullName || "-"],
+      ["Surname", p.surname || "-"],
+      ["Gender", p.gender || "-"],
+      ["Date of Birth / Age", `${p.dob || "-"} (${age} Yrs)`],
+      ["Height", p.height || "-"],
+      ["Marital Status", p.maritalStatus || "-"],
+      ["Diet", p.diet || "-"],
+      ["Native Village (Vatan)", p.nativeVillage || "-"],
+      ["Mosal Surname & Village", p.mosal || "-"],
+      ["Gotra / Kuldevi", p.gotra || "-"],
+      ["Current City", `${p.city || "-"}${p.isNri ? " (NRI)" : ""}`],
+      ["Education", p.education || "-"],
+      ["Occupation", p.occupation || "-"],
+      ["Company / Business", p.company || "-"],
+      ["Annual Income", p.income || "-"],
+      ["Father's Name & Occupation", p.fatherName || "-"],
+      ["Mother's Name", p.motherName || "-"],
+      ["Siblings", p.siblings || "-"],
+      ["Managed By", p.managedBy || "-"],
+      ["Mobile / WhatsApp", p.mobile || "-"],
+      ["Email", p.email || "-"],
+      ...expanded.map((desc) => {
+        const val = p.customFields?.[desc.key];
+        const display = Array.isArray(val)
+          ? val.join(", ") || "-"
+          : typeof val === "boolean"
+          ? val
+            ? "Yes"
+            : "No"
+          : desc.type === "file" && val
+          ? "File Attached"
+          : val || "-";
+        return [desc.labelEn || desc.key, String(display)];
+      }),
+      ["Additional Notes", p.notes || "-"]
+    ];
+
+    autoTable(doc, {
+      startY: 98,
+      margin: { right: hasInlinePhoto ? 170 : 40 },
+      body: rows,
+      theme: "grid",
+      styles: { fontSize: 9.5, cellPadding: 5.5 },
+      columnStyles: {
+        0: { fontStyle: "bold", fillColor: [240, 253, 244], textColor: [20, 83, 45], cellWidth: 155 }
+      }
+    });
+  });
+
+  const safeBaseId = (baseProfile?.profileId || "Candidate").replace(/[^a-zA-Z0-9_-]/g, "");
+  const fileName =
+    list.length === 1
+      ? `Match_${list[0].profileId || "Profile"}_for_${safeBaseId}.pdf`
+      : `Proposed_${list.length}_Matches_for_${safeBaseId}.pdf`;
+
+  const summaryList = list.map((p, i) => `${i + 1}. ${p.fullName || "-"} (${p.profileId || "-"})`).join("\n");
+  const coverMsg = `🙏 Namaste ${baseProfile?.fullName || ""},\n\nPlease find attached the PDF biodata for ${
+    list.length === 1 ? "the proposed match" : `${list.length} proposed matches`
+  } selected for ${baseLabel}:\n${summaryList}\n\n— Community Matrimony Committee`;
+
+  // Mobile native share with PDF attachment (lets user pick WhatsApp directly on iOS / Android!)
+  try {
+    const pdfBlob = doc.output("blob");
+    const pdfFile = new File([pdfBlob], fileName, { type: "application/pdf" });
+    if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+      await navigator.share({
+        title: fileName,
+        text: coverMsg,
+        files: [pdfFile]
+      });
+      return { ok: true, mode: "native-share", fileName };
+    }
+  } catch (err) {
+    if (err && err.name === "AbortError") {
+      return { ok: false, cancelled: true };
+    }
+  }
+
+  // Desktop fallback: download PDF + open WhatsApp Web to the Selected Candidate's chat with cover note
+  doc.save(fileName);
+  const phone = formatWhatsAppPhone(baseProfile?.mobile);
+  const url = phone
+    ? `https://wa.me/${phone}?text=${encodeURIComponent(coverMsg)}`
+    : `https://wa.me/?text=${encodeURIComponent(coverMsg)}`;
+  window.open(url, "_blank", "noopener,noreferrer");
+  return { ok: true, mode: "download-and-wa", fileName, hasPhone: Boolean(phone) };
+};

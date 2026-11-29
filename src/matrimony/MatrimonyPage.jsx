@@ -22,7 +22,9 @@ import {
   getStoredAdminAuth,
   importProfilesFromSpreadsheet,
   loadMatrimonyData,
+  openProposedMatchesWhatsAppText,
   saveMatrimonyData,
+  shareOrSendProposedMatchesPdf,
   signInMatrimonyAdmin,
   signOutMatrimonyAdmin,
   uploadMatrimonyPhoto
@@ -458,6 +460,8 @@ export default function MatrimonyPage({ onBack }) {
   // Admin 3-Column Matchmaker state (multi-select arrays; empty = All)
   const [matchBaseId, setMatchBaseId] = useState("");
   const [matchSelectedId, setMatchSelectedId] = useState("");
+  const [matchCheckedIds, setMatchCheckedIds] = useState([]);
+  const [matchShareNotice, setMatchShareNotice] = useState("");
   const [matchGender, setMatchGender] = useState("Opposite");
   const [matchAgeBuckets, setMatchAgeBuckets] = useState([]);
   const [matchMinAge, setMatchMinAge] = useState("");
@@ -1153,8 +1157,64 @@ export default function MatrimonyPage({ onBack }) {
   const openInMatcher = (profileId) => {
     setMatchBaseId(profileId);
     setMatchSelectedId("");
+    setMatchCheckedIds([]);
     setMatchGender("Opposite");
     setActiveTab("adminMatcher");
+  };
+
+  const checkedMatchProfiles = useMemo(() => {
+    if (!matchCheckedIds.length) return [];
+    const set = new Set(matchCheckedIds);
+    return matchCandidates.filter((p) => set.has(p.profileId));
+  }, [matchCandidates, matchCheckedIds]);
+
+  const toggleMatchChecked = (profileId) => {
+    setMatchCheckedIds((prev) =>
+      prev.includes(profileId) ? prev.filter((id) => id !== profileId) : [...prev, profileId]
+    );
+  };
+
+  const flashMatchShareNotice = (msg) => {
+    setMatchShareNotice(msg);
+    setTimeout(() => setMatchShareNotice(""), 6000);
+  };
+
+  const handleSendMatchesWhatsAppText = (profilesToSend) => {
+    if (!matchBaseProfile || !profilesToSend?.length) return;
+    const res = openProposedMatchesWhatsAppText(
+      matchBaseProfile,
+      profilesToSend,
+      activeCustomFields,
+      activeSupportTables,
+      activeMasterTables
+    );
+    if (res?.ok) {
+      flashMatchShareNotice(
+        res.hasPhone
+          ? `✅ Opened WhatsApp chat for ${matchBaseProfile.fullName} with ${profilesToSend.length} match(es) as text.`
+          : `✅ Opened WhatsApp with ${profilesToSend.length} match(es). Select ${matchBaseProfile.fullName} in WhatsApp (no mobile saved on profile).`
+      );
+    }
+  };
+
+  const handleSendMatchesWhatsAppPdf = async (profilesToSend) => {
+    if (!matchBaseProfile || !profilesToSend?.length) return;
+    const res = await shareOrSendProposedMatchesPdf(
+      matchBaseProfile,
+      profilesToSend,
+      activeCustomFields,
+      activeSupportTables,
+      activeMasterTables
+    );
+    if (res?.ok) {
+      if (res.mode === "native-share") {
+        flashMatchShareNotice(`✅ Shared PDF (${res.fileName}) via device share sheet.`);
+      } else {
+        flashMatchShareNotice(
+          `📄 Downloaded "${res.fileName}" and opened WhatsApp for ${matchBaseProfile.fullName}. Attach the downloaded PDF in the chat!`
+        );
+      }
+    }
   };
 
   const handlePhotoUpload = async (e) => {
@@ -5953,6 +6013,7 @@ export default function MatrimonyPage({ onBack }) {
                         onChange={(e) => {
                           setMatchBaseId(e.target.value);
                           setMatchSelectedId("");
+                          setMatchCheckedIds([]);
                         }}
                       >
                         {(store.profiles || []).map((p) => {
@@ -6400,6 +6461,92 @@ export default function MatrimonyPage({ onBack }) {
                     </div>
 
                     {matcherOpenSections.list && (
+                    <>
+                    {/* Multi-Select & WhatsApp Batch Send Toolbar */}
+                    {matchCandidates.length > 0 && matchBaseProfile && (
+                      <div
+                        style={{
+                          padding: "8px 10px",
+                          background: "#FEF9E7",
+                          borderBottom: "1px solid #FDE68A",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 6
+                        }}
+                      >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <span style={{ fontSize: "0.74rem", fontWeight: 700, color: "#92400E" }}>
+                            ☑ {checkedMatchProfiles.length} selected for {matchBaseProfile.fullName?.split(" ")[0] || matchBaseProfile.profileId}
+                          </span>
+                          <div style={{ display: "inline-flex", gap: 4 }}>
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-outline mat-btn-sm"
+                              style={{ padding: "2px 7px", fontSize: "0.7rem" }}
+                              onClick={() => setMatchCheckedIds(matchCandidates.map((c) => c.profileId))}
+                            >
+                              Select All
+                            </button>
+                            {checkedMatchProfiles.length > 0 && (
+                              <button
+                                type="button"
+                                className="mat-btn mat-btn-outline mat-btn-sm"
+                                style={{ padding: "2px 7px", fontSize: "0.7rem" }}
+                                onClick={() => setMatchCheckedIds([])}
+                              >
+                                Clear
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-success mat-btn-sm"
+                            style={{ flex: 1, minWidth: 115, padding: "5px 8px", fontSize: "0.74rem", justifyContent: "center" }}
+                            disabled={checkedMatchProfiles.length === 0}
+                            title={
+                              checkedMatchProfiles.length === 0
+                                ? "Tick 1 or more Proposed Matches below first"
+                                : `Send ${checkedMatchProfiles.length} selected match(es) to ${matchBaseProfile.fullName} on WhatsApp as text`
+                            }
+                            onClick={() => handleSendMatchesWhatsAppText(checkedMatchProfiles)}
+                          >
+                            💬 WhatsApp Text ({checkedMatchProfiles.length})
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-teal mat-btn-sm"
+                            style={{ flex: 1, minWidth: 115, padding: "5px 8px", fontSize: "0.74rem", justifyContent: "center" }}
+                            disabled={checkedMatchProfiles.length === 0}
+                            title={
+                              checkedMatchProfiles.length === 0
+                                ? "Tick 1 or more Proposed Matches below first"
+                                : `Send ${checkedMatchProfiles.length} selected match(es) to ${matchBaseProfile.fullName} as combined PDF`
+                            }
+                            onClick={() => handleSendMatchesWhatsAppPdf(checkedMatchProfiles)}
+                          >
+                            📄 Send PDF ({checkedMatchProfiles.length})
+                          </button>
+                        </div>
+                        {matchShareNotice && (
+                          <div
+                            style={{
+                              fontSize: "0.72rem",
+                              background: "#DCFCE7",
+                              color: "#166534",
+                              border: "1px solid #86EFAC",
+                              borderRadius: 6,
+                              padding: "5px 8px",
+                              lineHeight: 1.35
+                            }}
+                          >
+                            {matchShareNotice}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <div className="mat-matcher-list">
                       {matchCandidates.length === 0 ? (
                         <div style={{ padding: 26, textAlign: "center", color: "#64748B", fontSize: "0.82rem" }}>
@@ -6409,17 +6556,49 @@ export default function MatrimonyPage({ onBack }) {
                         matchCandidates.map((cand) => {
                           const age = calculateAge(cand.dob);
                           const isSelected = matchSelectedProfile?.profileId === cand.profileId;
+                          const isChecked = matchCheckedIds.includes(cand.profileId);
                           return (
-                            <button
+                            <div
                               key={cand.profileId}
-                              type="button"
+                              role="button"
+                              tabIndex={0}
                               className={`mat-match-box ${isSelected ? "selected" : ""}`}
+                              style={
+                                isChecked
+                                  ? { boxShadow: "0 0 0 2px #16A34A", borderColor: "#16A34A" }
+                                  : undefined
+                              }
                               onClick={() => {
                                 setMatchSelectedId(cand.profileId);
                                 setMatcherOpenSections((prev) => ({ ...prev, target: true }));
                               }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  setMatchSelectedId(cand.profileId);
+                                  setMatcherOpenSections((prev) => ({ ...prev, target: true }));
+                                }
+                              }}
                             >
                               <div className="mat-match-box-top">
+                                <label
+                                  onClick={(e) => e.stopPropagation()}
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    cursor: "pointer",
+                                    padding: "2px 2px 2px 0",
+                                    flexShrink: 0
+                                  }}
+                                  title="Select this match to send via WhatsApp"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => toggleMatchChecked(cand.profileId)}
+                                    style={{ width: 17, height: 17, accentColor: "#16A34A", cursor: "pointer" }}
+                                  />
+                                </label>
                                 {cand.photo ? (
                                   <img src={cand.photo} alt={cand.fullName} className="mat-thumb" />
                                 ) : (
@@ -6446,6 +6625,20 @@ export default function MatrimonyPage({ onBack }) {
                                     <span style={{ fontSize: "0.7rem", color: "#64748B" }}>
                                       • {age ?? "-"} {t.yrs} {cand.height ? `• ${cand.height}` : ""}
                                     </span>
+                                    {isChecked && (
+                                      <span
+                                        style={{
+                                          fontSize: "0.65rem",
+                                          fontWeight: 700,
+                                          background: "#DCFCE7",
+                                          color: "#15803D",
+                                          padding: "1px 5px",
+                                          borderRadius: 999
+                                        }}
+                                      >
+                                        ✓ Selected
+                                      </span>
+                                    )}
                                   </div>
                                 </div>
                               </div>
@@ -6461,11 +6654,12 @@ export default function MatrimonyPage({ onBack }) {
                                   )}
                                 </div>
                               </div>
-                            </button>
+                            </div>
                           );
                         })
                       )}
                     </div>
+                    </>
                     )}
                   </div>
 
@@ -6542,6 +6736,43 @@ export default function MatrimonyPage({ onBack }) {
                         </div>
                       );
                     })()}
+
+                    {matchBaseProfile && matchSelectedProfile && (
+                      <div
+                        style={{
+                          padding: "8px 12px",
+                          background: "#ECFDF5",
+                          borderBottom: "1px solid #A7F3D0",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          flexWrap: "wrap"
+                        }}
+                      >
+                        <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#065F46" }}>
+                          📤 Send {matchSelectedProfile.profileId} to {matchBaseProfile.fullName}:
+                        </span>
+                        <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-success mat-btn-sm"
+                            style={{ padding: "4px 9px", fontSize: "0.74rem" }}
+                            onClick={() => handleSendMatchesWhatsAppText([matchSelectedProfile])}
+                          >
+                            💬 WhatsApp Text
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-teal mat-btn-sm"
+                            style={{ padding: "4px 9px", fontSize: "0.74rem" }}
+                            onClick={() => handleSendMatchesWhatsAppPdf([matchSelectedProfile])}
+                          >
+                            📄 Send PDF
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {matchSelectedProfile ? (
                       renderFullProfileSheet(matchSelectedProfile)
