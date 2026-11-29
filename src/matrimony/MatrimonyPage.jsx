@@ -1577,7 +1577,7 @@ export default function MatrimonyPage({ onBack }) {
           else setVal([...arr, opt]);
         };
         return (
-          <div key={cf.id} className="mat-field" style={{ gridColumn: "1 / -1" }}>
+          <div key={cf.id} className="mat-field">
             <label className="mat-label">
               {lbl} {cf.required ? "*" : ""}
             </label>
@@ -1670,7 +1670,7 @@ export default function MatrimonyPage({ onBack }) {
 
       if (cf.type === "textarea") {
         return (
-          <div key={cf.id} className="mat-field" style={{ gridColumn: "1 / -1" }}>
+          <div key={cf.id} className="mat-field">
             <label className="mat-label">
               {lbl} {cf.required ? "*" : ""}
             </label>
@@ -1916,7 +1916,8 @@ export default function MatrimonyPage({ onBack }) {
     inlineOptionsText: "",
     required: false,
     visibility: "public",
-    filterable: true
+    filterable: true,
+    colSpan: "1"
   };
 
   const handleOpenAddFieldModal = () => {
@@ -1945,7 +1946,8 @@ export default function MatrimonyPage({ onBack }) {
         inlineOptionsText: Array.isArray(customObj.options) ? customObj.options.join(", ") : "",
         required: Boolean(customObj.required),
         visibility: customObj.visibility || "public",
-        filterable: customObj.filterable !== false
+        filterable: customObj.filterable !== false,
+        colSpan: customObj.colSpan || "1"
       });
     } else {
       const enT = MATRIMONY_TRANSLATIONS.en || {};
@@ -2043,7 +2045,8 @@ export default function MatrimonyPage({ onBack }) {
           (["fullName", "mobile", "email", "photo", "fatherName", "motherName", "siblings"].includes(fieldKey)
             ? "admin"
             : "public"),
-        filterable: cfg.filterable !== false
+        filterable: cfg.filterable !== false,
+        colSpan: cfg.colSpan || "1"
       });
     }
 
@@ -2113,7 +2116,8 @@ export default function MatrimonyPage({ onBack }) {
           options: isChoice && !hasSupportTable && !quickFieldDraft.masterKey ? inlineOpts : [],
           required: Boolean(quickFieldDraft.required),
           visibility: quickFieldDraft.visibility || "public",
-          filterable: quickFieldDraft.type === "file" ? false : Boolean(quickFieldDraft.filterable)
+          filterable: quickFieldDraft.type === "file" ? false : Boolean(quickFieldDraft.filterable),
+          colSpan: quickFieldDraft.colSpan || "1"
         };
         const nextFields = activeCustomFields.map((f) =>
           f.id === editingModalFieldKey ? updatedCustom : f
@@ -2135,6 +2139,7 @@ export default function MatrimonyPage({ onBack }) {
           placeholder: (quickFieldDraft.placeholder || "").trim(),
           visibility: quickFieldDraft.visibility || existingCfg.visibility || "public",
           filterable: Boolean(quickFieldDraft.filterable),
+          colSpan: quickFieldDraft.colSpan || "1",
           ...(!CORE_LOCKED_FIELDS.has(editingModalFieldKey) ? { required: Boolean(quickFieldDraft.required) } : {}),
           ...(!isFixedSpecial
             ? {
@@ -2189,7 +2194,8 @@ export default function MatrimonyPage({ onBack }) {
       options: isChoice && !hasSupportTable && !quickFieldDraft.masterKey ? inlineOpts : [],
       required: Boolean(quickFieldDraft.required),
       visibility: quickFieldDraft.visibility || "public",
-      filterable: quickFieldDraft.type === "file" ? false : Boolean(quickFieldDraft.filterable)
+      filterable: quickFieldDraft.type === "file" ? false : Boolean(quickFieldDraft.filterable),
+      colSpan: quickFieldDraft.colSpan || "1"
     };
 
     const nextFields = [...activeCustomFields, newField];
@@ -2582,12 +2588,22 @@ export default function MatrimonyPage({ onBack }) {
         : allCustomMap[fieldKey];
       if (!node) return null;
 
+      const customObj = activeCustomFields.find((f) => f.id === fieldKey);
+      const fieldSpan = customObj
+        ? customObj.colSpan || "1"
+        : activeFieldConfig?.[fieldKey]?.colSpan || "1";
+      const spanClass =
+        fieldSpan === "full" ? "mat-span-full" : fieldSpan === "2" ? "mat-span-2" : "";
+
       if (!isAdmin || !reorderMode) {
-        return <React.Fragment key={fieldKey}>{node}</React.Fragment>;
+        return (
+          <div key={fieldKey} className={spanClass}>
+            {node}
+          </div>
+        );
       }
 
       const isCore = CORE_LOCKED_FIELDS.has(fieldKey);
-      const customObj = activeCustomFields.find((f) => f.id === fieldKey);
       const isEditingThis = editingFieldKey === fieldKey;
       const isDragging = dragFieldInfo?.sectionKey === sectionKey && dragFieldInfo?.idx === idx;
       const isDragOver =
@@ -2603,6 +2619,7 @@ export default function MatrimonyPage({ onBack }) {
       return (
         <div
           key={fieldKey}
+          className={spanClass}
           draggable={!isEditingThis}
           onDragStart={(e) => {
             if (isEditingThis) return;
@@ -5905,6 +5922,18 @@ export default function MatrimonyPage({ onBack }) {
                   >
                     <option value="admin">🔒 Admin Only (Private)</option>
                     <option value="public">🌐 Public Directory &amp; Admin</option>
+                  </select>
+                </div>
+                <div className="mat-field">
+                  <label className="mat-label">Field Layout Width</label>
+                  <select
+                    className="mat-select"
+                    value={quickFieldDraft.colSpan || "1"}
+                    onChange={(e) => setQuickFieldDraft({ ...quickFieldDraft, colSpan: e.target.value })}
+                  >
+                    <option value="1">Normal (1 Column — Compact)</option>
+                    <option value="2">Medium (2 Columns — Half Row)</option>
+                    <option value="full">Full Width (Entire Row)</option>
                   </select>
                 </div>
 

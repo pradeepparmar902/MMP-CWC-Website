@@ -539,6 +539,21 @@
   gap: 14px;
 }
 
+.mat-span-2 {
+  grid-column: span 2;
+}
+
+.mat-span-full {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .mat-span-2,
+  .mat-span-full {
+    grid-column: 1 / -1;
+  }
+}
+
 .mat-form-section {
   font-weight: 700;
   color: #0D4B5E;
