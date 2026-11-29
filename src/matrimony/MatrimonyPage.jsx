@@ -315,6 +315,7 @@ export default function MatrimonyPage({ onBack }) {
   const [dragOverInfo, setDragOverInfo] = useState(null);
   const [orderSavedMsg, setOrderSavedMsg] = useState("");
   const [showQuickAddField, setShowQuickAddField] = useState(false);
+  const [editingModalFieldKey, setEditingModalFieldKey] = useState(null);
   const [quickFieldDraft, setQuickFieldDraft] = useState({
     labelEn: "",
     labelGu: "",
@@ -1900,6 +1901,157 @@ export default function MatrimonyPage({ onBack }) {
     }
   };
 
+  const DEFAULT_QUICK_FIELD_DRAFT = {
+    labelEn: "",
+    labelGu: "",
+    placeholder: "",
+    section: "personal",
+    type: "dropdown",
+    masterKey: "",
+    supportTableId: "",
+    sourceColumn: "",
+    extractColumns: [],
+    showExtractedOnForm: false,
+    allowOther: false,
+    inlineOptionsText: "",
+    required: false,
+    visibility: "public",
+    filterable: true
+  };
+
+  const handleOpenAddFieldModal = () => {
+    setEditingModalFieldKey(null);
+    setQuickFieldDraft({ ...DEFAULT_QUICK_FIELD_DRAFT });
+    setShowQuickAddField(true);
+  };
+
+  const handleOpenEditFieldModal = (fieldKey, currentSection = "personal") => {
+    const customObj = activeCustomFields.find((f) => f.id === fieldKey);
+    const cfg = activeFieldConfig?.[fieldKey] || {};
+
+    if (customObj) {
+      setQuickFieldDraft({
+        labelEn: customObj.labelEn || "",
+        labelGu: customObj.labelGu || "",
+        placeholder: customObj.placeholder || "",
+        section: currentSection || customObj.section || "extra",
+        type: customObj.type || "text",
+        masterKey: customObj.masterKey || "",
+        supportTableId: customObj.supportTableId || "",
+        sourceColumn: customObj.sourceColumn || "",
+        extractColumns: Array.isArray(customObj.extractColumns) ? customObj.extractColumns : [],
+        showExtractedOnForm: Boolean(customObj.showExtractedOnForm),
+        allowOther: Boolean(customObj.allowOther),
+        inlineOptionsText: Array.isArray(customObj.options) ? customObj.options.join(", ") : "",
+        required: Boolean(customObj.required),
+        visibility: customObj.visibility || "public",
+        filterable: customObj.filterable !== false
+      });
+    } else {
+      const enT = MATRIMONY_TRANSLATIONS.en || {};
+      const guT = MATRIMONY_TRANSLATIONS.gu || {};
+      const BUILTIN_T_KEY = {
+        fullName: "lblFullName",
+        surname: "lblSurname",
+        gender: "lblGender",
+        dob: "lblDob",
+        height: "lblHeight",
+        maritalStatus: "lblMarital",
+        diet: "lblDiet",
+        photo: "lblPhoto",
+        nativeVillage: "lblNativeVillage",
+        mosal: "lblMosal",
+        gotra: "lblGotra",
+        city: "lblCity",
+        isNri: "lblNri",
+        education: "lblEducation",
+        occupation: "lblOccupation",
+        company: "lblCompany",
+        income: "lblIncome",
+        fatherName: "lblFatherName",
+        motherName: "lblMotherName",
+        siblings: "lblSiblings",
+        managedBy: "lblManagedBy",
+        mobile: "lblMobile",
+        email: "lblEmail"
+      };
+      const BUILTIN_DEFAULT_TYPE = {
+        fullName: "text",
+        surname: "dropdown",
+        gender: "dropdown",
+        dob: "date",
+        height: "dropdown",
+        maritalStatus: "dropdown",
+        diet: "dropdown",
+        photo: "file",
+        nativeVillage: "dropdown",
+        mosal: "text",
+        gotra: "dropdown",
+        city: "dropdown",
+        isNri: "checkbox",
+        education: "dropdown",
+        occupation: "dropdown",
+        company: "text",
+        income: "dropdown",
+        fatherName: "text",
+        motherName: "text",
+        siblings: "text",
+        managedBy: "dropdown",
+        mobile: "phone",
+        email: "email"
+      };
+      const BUILTIN_DEFAULT_MASTER = {
+        surname: "surnames",
+        height: "heights",
+        maritalStatus: "maritalStatuses",
+        diet: "diets",
+        nativeVillage: "nativeVillages",
+        gotra: "gotras",
+        city: "cities",
+        education: "educations",
+        occupation: "occupations",
+        income: "incomes",
+        managedBy: "managedBys"
+      };
+      const tKey = BUILTIN_T_KEY[fieldKey];
+      const defEn = tKey && enT[tKey] ? String(enT[tKey]).replace(/\s*\*$/, "").trim() : fieldKey;
+      const defGu = tKey && guT[tKey] ? String(guT[tKey]).replace(/\s*\*$/, "").trim() : defEn;
+      const defType = BUILTIN_DEFAULT_TYPE[fieldKey] || "text";
+      const resolvedMaster =
+        cfg.masterKey !== undefined
+          ? cfg.masterKey
+          : cfg.supportTableId
+          ? ""
+          : BUILTIN_DEFAULT_MASTER[fieldKey] || "";
+
+      setQuickFieldDraft({
+        labelEn: cfg.labelEn || defEn,
+        labelGu: cfg.labelGu || defGu,
+        placeholder: cfg.placeholder || "",
+        section: currentSection || "personal",
+        type: cfg.type || defType,
+        masterKey: resolvedMaster,
+        supportTableId: cfg.supportTableId || "",
+        sourceColumn: cfg.sourceColumn || "",
+        extractColumns: Array.isArray(cfg.extractColumns) ? cfg.extractColumns : [],
+        showExtractedOnForm: Boolean(cfg.showExtractedOnForm),
+        allowOther: Boolean(cfg.allowOther),
+        inlineOptionsText: Array.isArray(cfg.options) ? cfg.options.join(", ") : "",
+        required: isBuiltInRequired(fieldKey, false),
+        visibility:
+          cfg.visibility ||
+          (["fullName", "mobile", "email", "photo", "fatherName", "motherName", "siblings"].includes(fieldKey)
+            ? "admin"
+            : "public"),
+        filterable: cfg.filterable !== false
+      });
+    }
+
+    setEditingFieldKey(null);
+    setEditingModalFieldKey(fieldKey);
+    setShowQuickAddField(true);
+  };
+
   const handleQuickAddFieldSubmit = async (e) => {
     e.preventDefault();
     if (!quickFieldDraft.labelEn.trim()) return;
@@ -1927,12 +2079,106 @@ export default function MatrimonyPage({ onBack }) {
         : linkedTbl.columns.filter((c) => c !== resolvedSourceCol)
       : [];
 
+    const targetSec = quickFieldDraft.section || "personal";
+    const currentOrders = computeAllSectionOrders(reorderMode ? orderDraft : store.formFieldOrder);
+
+    // ── EDIT EXISTING FIELD MODE (BOTH CUSTOM & DEFAULT/BUILT-IN FIELDS) ──
+    if (editingModalFieldKey) {
+      const existingCustom = activeCustomFields.find((f) => f.id === editingModalFieldKey);
+      const nextOrders = {};
+      for (const sec of Object.keys(DEFAULT_SECTION_FIELD_ORDER)) {
+        nextOrders[sec] = (currentOrders[sec] || []).filter((k) => k !== editingModalFieldKey);
+      }
+      const wasInTarget = (currentOrders[targetSec] || []).includes(editingModalFieldKey);
+      if (wasInTarget) {
+        nextOrders[targetSec] = [...(currentOrders[targetSec] || [])];
+      } else {
+        nextOrders[targetSec] = [...(nextOrders[targetSec] || []), editingModalFieldKey];
+      }
+
+      if (existingCustom) {
+        const updatedCustom = {
+          ...existingCustom,
+          labelEn: quickFieldDraft.labelEn.trim(),
+          labelGu: quickFieldDraft.labelGu.trim() || quickFieldDraft.labelEn.trim(),
+          placeholder: (quickFieldDraft.placeholder || "").trim(),
+          section: targetSec,
+          type: quickFieldDraft.type || "text",
+          masterKey: isChoice && !hasSupportTable ? quickFieldDraft.masterKey || "" : "",
+          supportTableId: hasSupportTable ? quickFieldDraft.supportTableId : "",
+          sourceColumn: resolvedSourceCol,
+          extractColumns: resolvedExtractCols,
+          showExtractedOnForm: Boolean(quickFieldDraft.showExtractedOnForm),
+          allowOther: quickFieldDraft.type === "dropdown" ? Boolean(quickFieldDraft.allowOther) : false,
+          options: isChoice && !hasSupportTable && !quickFieldDraft.masterKey ? inlineOpts : [],
+          required: Boolean(quickFieldDraft.required),
+          visibility: quickFieldDraft.visibility || "public",
+          filterable: quickFieldDraft.type === "file" ? false : Boolean(quickFieldDraft.filterable)
+        };
+        const nextFields = activeCustomFields.map((f) =>
+          f.id === editingModalFieldKey ? updatedCustom : f
+        );
+        await persistStore({
+          ...store,
+          customFields: nextFields,
+          formFieldOrder: nextOrders
+        });
+        if (reorderMode) setOrderDraft(nextOrders);
+        setOrderSavedMsg(`Updated "${updatedCustom.labelEn}"!`);
+      } else {
+        const isFixedSpecial = ["photo", "dob", "gender", "isNri"].includes(editingModalFieldKey);
+        const existingCfg = (reorderMode ? fieldConfigDraft : store.formFieldConfig)?.[editingModalFieldKey] || {};
+        const nextCfgItem = {
+          ...existingCfg,
+          labelEn: quickFieldDraft.labelEn.trim(),
+          labelGu: quickFieldDraft.labelGu.trim() || quickFieldDraft.labelEn.trim(),
+          placeholder: (quickFieldDraft.placeholder || "").trim(),
+          visibility: quickFieldDraft.visibility || existingCfg.visibility || "public",
+          filterable: Boolean(quickFieldDraft.filterable),
+          ...(!CORE_LOCKED_FIELDS.has(editingModalFieldKey) ? { required: Boolean(quickFieldDraft.required) } : {}),
+          ...(!isFixedSpecial
+            ? {
+                type: quickFieldDraft.type || "text",
+                masterKey: isChoice && !hasSupportTable ? quickFieldDraft.masterKey || "" : "",
+                supportTableId: hasSupportTable ? quickFieldDraft.supportTableId : "",
+                sourceColumn: resolvedSourceCol,
+                extractColumns: resolvedExtractCols,
+                showExtractedOnForm: Boolean(quickFieldDraft.showExtractedOnForm),
+                allowOther: quickFieldDraft.type === "dropdown" ? Boolean(quickFieldDraft.allowOther) : false,
+                options: isChoice && !hasSupportTable && !quickFieldDraft.masterKey ? inlineOpts : []
+              }
+            : {})
+        };
+        const baseConfig = reorderMode ? fieldConfigDraft : store.formFieldConfig || {};
+        const nextFieldConfig = {
+          ...baseConfig,
+          [editingModalFieldKey]: nextCfgItem
+        };
+        await persistStore({
+          ...store,
+          formFieldConfig: nextFieldConfig,
+          formFieldOrder: nextOrders
+        });
+        if (reorderMode) {
+          setFieldConfigDraft(nextFieldConfig);
+          setOrderDraft(nextOrders);
+        }
+        setOrderSavedMsg(`Updated "${nextCfgItem.labelEn}"!`);
+      }
+
+      setShowQuickAddField(false);
+      setEditingModalFieldKey(null);
+      setTimeout(() => setOrderSavedMsg(""), 3500);
+      return;
+    }
+
+    // ── ADD NEW FIELD MODE ──
     const newField = {
       id: `cf_${Date.now()}`,
       labelEn: quickFieldDraft.labelEn.trim(),
       labelGu: quickFieldDraft.labelGu.trim() || quickFieldDraft.labelEn.trim(),
       placeholder: (quickFieldDraft.placeholder || "").trim(),
-      section: quickFieldDraft.section || "personal",
+      section: targetSec,
       type: quickFieldDraft.type || "dropdown",
       masterKey: isChoice && !hasSupportTable ? quickFieldDraft.masterKey || "" : "",
       supportTableId: hasSupportTable ? quickFieldDraft.supportTableId : "",
@@ -1947,8 +2193,6 @@ export default function MatrimonyPage({ onBack }) {
     };
 
     const nextFields = [...activeCustomFields, newField];
-    const targetSec = newField.section;
-    const currentOrders = computeAllSectionOrders(reorderMode ? orderDraft : store.formFieldOrder);
     const nextOrders = {
       ...currentOrders,
       [targetSec]: [...(currentOrders[targetSec] || []), newField.id]
@@ -1964,23 +2208,8 @@ export default function MatrimonyPage({ onBack }) {
       setOrderDraft(nextOrders);
     }
     setShowQuickAddField(false);
-    setQuickFieldDraft({
-      labelEn: "",
-      labelGu: "",
-      placeholder: "",
-      section: targetSec,
-      type: "dropdown",
-      masterKey: "",
-      supportTableId: "",
-      sourceColumn: "",
-      extractColumns: [],
-      showExtractedOnForm: false,
-      allowOther: false,
-      inlineOptionsText: "",
-      required: false,
-      visibility: "public",
-      filterable: true
-    });
+    setEditingModalFieldKey(null);
+    setQuickFieldDraft({ ...DEFAULT_QUICK_FIELD_DRAFT, section: targetSec });
     setOrderSavedMsg(`Added "${newField.labelEn}" — drag & drop to position!`);
     setTimeout(() => setOrderSavedMsg(""), 3500);
   };
@@ -2463,13 +2692,13 @@ export default function MatrimonyPage({ onBack }) {
               </button>
               <button
                 type="button"
-                className={`mat-btn mat-btn-sm ${isEditingThis ? "mat-btn-teal" : "mat-btn-outline"}`}
+                className={`mat-btn mat-btn-sm ${editingModalFieldKey === fieldKey ? "mat-btn-teal" : "mat-btn-outline"}`}
                 style={{ padding: "2px 6px", fontSize: "0.7rem" }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setEditingFieldKey(isEditingThis ? null : fieldKey);
+                  handleOpenEditFieldModal(fieldKey, sectionKey);
                 }}
-                title="Edit Label / Section / Required"
+                title="Edit Field (Label, Type, Master Table, Other Option, Section)"
               >
                 ✏️
               </button>
@@ -3689,7 +3918,7 @@ export default function MatrimonyPage({ onBack }) {
                             <button
                               type="button"
                               className="mat-btn mat-btn-primary mat-btn-sm"
-                              onClick={() => setShowQuickAddField(true)}
+                              onClick={handleOpenAddFieldModal}
                             >
                               + Add New Field
                             </button>
@@ -3798,7 +4027,7 @@ export default function MatrimonyPage({ onBack }) {
                             <button
                               type="button"
                               className="mat-btn mat-btn-primary mat-btn-sm"
-                              onClick={() => setShowQuickAddField(true)}
+                              onClick={handleOpenAddFieldModal}
                             >
                               + Add New Field
                             </button>
@@ -5573,13 +5802,29 @@ export default function MatrimonyPage({ onBack }) {
         </div>
       )}
 
-      {/* ── MODAL: QUICK ADD NEW FORM FIELD (ADMIN) ── */}
+      {/* ── MODAL: ADD / EDIT FORM FIELD (BOTH DEFAULT & CUSTOM FIELDS) ── */}
       {isAdmin && showQuickAddField && (
-        <div className="mat-modal-backdrop" onClick={() => setShowQuickAddField(false)}>
+        <div
+          className="mat-modal-backdrop"
+          onClick={() => {
+            setShowQuickAddField(false);
+            setEditingModalFieldKey(null);
+          }}
+        >
           <div className="mat-modal wide" onClick={(e) => e.stopPropagation()}>
             <div className="mat-modal-header">
-              <h3 className="mat-modal-title">➕ Add New Field to Submit Form</h3>
-              <button className="mat-close-btn" onClick={() => setShowQuickAddField(false)}>
+              <h3 className="mat-modal-title">
+                {editingModalFieldKey
+                  ? `✏️ Edit Field: ${quickFieldDraft.labelEn || editingModalFieldKey}`
+                  : "➕ Add New Field to Submit Form"}
+              </h3>
+              <button
+                className="mat-close-btn"
+                onClick={() => {
+                  setShowQuickAddField(false);
+                  setEditingModalFieldKey(null);
+                }}
+              >
                 ✕
               </button>
             </div>
@@ -5623,6 +5868,7 @@ export default function MatrimonyPage({ onBack }) {
                   <label className="mat-label">Field Data Type</label>
                   <select
                     className="mat-select"
+                    disabled={Boolean(editingModalFieldKey && ["photo", "dob", "gender", "isNri"].includes(editingModalFieldKey))}
                     value={quickFieldDraft.type}
                     onChange={(e) => setQuickFieldDraft({ ...quickFieldDraft, type: e.target.value })}
                   >
@@ -5757,12 +6003,15 @@ export default function MatrimonyPage({ onBack }) {
 
               <div style={{ display: "flex", gap: 8 }}>
                 <button type="submit" className="mat-btn mat-btn-primary" disabled={saving}>
-                  + Add Field to Form
+                  {editingModalFieldKey ? "💾 Save Field Changes" : "+ Add Field to Form"}
                 </button>
                 <button
                   type="button"
                   className="mat-btn mat-btn-outline"
-                  onClick={() => setShowQuickAddField(false)}
+                  onClick={() => {
+                    setShowQuickAddField(false);
+                    setEditingModalFieldKey(null);
+                  }}
                 >
                   {t.cancel}
                 </button>
