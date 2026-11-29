@@ -456,6 +456,16 @@ export default function MatrimonyPage({ onBack }) {
   const [editingSectionId, setEditingSectionId] = useState(null);
   const [sectionTitleEn, setSectionTitleEn] = useState("");
   const [sectionTitleGu, setSectionTitleGu] = useState("");
+  const [submitCollapsedSections, setSubmitCollapsedSections] = useState({});
+  const [matcherOpenSections, setMatcherOpenSections] = useState(() => {
+    const isMobile = typeof window !== "undefined" && window.innerWidth <= 768;
+    return {
+      filters: true,
+      base: !isMobile,
+      list: true,
+      target: true
+    };
+  });
   const [quickFieldDraft, setQuickFieldDraft] = useState({
     labelEn: "",
     labelGu: "",
@@ -4449,7 +4459,10 @@ export default function MatrimonyPage({ onBack }) {
                     </button>
                   </div>
                 ) : (
-                  <form onSubmit={handleSubmitProfile}>
+                  <form
+                    onSubmit={handleSubmitProfile}
+                    onInvalid={() => setSubmitCollapsedSections({})}
+                  >
                     <h3 className="mat-card-title">
                       <span>
                         📝 {editingProfileId ? `${t.edit}: ${editingProfileId}` : t.regFormTitle}
@@ -4962,6 +4975,7 @@ export default function MatrimonyPage({ onBack }) {
                             const isCustomSec = Boolean(secObj);
                             const hasVisibleFields = getEffectiveSectionOrder(secId).some((k) => !isFieldHidden(k));
                             const displayNum = visIdx + 1;
+                            const isCollapsed = Boolean(submitCollapsedSections[secId]);
 
                             return (
                               <React.Fragment key={secId}>
@@ -4975,57 +4989,95 @@ export default function MatrimonyPage({ onBack }) {
                                     flexWrap: "wrap"
                                   }}
                                 >
-                                  <span>
-                                    {displayNum}. {getSectionBaseTitle(secId)}
-                                  </span>
-                                  {isAdmin && (
-                                    <div style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
-                                      <button
-                                        type="button"
-                                        className="mat-btn mat-btn-outline mat-btn-sm"
-                                        title="Move Section Up"
-                                        disabled={visIdx === 0 || saving}
-                                        style={{ padding: "2px 7px", fontSize: "0.74rem" }}
-                                        onClick={() => handleMoveSection(secId, -1, visibleSectionIds)}
-                                      >
-                                        ⬆️
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="mat-btn mat-btn-outline mat-btn-sm"
-                                        title="Move Section Down"
-                                        disabled={visIdx === visibleSectionIds.length - 1 || saving}
-                                        style={{ padding: "2px 7px", fontSize: "0.74rem" }}
-                                        onClick={() => handleMoveSection(secId, 1, visibleSectionIds)}
-                                      >
-                                        ⬇️
-                                      </button>
-                                      {isCustomSec && (
-                                        <>
-                                          <button
-                                            type="button"
-                                            className="mat-btn mat-btn-outline mat-btn-sm"
-                                            title="Rename Section"
-                                            style={{ padding: "2px 8px", fontSize: "0.74rem" }}
-                                            onClick={() => handleOpenEditSectionModal(secObj)}
-                                          >
-                                            ✏️ Rename
-                                          </button>
-                                          <button
-                                            type="button"
-                                            className="mat-btn mat-btn-danger mat-btn-sm"
-                                            title="Delete Section (fields move to Additional Details)"
-                                            style={{ padding: "2px 8px", fontSize: "0.74rem" }}
-                                            onClick={() => handleDeleteCustomSection(secObj)}
-                                          >
-                                            🗑️ Delete
-                                          </button>
-                                        </>
-                                      )}
-                                    </div>
-                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setSubmitCollapsedSections((prev) => ({ ...prev, [secId]: !prev[secId] }))
+                                    }
+                                    style={{
+                                      background: "none",
+                                      border: "none",
+                                      padding: 0,
+                                      cursor: "pointer",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 6,
+                                      color: "inherit",
+                                      font: "inherit",
+                                      textAlign: "left"
+                                    }}
+                                    title={isCollapsed ? "Expand section" : "Collapse section"}
+                                  >
+                                    <span style={{ fontSize: "0.78rem", color: "#0D4B5E" }}>
+                                      {isCollapsed ? "▸" : "▾"}
+                                    </span>
+                                    <span>
+                                      {displayNum}. {getSectionBaseTitle(secId)}
+                                    </span>
+                                  </button>
+                                  <div style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                                    <button
+                                      type="button"
+                                      className="mat-btn mat-btn-outline mat-btn-sm"
+                                      style={{ padding: "2px 8px", fontSize: "0.72rem" }}
+                                      onClick={() =>
+                                        setSubmitCollapsedSections((prev) => ({ ...prev, [secId]: !prev[secId] }))
+                                      }
+                                    >
+                                      {isCollapsed ? "▸ Expand" : "▾ Collapse"}
+                                    </button>
+                                    {isAdmin && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          className="mat-btn mat-btn-outline mat-btn-sm"
+                                          title="Move Section Up"
+                                          disabled={visIdx === 0 || saving}
+                                          style={{ padding: "2px 7px", fontSize: "0.74rem" }}
+                                          onClick={() => handleMoveSection(secId, -1, visibleSectionIds)}
+                                        >
+                                          ⬆️
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="mat-btn mat-btn-outline mat-btn-sm"
+                                          title="Move Section Down"
+                                          disabled={visIdx === visibleSectionIds.length - 1 || saving}
+                                          style={{ padding: "2px 7px", fontSize: "0.74rem" }}
+                                          onClick={() => handleMoveSection(secId, 1, visibleSectionIds)}
+                                        >
+                                          ⬇️
+                                        </button>
+                                        {isCustomSec && (
+                                          <>
+                                            <button
+                                              type="button"
+                                              className="mat-btn mat-btn-outline mat-btn-sm"
+                                              title="Rename Section"
+                                              style={{ padding: "2px 8px", fontSize: "0.74rem" }}
+                                              onClick={() => handleOpenEditSectionModal(secObj)}
+                                            >
+                                              ✏️ Rename
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className="mat-btn mat-btn-danger mat-btn-sm"
+                                              title="Delete Section (fields move to Additional Details)"
+                                              style={{ padding: "2px 8px", fontSize: "0.74rem" }}
+                                              onClick={() => handleDeleteCustomSection(secObj)}
+                                            >
+                                              🗑️ Delete
+                                            </button>
+                                          </>
+                                        )}
+                                      </>
+                                    )}
+                                  </div>
                                 </div>
-                                <div className="mat-form-grid">
+                                <div
+                                  className="mat-form-grid"
+                                  style={isCollapsed ? { display: "none" } : undefined}
+                                >
                                   {renderOrderedSectionFields(secId, allBuiltInNodes)}
                                   {isCustomSec && isAdmin && !reorderMode && !hasVisibleFields && (
                                     <div
@@ -5452,26 +5504,69 @@ export default function MatrimonyPage({ onBack }) {
               <>
                 {/* Compact Primary Filter Bar + Collapsible "More Filters" for All Remaining Columns */}
                 <div className="mat-card" style={{ marginBottom: 14, padding: "14px 18px" }}>
-                  <h3 className="mat-card-title" style={{ marginBottom: 10 }}>
+                  <h3 className="mat-card-title" style={{ marginBottom: matcherOpenSections.filters ? 10 : 0 }}>
                     <span>💘 {t.tabAdminMatcher} — Side-by-Side Comparison</span>
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                       <button
                         type="button"
-                        className={`mat-btn mat-btn-sm ${
-                          showMoreMatchFilters || moreMatchFiltersActiveCount > 0 ? "mat-btn-primary" : "mat-btn-teal"
-                        }`}
-                        onClick={() => setShowMoreMatchFilters((prev) => !prev)}
+                        className="mat-btn mat-btn-outline mat-btn-sm"
+                        style={{ padding: "4px 9px", fontSize: "0.75rem" }}
+                        onClick={() =>
+                          setMatcherOpenSections((prev) => ({ ...prev, filters: !prev.filters }))
+                        }
                       >
-                        🎛️ {showMoreMatchFilters ? "Hide More Filters" : "More Filters"}
-                        {moreMatchFiltersActiveCount > 0 && ` (${moreMatchFiltersActiveCount})`}
+                        {matcherOpenSections.filters ? "▾ Hide Filters" : "▸ Show Filters"}
                       </button>
-                      <button className="mat-btn mat-btn-outline mat-btn-sm" onClick={resetMatchFilters}>
-                        ↺ {t.clearFilters}
+                      <button
+                        type="button"
+                        className="mat-btn mat-btn-outline mat-btn-sm"
+                        style={{ padding: "4px 9px", fontSize: "0.75rem" }}
+                        onClick={() =>
+                          setMatcherOpenSections({ filters: true, base: true, list: true, target: true })
+                        }
+                      >
+                        ▾ Expand All
                       </button>
+                      <button
+                        type="button"
+                        className="mat-btn mat-btn-outline mat-btn-sm"
+                        style={{ padding: "4px 9px", fontSize: "0.75rem" }}
+                        onClick={() =>
+                          setMatcherOpenSections({ filters: false, base: false, list: false, target: false })
+                        }
+                      >
+                        ▸ Collapse All
+                      </button>
+                      {matcherOpenSections.filters && (
+                        <>
+                          <button
+                            type="button"
+                            className={`mat-btn mat-btn-sm ${
+                              showMoreMatchFilters || moreMatchFiltersActiveCount > 0 ? "mat-btn-primary" : "mat-btn-teal"
+                            }`}
+                            onClick={() => setShowMoreMatchFilters((prev) => !prev)}
+                          >
+                            🎛️ {showMoreMatchFilters ? "Hide More Filters" : "More Filters"}
+                            {moreMatchFiltersActiveCount > 0 && ` (${moreMatchFiltersActiveCount})`}
+                          </button>
+                          <button className="mat-btn mat-btn-outline mat-btn-sm" onClick={resetMatchFilters}>
+                            ↺ {t.clearFilters}
+                          </button>
+                        </>
+                      )}
                     </div>
                   </h3>
 
-                  {/* Primary Compact Row (1 clean row so 3 columns stay visible!) */}
+                  {!matcherOpenSections.filters && (
+                    <div style={{ fontSize: "0.78rem", color: "#475569", marginTop: 6 }}>
+                      Base: <strong>{matchBaseProfile ? `${matchBaseProfile.profileId} — ${matchBaseProfile.fullName}` : "None"}</strong> •{" "}
+                      <strong>{matchCandidates.length}</strong> proposed matches
+                    </div>
+                  )}
+
+                  {matcherOpenSections.filters && (
+                    <>
+                      {/* Primary Compact Row (1 clean row so 3 columns stay visible!) */}
                   <div className="mat-filter-row" style={{ marginBottom: 10 }}>
                     <div className="mat-field" style={{ gridColumn: "span 2" }}>
                       <label className="mat-label">1. Select Base Candidate (Column 1)</label>
@@ -5843,34 +5938,92 @@ export default function MatrimonyPage({ onBack }) {
                       Exclude Same Surname {matchBaseProfile?.surname ? `(${matchBaseProfile.surname})` : ""}
                     </label>
                   </div>
+                    </>
+                  )}
                 </div>
 
                 {/* 3-Column Comparison Grid */}
                 <div className="mat-matcher-grid">
                   {/* COLUMN 1: SELECTED BASE CANDIDATE */}
                   <div className="mat-matcher-col base-col">
-                    <div className="mat-matcher-col-head">
-                      <span className="mat-matcher-col-title">1️⃣ Selected Candidate</span>
-                      {matchBaseProfile && (
-                        <span className="mat-badge male">{matchBaseProfile.profileId}</span>
-                      )}
+                    <div
+                      className="mat-matcher-col-head"
+                      style={{ cursor: "pointer" }}
+                      onClick={() =>
+                        setMatcherOpenSections((prev) => ({ ...prev, base: !prev.base }))
+                      }
+                    >
+                      <span className="mat-matcher-col-title">
+                        {matcherOpenSections.base ? "▾" : "▸"} 1️⃣ Selected Candidate
+                      </span>
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        {matchBaseProfile && (
+                          <span className="mat-badge male">{matchBaseProfile.profileId}</span>
+                        )}
+                        <button
+                          type="button"
+                          className="mat-btn mat-btn-outline mat-btn-sm"
+                          style={{ padding: "2px 8px", fontSize: "0.72rem" }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMatcherOpenSections((prev) => ({ ...prev, base: !prev.base }));
+                          }}
+                        >
+                          {matcherOpenSections.base ? "Collapse" : "Expand"}
+                        </button>
+                      </div>
                     </div>
-                    {matchBaseProfile ? (
-                      renderFullProfileSheet(matchBaseProfile)
+                    {matcherOpenSections.base ? (
+                      matchBaseProfile ? (
+                        renderFullProfileSheet(matchBaseProfile)
+                      ) : (
+                        <div style={{ padding: 30, textAlign: "center", color: "#64748B" }}>
+                          No candidate selected.
+                        </div>
+                      )
                     ) : (
-                      <div style={{ padding: 30, textAlign: "center", color: "#64748B" }}>
-                        No candidate selected.
+                      <div style={{ padding: "10px 14px", fontSize: "0.8rem", color: "#475569", background: "#F8FAFC" }}>
+                        {matchBaseProfile ? (
+                          <>
+                            <strong>{matchBaseProfile.fullName}</strong> • {calculateAge(matchBaseProfile.dob) ?? "-"} {t.yrs}
+                            {matchBaseProfile.city ? ` • ${matchBaseProfile.city}` : ""}
+                          </>
+                        ) : (
+                          "No candidate selected."
+                        )}
                       </div>
                     )}
                   </div>
 
                   {/* COLUMN 2: PROPOSED SELECTION BOXES */}
                   <div className="mat-matcher-col list-col">
-                    <div className="mat-matcher-col-head">
-                      <span className="mat-matcher-col-title">2️⃣ Proposed Matches</span>
-                      <span className="mat-badge pending">{matchCandidates.length} Found</span>
+                    <div
+                      className="mat-matcher-col-head"
+                      style={{ cursor: "pointer" }}
+                      onClick={() =>
+                        setMatcherOpenSections((prev) => ({ ...prev, list: !prev.list }))
+                      }
+                    >
+                      <span className="mat-matcher-col-title">
+                        {matcherOpenSections.list ? "▾" : "▸"} 2️⃣ Proposed Matches
+                      </span>
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <span className="mat-badge pending">{matchCandidates.length} Found</span>
+                        <button
+                          type="button"
+                          className="mat-btn mat-btn-outline mat-btn-sm"
+                          style={{ padding: "2px 8px", fontSize: "0.72rem" }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMatcherOpenSections((prev) => ({ ...prev, list: !prev.list }));
+                          }}
+                        >
+                          {matcherOpenSections.list ? "Collapse" : "Expand"}
+                        </button>
+                      </div>
                     </div>
 
+                    {matcherOpenSections.list && (
                     <div className="mat-matcher-list">
                       {matchCandidates.length === 0 ? (
                         <div style={{ padding: 26, textAlign: "center", color: "#64748B", fontSize: "0.82rem" }}>
@@ -5885,7 +6038,10 @@ export default function MatrimonyPage({ onBack }) {
                               key={cand.profileId}
                               type="button"
                               className={`mat-match-box ${isSelected ? "selected" : ""}`}
-                              onClick={() => setMatchSelectedId(cand.profileId)}
+                              onClick={() => {
+                                setMatchSelectedId(cand.profileId);
+                                setMatcherOpenSections((prev) => ({ ...prev, target: true }));
+                              }}
                             >
                               <div className="mat-match-box-top">
                                 {cand.photo ? (
@@ -5934,17 +6090,54 @@ export default function MatrimonyPage({ onBack }) {
                         })
                       )}
                     </div>
+                    )}
                   </div>
 
                   {/* COLUMN 3: FULL DETAILS OF CLICKED PROPOSED MATCH */}
                   <div className="mat-matcher-col target-col">
-                    <div className="mat-matcher-col-head">
-                      <span className="mat-matcher-col-title">3️⃣ Proposed Match Details</span>
-                      {matchSelectedProfile && (
-                        <span className="mat-badge approved">{matchSelectedProfile.profileId}</span>
-                      )}
+                    <div
+                      className="mat-matcher-col-head"
+                      style={{ cursor: "pointer" }}
+                      onClick={() =>
+                        setMatcherOpenSections((prev) => ({ ...prev, target: !prev.target }))
+                      }
+                    >
+                      <span className="mat-matcher-col-title">
+                        {matcherOpenSections.target ? "▾" : "▸"} 3️⃣ Proposed Match Details
+                      </span>
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        {matchSelectedProfile && (
+                          <span className="mat-badge approved">{matchSelectedProfile.profileId}</span>
+                        )}
+                        <button
+                          type="button"
+                          className="mat-btn mat-btn-outline mat-btn-sm"
+                          style={{ padding: "2px 8px", fontSize: "0.72rem" }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMatcherOpenSections((prev) => ({ ...prev, target: !prev.target }));
+                          }}
+                        >
+                          {matcherOpenSections.target ? "Collapse" : "Expand"}
+                        </button>
+                      </div>
                     </div>
 
+                    {!matcherOpenSections.target && (
+                      <div style={{ padding: "10px 14px", fontSize: "0.8rem", color: "#475569", background: "#F8FAFC" }}>
+                        {matchSelectedProfile ? (
+                          <>
+                            <strong>{matchSelectedProfile.fullName}</strong> • {calculateAge(matchSelectedProfile.dob) ?? "-"} {t.yrs}
+                            {matchSelectedProfile.city ? ` • ${matchSelectedProfile.city}` : ""}
+                          </>
+                        ) : (
+                          "Tap any proposed match to view details."
+                        )}
+                      </div>
+                    )}
+
+                    {matcherOpenSections.target && (
+                    <>
                     {matchBaseProfile && matchSelectedProfile && (() => {
                       const age1 = calculateAge(matchBaseProfile.dob);
                       const age2 = calculateAge(matchSelectedProfile.dob);
@@ -5980,6 +6173,8 @@ export default function MatrimonyPage({ onBack }) {
                       <div style={{ padding: 36, textAlign: "center", color: "#64748B", fontSize: "0.86rem" }}>
                         Click any candidate box in Column 2 to view complete side-by-side details here.
                       </div>
+                    )}
+                    </>
                     )}
                   </div>
                 </div>
