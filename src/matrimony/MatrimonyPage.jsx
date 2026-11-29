@@ -4690,9 +4690,8 @@ export default function MatrimonyPage({ onBack }) {
 
                           {/* Custom Admin-Created Sections */}
                           {activeCustomSections.map((secObj) => {
-                            const showCustomSec =
-                              (isAdmin && reorderMode) ||
-                              getEffectiveSectionOrder(secObj.id).some((k) => !isFieldHidden(k));
+                            const hasVisibleFields = getEffectiveSectionOrder(secObj.id).some((k) => !isFieldHidden(k));
+                            const showCustomSec = isAdmin || hasVisibleFields;
                             if (!showCustomSec) return null;
                             return (
                               <React.Fragment key={secObj.id}>
@@ -4709,7 +4708,7 @@ export default function MatrimonyPage({ onBack }) {
                                   <span>
                                     {lang === "gu" ? (secObj.titleGu || secObj.titleEn) : secObj.titleEn}
                                   </span>
-                                  {isAdmin && reorderMode && (
+                                  {isAdmin && (
                                     <div style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                                       <button
                                         type="button"
@@ -4734,6 +4733,21 @@ export default function MatrimonyPage({ onBack }) {
                                 </div>
                                 <div className="mat-form-grid">
                                   {renderOrderedSectionFields(secObj.id, allBuiltInNodes)}
+                                  {isAdmin && !reorderMode && !hasVisibleFields && (
+                                    <div
+                                      className="mat-span-full"
+                                      style={{
+                                        fontSize: "0.8rem",
+                                        color: "#64748B",
+                                        background: "#F8FAFC",
+                                        border: "1px dashed #CBD5E1",
+                                        borderRadius: 8,
+                                        padding: "10px 14px"
+                                      }}
+                                    >
+                                      No fields in this section yet — click <strong>+ Add New Field</strong> or <strong>✏️ Edit / Reorder Form</strong> to drag fields here. (Hidden from public until at least 1 field is added.)
+                                    </div>
+                                  )}
                                 </div>
                               </React.Fragment>
                             );
