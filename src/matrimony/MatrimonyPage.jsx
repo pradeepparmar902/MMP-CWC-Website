@@ -519,6 +519,7 @@ export default function MatrimonyPage({ onBack }) {
   const [adminEditNote, setAdminEditNote] = useState("");
   const [adminEditSavedMsg, setAdminEditSavedMsg] = useState("");
   const [formError, setFormError] = useState("");
+  const [validationErrors, setValidationErrors] = useState({});
   const [submittedProfileId, setSubmittedProfileId] = useState("");
   const [reorderMode, setReorderMode] = useState(false);
   const [orderDraft, setOrderDraft] = useState({});
@@ -1160,6 +1161,7 @@ export default function MatrimonyPage({ onBack }) {
   const handleSubmitProfile = async (e) => {
     e.preventDefault();
     setFormError("");
+    setValidationErrors({});
 
     if (!isAuthenticatedForAction) {
       setPendingLoginAction({ type: "register" });
@@ -1167,21 +1169,130 @@ export default function MatrimonyPage({ onBack }) {
       return;
     }
 
-    if (!form.fullName.trim() || !form.surname.trim() || !form.dob || !form.mobile.trim()) {
-      setFormError(
-        lang === "en"
-          ? "Please fill all required fields (Full Name, Surname, Date of Birth, Mobile)."
-          : "કૃપા કરીને બધી જરૂરી વિગતો ભરો (પૂરું નામ, અટક, જન્મ તારીખ, મોબાઇલ)."
+    // Fallback: if Surname was synced/hidden and form.surname is empty, derive from composite Candidate Full Name if present
+    let effectiveSurname = String(form.surname || "").trim();
+    if (!effectiveSurname && activeFieldConfig?.fullName?.type === "composite") {
+      const fnSubs = normalizeCompositeSubFields(activeFieldConfig.fullName.subFields).filter((s) => !s.hidden);
+      const surIdx = fnSubs.findIndex(
+        (s) => s.syncToField === "surname" || /surname/i.test(s.label || "")
       );
-      return;
+      const sep = activeFieldConfig.fullName.subFieldSeparator ?? " ";
+      const rawName = String(form.fullName || "").trim();
+      if (rawName && surIdx !== -1) {
+        const parts = sep.trim() ? rawName.split(sep.trim()).map((x) => x.trim()) : rawName.split(/\s+/);
+        if (surIdx === fnSubs.length - 1 && parts.length >= 2) {
+          effectiveSurname = parts[parts.length - 1];
+        } else if (parts[surIdx]) {
+          effectiveSurname = parts[surIdx];
+        }
+      }
     }
 
-    if (store.settings.isPaidMode && !isAdmin && !form.paymentUtr.trim()) {
+    // Validate all visible required fields and collect missing keys for red highlight
+    const missingMap = {};
+    const BUILTIN_DEFAULT_REQ = {
+      fullName: true,
+      surname: true,
+      gender: true,
+      dob: true,
+      maritalStatus: true,
+      nativeVillage: true,
+      city: true,
+      mobile: true
+    };
+    const BUILTIN_LABEL_MAP = {
+      fullName: getBuiltInLabel("fullName", t.lblFullName),
+      surname: getBuiltInLabel("surname", t.lblSurname),
+      gender: getBuiltInLabel("gender", t.lblGender),
+      dob: getBuiltInLabel("dob", t.lblDob),
+      height: getBuiltInLabel("height", t.lblHeight),
+      maritalStatus: getBuiltInLabel("maritalStatus", t.lblMarital),
+      diet: getBuiltInLabel("diet", t.lblDiet),
+      photo: getBuiltInLabel("photo", t.lblPhoto),
+      nativeVillage: getBuiltInLabel("nativeVillage", t.lblNativeVillage),
+      mosal: getBuiltInLabel("mosal", t.lblMosal),
+      gotra: getBuiltInLabel("gotra", t.lblGotra),
+      city: getBuiltInLabel("city", t.lblCity),
+      education: getBuiltInLabel("education", t.lblEducation),
+      occupation: getBuiltInLabel("occupation", t.lblOccupation),
+      company: getBuiltInLabel("company", t.lblCompany),
+      income: getBuiltInLabel("income", t.lblIncome),
+      fatherName: getBuiltInLabel("fatherName", t.lblFatherName),
+      motherName: getBuiltInLabel("motherName", t.lblMotherName),
+      siblings: getBuiltInLabel("siblings", t.lblSiblings),
+      managedBy: getBuiltInLabel("managedBy", t.lblManagedBy),
+      mobile: getBuiltInLabel("mobile", t.lblMobile),
+      email: getBuiltInLabel("email", t.lblEmail)
+    };
+
+    const isCompositeIncomplete = (rawVal, subFields, sep = " ") => {
+      const clean = String(rawVal || "").trim();
+      if (!clean) return true;
+      const visibleSubs = normalizeCompositeSubFields(subFields).filter((s) => !s.hidden);
+      if (visibleSubs.length <= 1) return false;
+      const tokens = sep.trim()
+        ? clean.split(sep.trim()).map((x) => x.trim()).filter(Boolean)
+        : clean.split(/\s+/).filter(Boolean);
+      return tokens.length < visibleSubs.length;
+    };
+
+    for (const [bKey, bLabel] of Object.entries(BUILTIN_LABEL_MAP)) {
+      if (isFieldHidden(bKey)) continue;
+      const isReq = isBuiltInRequired(bKey, Boolean(BUILTIN_DEFAULT_REQ[bKey]));
+      if (!isReq) continue;
+      const cfg = activeFieldConfig?.[bKey];
+      const val = bKey === "surname" ? effectiveSurname : form?.[bKey];
+      if (cfg?.type === "composite") {
+        if (isCompositeIncomplete(val, cfg.subFields, cfg.subFieldSeparator ?? " ")) {
+          missingMap[bKey] = String(bLabel || bKey).replace(/\s*\*$/, "").trim();
+        }
+      } else if (!String(val || "").trim()) {
+        missingMap[bKey] = String(bLabel || bKey).replace(/\s*\*$/, "").trim();
+      }
+    }
+
+    // If Surname is hidden because it's synced from Candidate Full Name, still make sure we got a surname
+    if (isFieldHidden("surname") && !effectiveSurname) {
+      missingMap.fullName = `${String(BUILTIN_LABEL_MAP.fullName || "Candidate Full Name").replace(/\s*\*$/, "").trim()} (Surname)`;
+    }
+
+    for (const cf of activeCustomFields) {
+      if (!cf.required || isFieldHidden(cf.id)) continue;
+      const val = form.customFields?.[cf.id];
+      const cfLabel = (lang === "gu" ? cf.labelGu || cf.labelEn : cf.labelEn) || cf.id;
+      if (cf.type === "checkbox") {
+        if (!val) missingMap[cf.id] = cfLabel;
+      } else if (cf.type === "multiselect") {
+        if (!Array.isArray(val) || val.length === 0) missingMap[cf.id] = cfLabel;
+      } else if (cf.type === "composite") {
+        if (isCompositeIncomplete(val, cf.subFields, cf.subFieldSeparator ?? " ")) {
+          missingMap[cf.id] = cfLabel;
+        }
+      } else if (!String(val || "").trim()) {
+        missingMap[cf.id] = cfLabel;
+      }
+    }
+
+    if (store.settings.isPaidMode && !isAdmin && !String(form.paymentUtr || "").trim()) {
+      missingMap.paymentUtr = "Payment Transaction ID / UTR";
+    }
+
+    const missingKeys = Object.keys(missingMap);
+    if (missingKeys.length > 0) {
+      setValidationErrors(missingMap);
+      setSubmitCollapsedSections({});
+      const missingListText = Object.values(missingMap).join(", ");
       setFormError(
         lang === "en"
-          ? "Paid registration is active. Please enter your Payment Transaction ID / UTR."
-          : "પેઇડ નોંધણી ચાલુ છે. કૃપા કરીને પેમેન્ટ ટ્રાન્ઝેક્શન ID / UTR દાખલ કરો."
+          ? `Please fill all required fields marked in red: ${missingListText}`
+          : `કૃપા કરીને લાલ રંગથી દર્શાવેલ બધી જરૂરી વિગતો ભરો: ${missingListText}`
       );
+      setTimeout(() => {
+        const firstEl = document.querySelector(`[data-field-key="${missingKeys[0]}"]`);
+        if (firstEl) {
+          firstEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }, 80);
       return;
     }
 
@@ -1217,7 +1328,7 @@ export default function MatrimonyPage({ onBack }) {
         ? cfg.extractColumns.filter((c) => tbl.columns.includes(c) && c !== sourceCol)
         : [];
       if (!extractCols.length) continue;
-      const selectedVal = String(form?.[bKey] || "").trim();
+      const selectedVal = String(bKey === "surname" ? effectiveSurname : form?.[bKey] || "").trim();
       const matchedRow = selectedVal
         ? (tbl.rows || []).find(
             (r) => String(r?.[sourceCol] || "").trim().toUpperCase() === selectedVal.toUpperCase()
@@ -1229,7 +1340,7 @@ export default function MatrimonyPage({ onBack }) {
     }
 
     // Apply "*" mark to custom "Other" entries on dropdowns that have allowOther enabled
-    const resolvedForm = { ...form };
+    const resolvedForm = { ...form, surname: effectiveSurname };
     const BUILTIN_MASTER_KEYS = {
       surname: "surnames",
       height: "heights",
@@ -3257,9 +3368,19 @@ export default function MatrimonyPage({ onBack }) {
         fieldSpan === "full" ? "mat-span-full" : fieldSpan === "2" ? "mat-span-2" : "";
 
       if (!isAdmin || !reorderMode) {
+        const hasFieldErr = Boolean(validationErrors[fieldKey]);
         return (
-          <div key={fieldKey} className={spanClass}>
+          <div
+            key={fieldKey}
+            data-field-key={fieldKey}
+            className={`${spanClass} ${hasFieldErr ? "mat-field-invalid" : ""}`.trim()}
+          >
             {node}
+            {hasFieldErr && (
+              <div className="mat-field-err-msg">
+                ⚠️ {lang === "gu" ? "આ વિગત ભરવી ફરજિયાત છે" : "This mandatory field is required"}
+              </div>
+            )}
           </div>
         );
       }
@@ -4595,7 +4716,7 @@ export default function MatrimonyPage({ onBack }) {
                 ) : (
                   <form
                     onSubmit={handleSubmitProfile}
-                    onInvalid={() => setSubmitCollapsedSections({})}
+                    noValidate
                   >
                     <h3 className="mat-card-title">
                       <span>
@@ -5273,7 +5394,11 @@ export default function MatrimonyPage({ onBack }) {
                             ? store.settings.paymentNoteGu || store.settings.paymentNote
                             : store.settings.paymentNote}
                         </div>
-                        <div className="mat-field" style={{ maxWidth: 360 }}>
+                        <div
+                          data-field-key="paymentUtr"
+                          className={`mat-field ${validationErrors.paymentUtr ? "mat-field-invalid" : ""}`}
+                          style={{ maxWidth: 360 }}
+                        >
                           <label className="mat-label">{t.lblUtr}</label>
                           <input
                             className="mat-input"
@@ -5282,6 +5407,11 @@ export default function MatrimonyPage({ onBack }) {
                             onChange={(e) => setForm({ ...form, paymentUtr: e.target.value })}
                             placeholder="Enter 12-digit UTR / Transaction ID"
                           />
+                          {validationErrors.paymentUtr && (
+                            <div className="mat-field-err-msg">
+                              ⚠️ {lang === "gu" ? "આ વિગત ભરવી ફરજિયાત છે" : "This mandatory field is required"}
+                            </div>
+                          )}
                         </div>
                       </div>
                     ) : (
@@ -5298,6 +5428,24 @@ export default function MatrimonyPage({ onBack }) {
                         }}
                       >
                         ✨ {t.freeBadge}
+                      </div>
+                    )}
+
+                    {formError && (
+                      <div
+                        style={{
+                          background: "#FEF2F2",
+                          border: "1.5px solid #DC2626",
+                          color: "#991B1B",
+                          padding: "10px 14px",
+                          borderRadius: 10,
+                          marginBottom: 14,
+                          fontSize: "0.84rem",
+                          fontWeight: 700,
+                          lineHeight: 1.45
+                        }}
+                      >
+                        ⚠️ {formError}
                       </div>
                     )}
 

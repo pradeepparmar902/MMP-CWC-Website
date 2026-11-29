@@ -1292,6 +1292,32 @@
   scroll-margin-top: 90px;
 }
 
+.mat-field-invalid {
+  border: 2px solid #DC2626 !important;
+  background: #FEF2F2;
+  border-radius: 10px;
+  padding: 8px 10px;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16);
+  transition: all 0.2s ease;
+}
+
+.mat-field-invalid .mat-input,
+.mat-field-invalid .mat-select,
+.mat-field-invalid .mat-textarea {
+  border-color: #DC2626 !important;
+  background: #FFFFFF;
+}
+
+.mat-field-err-msg {
+  margin-top: 5px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #DC2626;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 @media (max-width: 768px) {
   /* Unfreeze top banner on mobile so it never hides form fields when keyboard opens */
   .mat-header {
