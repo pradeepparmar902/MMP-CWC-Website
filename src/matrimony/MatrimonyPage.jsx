@@ -2055,6 +2055,102 @@ export default function MatrimonyPage({ onBack }) {
     setShowQuickAddField(true);
   };
 
+  const handleDuplicateField = async (fieldKey, currentSection = "personal") => {
+    const customObj = activeCustomFields.find((f) => f.id === fieldKey);
+    const cfg = activeFieldConfig?.[fieldKey] || {};
+    const newId = `cf_${Date.now()}`;
+
+    let duplicated;
+    if (customObj) {
+      duplicated = {
+        ...customObj,
+        id: newId,
+        labelEn: `${customObj.labelEn || "Field"} (Copy)`,
+        labelGu: `${customObj.labelGu || customObj.labelEn || "Field"} (Copy)`,
+        section: currentSection || customObj.section || "extra",
+        extractColumns: Array.isArray(customObj.extractColumns) ? [...customObj.extractColumns] : [],
+        options: Array.isArray(customObj.options) ? [...customObj.options] : []
+      };
+    } else {
+      const enT = MATRIMONY_TRANSLATIONS.en || {};
+      const guT = MATRIMONY_TRANSLATIONS.gu || {};
+      const BUILTIN_T_KEY = {
+        fullName: "lblFullName", surname: "lblSurname", gender: "lblGender", dob: "lblDob",
+        height: "lblHeight", maritalStatus: "lblMarital", diet: "lblDiet", photo: "lblPhoto",
+        nativeVillage: "lblNativeVillage", mosal: "lblMosal", gotra: "lblGotra", city: "lblCity",
+        isNri: "lblNri", education: "lblEducation", occupation: "lblOccupation", company: "lblCompany",
+        income: "lblIncome", fatherName: "lblFatherName", motherName: "lblMotherName",
+        siblings: "lblSiblings", managedBy: "lblManagedBy", mobile: "lblMobile", email: "lblEmail"
+      };
+      const BUILTIN_DEFAULT_TYPE = {
+        fullName: "text", surname: "dropdown", gender: "dropdown", dob: "date",
+        height: "dropdown", maritalStatus: "dropdown", diet: "dropdown", photo: "file",
+        nativeVillage: "dropdown", mosal: "text", gotra: "dropdown", city: "dropdown",
+        isNri: "checkbox", education: "dropdown", occupation: "dropdown", company: "text",
+        income: "dropdown", fatherName: "text", motherName: "text", siblings: "text",
+        managedBy: "dropdown", mobile: "phone", email: "email"
+      };
+      const BUILTIN_DEFAULT_MASTER = {
+        surname: "surnames", height: "heights", maritalStatus: "maritalStatuses", diet: "diets",
+        nativeVillage: "nativeVillages", gotra: "gotras", city: "cities", education: "educations",
+        occupation: "occupations", income: "incomes", managedBy: "managedBys"
+      };
+      const tKey = BUILTIN_T_KEY[fieldKey];
+      const baseEn = cfg.labelEn || (tKey && enT[tKey] ? String(enT[tKey]).replace(/\s*\*$/, "").trim() : fieldKey);
+      const baseGu = cfg.labelGu || (tKey && guT[tKey] ? String(guT[tKey]).replace(/\s*\*$/, "").trim() : baseEn);
+      const resolvedType = cfg.type || BUILTIN_DEFAULT_TYPE[fieldKey] || "text";
+      const resolvedMaster =
+        cfg.masterKey !== undefined
+          ? cfg.masterKey
+          : cfg.supportTableId
+          ? ""
+          : BUILTIN_DEFAULT_MASTER[fieldKey] || "";
+
+      duplicated = {
+        id: newId,
+        labelEn: `${baseEn} (Copy)`,
+        labelGu: `${baseGu} (Copy)`,
+        placeholder: cfg.placeholder || "",
+        section: currentSection || "personal",
+        type: resolvedType,
+        masterKey: resolvedType === "dropdown" && !cfg.supportTableId ? resolvedMaster : "",
+        supportTableId: resolvedType === "dropdown" ? cfg.supportTableId || "" : "",
+        sourceColumn: cfg.sourceColumn || "",
+        extractColumns: Array.isArray(cfg.extractColumns) ? [...cfg.extractColumns] : [],
+        showExtractedOnForm: Boolean(cfg.showExtractedOnForm),
+        allowOther: resolvedType === "dropdown" ? Boolean(cfg.allowOther) : false,
+        options: Array.isArray(cfg.options) ? [...cfg.options] : [],
+        required: false,
+        visibility: cfg.visibility || "public",
+        filterable: cfg.filterable !== false,
+        colSpan: cfg.colSpan || "1"
+      };
+    }
+
+    const nextFields = [...activeCustomFields, duplicated];
+    const currentOrders = computeAllSectionOrders(reorderMode ? orderDraft : store.formFieldOrder);
+    const secList = [...(currentOrders[currentSection] || [])];
+    const origIdx = secList.indexOf(fieldKey);
+    if (origIdx !== -1) {
+      secList.splice(origIdx + 1, 0, newId);
+    } else {
+      secList.push(newId);
+    }
+    const nextOrders = { ...currentOrders, [currentSection]: secList };
+
+    await persistStore({
+      ...store,
+      customFields: nextFields,
+      formFieldOrder: nextOrders
+    });
+
+    if (reorderMode) {
+      setOrderDraft(nextOrders);
+    }
+    setOrderSavedMsg(`Duplicated "${duplicated.labelEn}" — click ✏️ to rename!`);
+    setTimeout(() => setOrderSavedMsg(""), 3500);
+  };
+
   const handleQuickAddFieldSubmit = async (e) => {
     e.preventDefault();
     if (!quickFieldDraft.labelEn.trim()) return;
@@ -2718,6 +2814,19 @@ export default function MatrimonyPage({ onBack }) {
                 title="Edit Field (Label, Type, Master Table, Other Option, Section)"
               >
                 ✏️
+              </button>
+              <button
+                type="button"
+                className="mat-btn mat-btn-outline mat-btn-sm"
+                style={{ padding: "2px 6px", fontSize: "0.7rem" }}
+                disabled={saving}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDuplicateField(fieldKey, sectionKey);
+                }}
+                title="Duplicate Field (creates a copy right next to this field)"
+              >
+                📋
               </button>
               {isCore ? (
                 <span
