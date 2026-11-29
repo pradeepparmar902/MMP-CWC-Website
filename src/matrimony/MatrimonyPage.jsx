@@ -321,6 +321,10 @@ export default function MatrimonyPage({ onBack }) {
   const [resetPass2, setResetPass2] = useState("");
   const [resetPassError, setResetPassError] = useState("");
   const [resetPassVerifying, setResetPassVerifying] = useState(false);
+  const [showSectionModal, setShowSectionModal] = useState(false);
+  const [editingSectionId, setEditingSectionId] = useState(null);
+  const [sectionTitleEn, setSectionTitleEn] = useState("");
+  const [sectionTitleGu, setSectionTitleGu] = useState("");
   const [quickFieldDraft, setQuickFieldDraft] = useState({
     labelEn: "",
     labelGu: "",
@@ -1744,10 +1748,97 @@ export default function MatrimonyPage({ onBack }) {
     return Boolean(activeFieldConfig?.[fieldKey]?.hidden);
   };
 
+  const activeCustomSections = useMemo(
+    () => (Array.isArray(store.customSections) ? store.customSections : []),
+    [store.customSections]
+  );
+
+  const allSectionKeys = useMemo(
+    () => [...Object.keys(DEFAULT_SECTION_FIELD_ORDER), ...activeCustomSections.map((s) => s.id)],
+    [activeCustomSections]
+  );
+
+  const handleOpenAddSectionModal = () => {
+    setEditingSectionId(null);
+    setSectionTitleEn("");
+    setSectionTitleGu("");
+    setShowSectionModal(true);
+  };
+
+  const handleOpenEditSectionModal = (secObj) => {
+    setEditingSectionId(secObj.id);
+    setSectionTitleEn(secObj.titleEn || "");
+    setSectionTitleGu(secObj.titleGu || "");
+    setShowSectionModal(true);
+  };
+
+  const handleSaveSectionModal = async (e) => {
+    e.preventDefault();
+    if (!sectionTitleEn.trim()) return;
+    if (editingSectionId) {
+      const nextSections = activeCustomSections.map((s) =>
+        s.id === editingSectionId
+          ? {
+              ...s,
+              titleEn: sectionTitleEn.trim(),
+              titleGu: sectionTitleGu.trim() || sectionTitleEn.trim()
+            }
+          : s
+      );
+      await persistStore({ ...store, customSections: nextSections });
+      setOrderSavedMsg(`Renamed section to "${sectionTitleEn.trim()}"!`);
+    } else {
+      const newSec = {
+        id: `sec_${Date.now()}`,
+        titleEn: sectionTitleEn.trim(),
+        titleGu: sectionTitleGu.trim() || sectionTitleEn.trim()
+      };
+      const nextSections = [...activeCustomSections, newSec];
+      const currentOrders = computeAllSectionOrders(reorderMode ? orderDraft : store.formFieldOrder);
+      const nextOrders = { ...currentOrders, [newSec.id]: [] };
+      await persistStore({
+        ...store,
+        customSections: nextSections,
+        formFieldOrder: nextOrders
+      });
+      if (reorderMode) setOrderDraft(nextOrders);
+      setOrderSavedMsg(`Added new section "${newSec.titleEn}" — drag & drop fields or add new fields into it!`);
+    }
+    setShowSectionModal(false);
+    setEditingSectionId(null);
+    setSectionTitleEn("");
+    setSectionTitleGu("");
+    setTimeout(() => setOrderSavedMsg(""), 4000);
+  };
+
+  const handleDeleteCustomSection = async (secObj) => {
+    if (!window.confirm(`Delete section "${secObj.titleEn}"?\n\nAny fields currently inside this section will safely move to "Additional Details".`)) {
+      return;
+    }
+    const nextSections = activeCustomSections.filter((s) => s.id !== secObj.id);
+    const currentOrders = computeAllSectionOrders(reorderMode ? orderDraft : store.formFieldOrder);
+    const orphanKeys = currentOrders[secObj.id] || [];
+    const nextOrders = { ...currentOrders };
+    delete nextOrders[secObj.id];
+    nextOrders.extra = [...(nextOrders.extra || []), ...orphanKeys];
+    const nextCustomFields = activeCustomFields.map((cf) =>
+      cf.section === secObj.id ? { ...cf, section: "extra" } : cf
+    );
+    await persistStore({
+      ...store,
+      customSections: nextSections,
+      customFields: nextCustomFields,
+      formFieldOrder: nextOrders
+    });
+    if (reorderMode) setOrderDraft(nextOrders);
+    setOrderSavedMsg(`Deleted section "${secObj.titleEn}".`);
+    setTimeout(() => setOrderSavedMsg(""), 3500);
+  };
+
   // Compute unified section orders so EVERY field (built-in + custom) belongs to exactly 1 section and can be dragged across sections!
   const computeAllSectionOrders = (sourceOrderMap) => {
-    const sections = Object.keys(DEFAULT_SECTION_FIELD_ORDER);
-    const allBuiltIn = sections.flatMap((s) => DEFAULT_SECTION_FIELD_ORDER[s]);
+    const sections = allSectionKeys;
+    const allBuiltIn = Object.keys(DEFAULT_SECTION_FIELD_ORDER).flatMap((s) => DEFAULT_SECTION_FIELD_ORDER[s]);
     const allCustom = activeCustomFields.map((f) => f.id);
     const validSet = new Set([...allBuiltIn, ...allCustom]);
 
@@ -1767,7 +1858,7 @@ export default function MatrimonyPage({ onBack }) {
     }
 
     // 2. Append any unplaced built-in fields to their default section
-    for (const sec of sections) {
+    for (const sec of Object.keys(DEFAULT_SECTION_FIELD_ORDER)) {
       for (const k of DEFAULT_SECTION_FIELD_ORDER[sec]) {
         if (!placed.has(k)) {
           result[sec].push(k);
@@ -1790,14 +1881,14 @@ export default function MatrimonyPage({ onBack }) {
 
   const effectiveOrders = useMemo(
     () => computeAllSectionOrders(reorderMode ? orderDraft : store.formFieldOrder),
-    [reorderMode, orderDraft, store.formFieldOrder, activeCustomFields]
+    [reorderMode, orderDraft, store.formFieldOrder, activeCustomFields, allSectionKeys]
   );
 
   const getEffectiveSectionOrder = (sectionKey) => effectiveOrders[sectionKey] || [];
 
   const moveFieldAcrossSections = (fromSec, fromIdx, toSec, toIdx = null) => {
     const next = {};
-    for (const sec of Object.keys(DEFAULT_SECTION_FIELD_ORDER)) {
+    for (const sec of allSectionKeys) {
       next[sec] = [...(effectiveOrders[sec] || [])];
     }
     if (!next[fromSec] || !next[toSec]) return;
@@ -1837,7 +1928,7 @@ export default function MatrimonyPage({ onBack }) {
   const handleSaveFieldOrder = async () => {
     // Also sync customFields' section property if any custom field was dragged to another section
     const nextCustomFields = activeCustomFields.map((cf) => {
-      for (const sec of Object.keys(DEFAULT_SECTION_FIELD_ORDER)) {
+      for (const sec of allSectionKeys) {
         if ((orderDraft?.[sec] || []).includes(cf.id)) {
           return { ...cf, section: sec };
         }
@@ -2222,7 +2313,7 @@ export default function MatrimonyPage({ onBack }) {
     if (editingModalFieldKey) {
       const existingCustom = activeCustomFields.find((f) => f.id === editingModalFieldKey);
       const nextOrders = {};
-      for (const sec of Object.keys(DEFAULT_SECTION_FIELD_ORDER)) {
+      for (const sec of allSectionKeys) {
         nextOrders[sec] = (currentOrders[sec] || []).filter((k) => k !== editingModalFieldKey);
       }
       const wasInTarget = (currentOrders[targetSec] || []).includes(editingModalFieldKey);
@@ -2706,7 +2797,7 @@ export default function MatrimonyPage({ onBack }) {
   const renderOrderedSectionFields = (sectionKey, allBuiltInMap = {}) => {
     // Build unified custom node map across ALL sections so any custom field dragged into this section renders here!
     const allCustomMap = {};
-    for (const sec of Object.keys(DEFAULT_SECTION_FIELD_ORDER)) {
+    for (const sec of allSectionKeys) {
       const list = renderCustomFieldsForSection(sec) || [];
       for (const node of list) {
         if (node?.key) allCustomMap[node.key] = node;
@@ -2946,7 +3037,12 @@ export default function MatrimonyPage({ onBack }) {
                 <option value="community">Section 2: Community & Location</option>
                 <option value="career">Section 3: Education & Career</option>
                 <option value="family">Section 4: Family & Contact</option>
-                <option value="extra">Section 5: Additional Details</option>
+                {activeCustomSections.map((sec) => (
+                  <option key={sec.id} value={sec.id}>
+                    {sec.titleEn}
+                  </option>
+                ))}
+                <option value="extra">Additional Details</option>
               </select>
               {(() => {
                 const isFixedSpecialBuiltIn = ["photo", "dob", "gender", "isNri"].includes(fieldKey);
@@ -4087,6 +4183,13 @@ export default function MatrimonyPage({ onBack }) {
                             </button>
                             <button
                               type="button"
+                              className="mat-btn mat-btn-outline mat-btn-sm"
+                              onClick={handleOpenAddSectionModal}
+                            >
+                              + Add Section
+                            </button>
+                            <button
+                              type="button"
                               className="mat-btn mat-btn-teal mat-btn-sm"
                               onClick={handleToggleReorderMode}
                             >
@@ -4185,6 +4288,14 @@ export default function MatrimonyPage({ onBack }) {
                               onClick={handleOpenAddFieldModal}
                             >
                               + Add New Field
+                            </button>
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-outline mat-btn-sm"
+                              style={{ background: "#FFFFFF" }}
+                              onClick={handleOpenAddSectionModal}
+                            >
+                              + Add Section
                             </button>
                             <button
                               type="button"
@@ -4576,6 +4687,57 @@ export default function MatrimonyPage({ onBack }) {
                           <div className="mat-form-grid">
                             {renderOrderedSectionFields("family", allBuiltInNodes)}
                           </div>
+
+                          {/* Custom Admin-Created Sections */}
+                          {activeCustomSections.map((secObj) => {
+                            const showCustomSec =
+                              (isAdmin && reorderMode) ||
+                              getEffectiveSectionOrder(secObj.id).some((k) => !isFieldHidden(k));
+                            if (!showCustomSec) return null;
+                            return (
+                              <React.Fragment key={secObj.id}>
+                                <div
+                                  className="mat-form-section"
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    gap: 8,
+                                    flexWrap: "wrap"
+                                  }}
+                                >
+                                  <span>
+                                    {lang === "gu" ? (secObj.titleGu || secObj.titleEn) : secObj.titleEn}
+                                  </span>
+                                  {isAdmin && reorderMode && (
+                                    <div style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                                      <button
+                                        type="button"
+                                        className="mat-btn mat-btn-outline mat-btn-sm"
+                                        title="Rename Section"
+                                        style={{ padding: "2px 8px", fontSize: "0.74rem" }}
+                                        onClick={() => handleOpenEditSectionModal(secObj)}
+                                      >
+                                        ✏️ Rename
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="mat-btn mat-btn-danger mat-btn-sm"
+                                        title="Delete Section (fields move to Additional Details)"
+                                        style={{ padding: "2px 8px", fontSize: "0.74rem" }}
+                                        onClick={() => handleDeleteCustomSection(secObj)}
+                                      >
+                                        🗑️ Delete
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="mat-form-grid">
+                                  {renderOrderedSectionFields(secObj.id, allBuiltInNodes)}
+                                </div>
+                              </React.Fragment>
+                            );
+                          })}
 
                           {/* Section 5: Additional Details */}
                           {showExtraSec && (
@@ -6034,7 +6196,12 @@ export default function MatrimonyPage({ onBack }) {
                     <option value="community">2. Community &amp; Location</option>
                     <option value="career">3. Education &amp; Career</option>
                     <option value="family">4. Family &amp; Contact (Admin Only)</option>
-                    <option value="extra">5. Additional Details</option>
+                    {activeCustomSections.map((sec) => (
+                      <option key={sec.id} value={sec.id}>
+                        {sec.titleEn}
+                      </option>
+                    ))}
+                    <option value="extra">Additional Details</option>
                   </select>
                 </div>
                 <div className="mat-field">
@@ -6469,6 +6636,58 @@ export default function MatrimonyPage({ onBack }) {
                 📄 {t.downloadBiodata}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: ADD / RENAME CUSTOM SECTION ── */}
+      {isAdmin && showSectionModal && (
+        <div className="mat-modal-backdrop" onClick={() => setShowSectionModal(false)}>
+          <div className="mat-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="mat-modal-header">
+              <h3 className="mat-modal-title">
+                {editingSectionId ? "✏️ Rename Form Section" : "➕ Add New Form Section"}
+              </h3>
+              <button className="mat-close-btn" onClick={() => setShowSectionModal(false)}>
+                ✕
+              </button>
+            </div>
+            <p className="mat-card-sub">
+              Create a new heading section on the Submit Biodata form (e.g., <strong>5. Partner Preferences</strong> or <strong>6. Horoscope / Kundali Details</strong>). You can drag fields into it or assign fields via the <strong>Place in Section</strong> dropdown.
+            </p>
+            <form onSubmit={handleSaveSectionModal} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div className="mat-field">
+                <label className="mat-label">Section Title (English) *</label>
+                <input
+                  className="mat-input"
+                  required
+                  placeholder="e.g. 5. Partner Preferences (Admin Only)"
+                  value={sectionTitleEn}
+                  onChange={(e) => setSectionTitleEn(e.target.value)}
+                />
+              </div>
+              <div className="mat-field">
+                <label className="mat-label">Section Title (Gujarati — Optional)</label>
+                <input
+                  className="mat-input"
+                  placeholder="દા.ત. ૫. જીવનસાથી પસંદગી"
+                  value={sectionTitleGu}
+                  onChange={(e) => setSectionTitleGu(e.target.value)}
+                />
+              </div>
+              <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+                <button type="submit" className="mat-btn mat-btn-primary" disabled={saving}>
+                  {editingSectionId ? "💾 Save Section Title" : "+ Add Section to Form"}
+                </button>
+                <button
+                  type="button"
+                  className="mat-btn mat-btn-outline"
+                  onClick={() => setShowSectionModal(false)}
+                >
+                  {t.cancel}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
