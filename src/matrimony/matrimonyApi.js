@@ -10,6 +10,36 @@ import {
 
 const LOCAL_STORAGE_KEY = "community_matrimony_store_v1";
 
+let _storageConfigHydratePromise = null;
+
+// Ensure window.__MMP_STORAGE_CONFIG__ is loaded even when someone opens /#/matrimony directly on mobile/incognito
+export const ensureMatrimonyStorageConfigLoaded = async () => {
+  if (typeof window === "undefined") return;
+  if (window.__MMP_STORAGE_CONFIG__) return;
+  if (_storageConfigHydratePromise) return _storageConfigHydratePromise;
+
+  _storageConfigHydratePromise = (async () => {
+    try {
+      const apiBase = import.meta.env.VITE_API_BASE_URL || "/api.php";
+      const res = await fetch(`${apiBase}/content/main?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const doc = await res.json();
+      const raw = doc?.fields?.data?.stringValue || (typeof doc?.data === "string" ? doc.data : null);
+      const parsed = raw ? JSON.parse(raw) : doc;
+      if (parsed?.storageConfig && typeof parsed.storageConfig === "object") {
+        window.__MMP_STORAGE_CONFIG__ = parsed.storageConfig;
+        try {
+          localStorage.setItem("trustStorageConfig", JSON.stringify(parsed.storageConfig));
+        } catch {}
+      }
+    } catch {
+      // Fallback to localStorage / default storage config
+    }
+  })();
+
+  return _storageConfigHydratePromise;
+};
+
 export const getMatrimonyStorageInfo = () => {
   const cfg = getStorageConfig();
   const sec = cfg?.sections?.matrimony || {
@@ -858,6 +888,7 @@ export const uploadMatrimonyPhoto = async (file, idToken = "") => {
 
 // Load Matrimony data via Hybrid Storage Router (Google Drive DB or Hostinger MySQL `matrimony` table)
 export const loadMatrimonyData = async (idToken = "") => {
+  await ensureMatrimonyStorageConfigLoaded();
   let localData = null;
   try {
     const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -940,6 +971,7 @@ export const loadMatrimonyData = async (idToken = "") => {
 
 // Save Matrimony data via Hybrid Storage Router (Google Drive DB or Hostinger MySQL `matrimony` table)
 export const saveMatrimonyData = async (nextData, idToken = "") => {
+  await ensureMatrimonyStorageConfigLoaded();
   const payloadData = {
     settings: { ...DEFAULT_MATRIMONY_SETTINGS, ...(nextData.settings || {}) },
     masterData: mergeMasterData(nextData.masterData),
@@ -967,11 +999,11 @@ export const saveMatrimonyData = async (nextData, idToken = "") => {
     if (ok) {
       return { ok: true, synced: info.effectiveDataProvider, data: payloadData };
     }
-  } catch {
-    // Local cache already saved
+  } catch (err) {
+    console.warn("Matrimony remote save failed:", err);
   }
 
-  return { ok: true, synced: "local", data: payloadData };
+  return { ok: false, synced: "local", error: "Could not sync to server database.", data: payloadData };
 };
 
 // Read existing Admin session from main portal (trustAuth)

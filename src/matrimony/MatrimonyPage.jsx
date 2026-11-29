@@ -611,6 +611,22 @@ export default function MatrimonyPage({ onBack }) {
     };
   }, []);
 
+  // Auto-refresh latest data when tab regains focus (so mobile submissions appear immediately on Desktop)
+  useEffect(() => {
+    const handleFocusRefresh = async () => {
+      if (reorderMode || editingProfileId || saving) return;
+      try {
+        const res = await loadMatrimonyData(adminAuth?.idToken || "");
+        if (res?.data && res.source !== "local" && res.source !== "seeded") {
+          setStore(res.data);
+          setSettingsDraft(res.data.settings);
+        }
+      } catch {}
+    };
+    window.addEventListener("focus", handleFocusRefresh);
+    return () => window.removeEventListener("focus", handleFocusRefresh);
+  }, [reorderMode, editingProfileId, saving, adminAuth?.idToken]);
+
   const persistStore = async (nextData) => {
     setSaving(true);
     setStore(nextData);
@@ -1439,9 +1455,16 @@ export default function MatrimonyPage({ onBack }) {
       return;
     }
 
+    // Always pull latest server store before appending a new profile so mobile/desktop submissions never overwrite each other
+    const latestRes = await loadMatrimonyData(adminAuth?.idToken || "");
+    const baseStore =
+      latestRes?.data && latestRes.source !== "local" && latestRes.source !== "seeded"
+        ? latestRes.data
+        : store;
+
     const nowIso = new Date().toISOString();
     const actor = getCurrentActorLabel();
-    const newId = generateNextProfileId(store.profiles);
+    const newId = generateNextProfileId(baseStore.profiles);
     const newProfile = {
       ...resolvedForm,
       customFields: resolvedCustomFields,
@@ -1449,8 +1472,8 @@ export default function MatrimonyPage({ onBack }) {
       fullName: String(resolvedForm.fullName || "").trim(),
       surname: String(resolvedForm.surname || "").trim(),
       status: isAdmin ? "approved" : "pending",
-      paymentMode: store.settings.isPaidMode ? "paid" : "free",
-      feeAmount: store.settings.isPaidMode ? Number(store.settings.feeAmount || 0) : 0,
+      paymentMode: baseStore.settings.isPaidMode ? "paid" : "free",
+      feeAmount: baseStore.settings.isPaidMode ? Number(baseStore.settings.feeAmount || 0) : 0,
       submittedBy: actor,
       submittedByMobile: publicUser?.mobile || "",
       submittedAt: nowIso,
@@ -1472,10 +1495,19 @@ export default function MatrimonyPage({ onBack }) {
       createdAt: nowIso
     };
 
-    await persistStore({
-      ...store,
-      profiles: [newProfile, ...(store.profiles || [])]
+    const saveRes = await persistStore({
+      ...baseStore,
+      profiles: [newProfile, ...(baseStore.profiles || [])]
     });
+
+    if (saveRes?.synced === "local") {
+      setFormError(
+        lang === "en"
+          ? "Could not save to the server database (network or storage error). Please check your internet connection and click Submit again."
+          : "સર્વર ડેટાબેઝમાં સેવ થઈ શક્યું નથી (નેટવર્ક અથવા સ્ટોરેજ ખામી). કૃપા કરીને ઇન્ટરનેટ તપાસો અને ફરી સબમિટ કરો."
+      );
+      return;
+    }
 
     setForm(EMPTY_FORM);
     setSubmittedProfileId(newId);
@@ -4075,6 +4107,19 @@ export default function MatrimonyPage({ onBack }) {
               )
             )}
 
+            <button
+              className="mat-btn mat-btn-ghost"
+              title="Refresh latest profiles & database from server"
+              onClick={async () => {
+                setLoading(true);
+                const { data } = await loadMatrimonyData(adminAuth?.idToken || "");
+                setStore(data);
+                setSettingsDraft(data.settings);
+                setLoading(false);
+              }}
+            >
+              🔄 {lang === "gu" ? "રિફ્રેશ" : "Refresh"}
+            </button>
             {isAdmin ? (
               <>
                 <span
