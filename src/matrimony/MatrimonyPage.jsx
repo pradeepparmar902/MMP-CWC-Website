@@ -140,18 +140,52 @@ function MasterSelectInput({
   );
 }
 
+const DEFAULT_COMPOSITE_SUBFIELDS = [
+  { label: "Name", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false },
+  { label: "Father Name", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false },
+  { label: "Surname", type: "dropdown", masterKey: "surnames", supportTableId: "", sourceColumn: "", options: [], allowOther: true }
+];
+
+const normalizeCompositeSubFields = (rawList) => {
+  if (!Array.isArray(rawList) || rawList.length < 2) {
+    return DEFAULT_COMPOSITE_SUBFIELDS.map((s) => ({ ...s, options: [...s.options] }));
+  }
+  return rawList.map((item, idx) => {
+    if (typeof item === "string") {
+      return {
+        label: item.trim() || `Part ${idx + 1}`,
+        type: "text",
+        masterKey: "",
+        supportTableId: "",
+        sourceColumn: "",
+        options: [],
+        allowOther: false
+      };
+    }
+    return {
+      label: String(item?.label || "").trim() || `Part ${idx + 1}`,
+      type: item?.type === "dropdown" ? "dropdown" : "text",
+      masterKey: item?.masterKey || "",
+      supportTableId: item?.supportTableId || "",
+      sourceColumn: item?.sourceColumn || "",
+      options: Array.isArray(item?.options) ? [...item.options] : [],
+      inlineOptionsText: Array.isArray(item?.options) ? item.options.join(", ") : item?.inlineOptionsText || "",
+      allowOther: Boolean(item?.allowOther)
+    };
+  });
+};
+
 // Reusable Multi-Part / Composite Sub-Fields Input (e.g. Name + Father Name + Surname → combined formatted string)
 function CompositeSubFieldsInput({
   value = "",
   onChange,
-  subFields = ["Name", "Father Name", "Surname"],
+  subFields = DEFAULT_COMPOSITE_SUBFIELDS,
   separator = " ",
   autoTitleCase = true,
-  required = false
+  required = false,
+  resolveSubFieldOptions
 }) {
-  const labels = Array.isArray(subFields) && subFields.length >= 2
-    ? subFields
-    : ["Name", "Father Name", "Surname"];
+  const items = normalizeCompositeSubFields(subFields);
   const sep = separator !== undefined && separator !== null ? String(separator) : " ";
 
   const toTitleCase = (str) =>
@@ -160,36 +194,53 @@ function CompositeSubFieldsInput({
       .replace(/\s+/g, " ")
       .replace(/(^|\s)\S/g, (ch) => ch.toUpperCase());
 
+  const formatPartForCombine = (rawVal, idx) => {
+    const clean = String(rawVal || "").trim();
+    if (!clean) return "";
+    const subCfg = items[idx];
+    if (subCfg?.type === "dropdown") {
+      if (subCfg.allowOther && typeof resolveSubFieldOptions === "function") {
+        const opts = resolveSubFieldOptions(subCfg) || [];
+        const base = clean.replace(/\s*\*$/, "").trim();
+        if (!base) return "";
+        const matched = opts.find((o) => String(o).toLowerCase() === base.toLowerCase());
+        return matched || `${autoTitleCase ? toTitleCase(base) : base}*`;
+      }
+      return clean;
+    }
+    return autoTitleCase ? toTitleCase(clean) : clean;
+  };
+
   const combine = (arr) =>
     arr
-      .map((p) => (autoTitleCase ? toTitleCase(p) : String(p || "").trim()))
+      .map((p, idx) => formatPartForCombine(p, idx))
       .filter(Boolean)
       .join(sep);
 
   const splitValue = (str) => {
     const clean = String(str || "").trim();
-    const out = Array(labels.length).fill("");
+    const out = Array(items.length).fill("");
     if (!clean) return out;
     if (sep.trim()) {
       const chunks = clean.split(sep.trim()).map((s) => s.trim());
-      for (let i = 0; i < labels.length; i++) {
-        out[i] = i === labels.length - 1 ? chunks.slice(i).join(sep) : chunks[i] || "";
+      for (let i = 0; i < items.length; i++) {
+        out[i] = i === items.length - 1 ? chunks.slice(i).join(sep) : chunks[i] || "";
       }
       return out;
     }
     const tokens = clean.split(/\s+/).filter(Boolean);
-    if (tokens.length <= labels.length) {
+    if (tokens.length <= items.length) {
       tokens.forEach((tk, i) => {
         out[i] = tk;
       });
-    } else if (labels.length === 2) {
+    } else if (items.length === 2) {
       out[0] = tokens.slice(0, -1).join(" ");
       out[1] = tokens[tokens.length - 1];
     } else {
       out[0] = tokens[0];
-      out[labels.length - 1] = tokens[tokens.length - 1];
+      out[items.length - 1] = tokens[tokens.length - 1];
       const middleTokens = tokens.slice(1, -1);
-      const midSlots = labels.length - 2;
+      const midSlots = items.length - 2;
       for (let m = 0; m < midSlots; m++) {
         out[m + 1] = m === midSlots - 1 ? middleTokens.slice(m).join(" ") : middleTokens[m] || "";
       }
@@ -198,6 +249,7 @@ function CompositeSubFieldsInput({
   };
 
   const [parts, setParts] = useState(() => splitValue(value));
+  const subSig = items.map((it) => `${it.label}:${it.type}:${it.masterKey}:${it.supportTableId}`).join("|");
 
   useEffect(() => {
     const currentCombined = combine(parts);
@@ -206,18 +258,18 @@ function CompositeSubFieldsInput({
       setParts(splitValue(incoming));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, labels.join("|"), sep, autoTitleCase]);
+  }, [value, subSig, sep, autoTitleCase]);
 
   const handlePartChange = (idx, nextText) => {
     const nextParts = [...parts];
-    while (nextParts.length < labels.length) nextParts.push("");
+    while (nextParts.length < items.length) nextParts.push("");
     nextParts[idx] = nextText;
     setParts(nextParts);
     onChange(combine(nextParts));
   };
 
   const handlePartBlur = (idx) => {
-    if (!autoTitleCase) return;
+    if (!autoTitleCase || items[idx]?.type === "dropdown") return;
     const nextParts = [...parts];
     nextParts[idx] = toTitleCase(nextParts[idx] || "");
     setParts(nextParts);
@@ -230,24 +282,41 @@ function CompositeSubFieldsInput({
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <div
         className="mat-composite-grid"
-        style={{ "--mat-sub-cols": labels.length }}
+        style={{ "--mat-sub-cols": items.length }}
       >
-        {labels.map((subLbl, idx) => (
-          <div key={`${subLbl}_${idx}`} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-            <span style={{ fontSize: "0.7rem", fontWeight: 600, color: "#475569" }}>
-              {subLbl} {required ? "*" : ""}
-            </span>
-            <input
-              type="text"
-              className="mat-input"
-              required={required}
-              placeholder={subLbl}
-              value={parts[idx] || ""}
-              onChange={(e) => handlePartChange(idx, e.target.value)}
-              onBlur={() => handlePartBlur(idx)}
-            />
-          </div>
-        ))}
+        {items.map((subCfg, idx) => {
+          const opts =
+            subCfg.type === "dropdown" && typeof resolveSubFieldOptions === "function"
+              ? resolveSubFieldOptions(subCfg)
+              : subCfg.options || [];
+          return (
+            <div key={`${subCfg.label}_${idx}`} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+              <span style={{ fontSize: "0.7rem", fontWeight: 600, color: "#475569" }}>
+                {subCfg.label} {required ? "*" : ""}
+              </span>
+              {subCfg.type === "dropdown" ? (
+                <MasterSelectInput
+                  value={parts[idx] || ""}
+                  onChange={(nextVal) => handlePartChange(idx, nextVal)}
+                  options={opts}
+                  required={required}
+                  placeholder={subCfg.label}
+                  allowOther={Boolean(subCfg.allowOther)}
+                />
+              ) : (
+                <input
+                  type="text"
+                  className="mat-input"
+                  required={required}
+                  placeholder={subCfg.label}
+                  value={parts[idx] || ""}
+                  onChange={(e) => handlePartChange(idx, e.target.value)}
+                  onBlur={() => handlePartBlur(idx)}
+                />
+              )}
+            </div>
+          );
+        })}
       </div>
       {combinedPreview && (
         <div
@@ -476,7 +545,7 @@ export default function MatrimonyPage({ onBack }) {
     showExtractedOnForm: false,
     allowOther: false,
     inlineOptionsText: "",
-    subFieldsText: "Name, Father Name, Surname",
+    subFieldsConfig: normalizeCompositeSubFields(DEFAULT_COMPOSITE_SUBFIELDS),
     subFieldSeparator: " ",
     autoTitleCase: true,
     required: false,
@@ -1651,10 +1720,11 @@ export default function MatrimonyPage({ onBack }) {
             <CompositeSubFieldsInput
               value={val || ""}
               onChange={setVal}
-              subFields={Array.isArray(cf.subFields) && cf.subFields.length >= 2 ? cf.subFields : ["Name", "Father Name", "Surname"]}
+              subFields={Array.isArray(cf.subFields) && cf.subFields.length >= 2 ? cf.subFields : DEFAULT_COMPOSITE_SUBFIELDS}
               separator={cf.subFieldSeparator !== undefined ? cf.subFieldSeparator : " "}
               autoTitleCase={cf.autoTitleCase !== false}
               required={Boolean(cf.required)}
+              resolveSubFieldOptions={getCustomFieldOptions}
             />
           </div>
         );
@@ -2280,7 +2350,7 @@ export default function MatrimonyPage({ onBack }) {
     showExtractedOnForm: false,
     allowOther: false,
     inlineOptionsText: "",
-    subFieldsText: "Name, Father Name, Surname",
+    subFieldsConfig: normalizeCompositeSubFields(DEFAULT_COMPOSITE_SUBFIELDS),
     subFieldSeparator: " ",
     autoTitleCase: true,
     required: false,
@@ -2313,10 +2383,7 @@ export default function MatrimonyPage({ onBack }) {
         showExtractedOnForm: Boolean(customObj.showExtractedOnForm),
         allowOther: Boolean(customObj.allowOther),
         inlineOptionsText: Array.isArray(customObj.options) ? customObj.options.join(", ") : "",
-        subFieldsText:
-          Array.isArray(customObj.subFields) && customObj.subFields.length >= 2
-            ? customObj.subFields.join(", ")
-            : "Name, Father Name, Surname",
+        subFieldsConfig: normalizeCompositeSubFields(customObj.subFields),
         subFieldSeparator: customObj.subFieldSeparator !== undefined ? customObj.subFieldSeparator : " ",
         autoTitleCase: customObj.autoTitleCase !== false,
         required: Boolean(customObj.required),
@@ -2414,10 +2481,7 @@ export default function MatrimonyPage({ onBack }) {
         showExtractedOnForm: Boolean(cfg.showExtractedOnForm),
         allowOther: Boolean(cfg.allowOther),
         inlineOptionsText: Array.isArray(cfg.options) ? cfg.options.join(", ") : "",
-        subFieldsText:
-          Array.isArray(cfg.subFields) && cfg.subFields.length >= 2
-            ? cfg.subFields.join(", ")
-            : "Name, Father Name, Surname",
+        subFieldsConfig: normalizeCompositeSubFields(cfg.subFields),
         subFieldSeparator: cfg.subFieldSeparator !== undefined ? cfg.subFieldSeparator : " ",
         autoTitleCase: cfg.autoTitleCase !== false,
         required: isBuiltInRequired(fieldKey, false),
@@ -2451,7 +2515,11 @@ export default function MatrimonyPage({ onBack }) {
         section: currentSection || customObj.section || "extra",
         extractColumns: Array.isArray(customObj.extractColumns) ? [...customObj.extractColumns] : [],
         options: Array.isArray(customObj.options) ? [...customObj.options] : [],
-        subFields: Array.isArray(customObj.subFields) ? [...customObj.subFields] : []
+        subFields: Array.isArray(customObj.subFields)
+          ? customObj.subFields.map((sf) =>
+              sf && typeof sf === "object" ? { ...sf, options: Array.isArray(sf.options) ? [...sf.options] : [] } : sf
+            )
+          : []
       };
     } else {
       const enT = MATRIMONY_TRANSLATIONS.en || {};
@@ -2502,7 +2570,12 @@ export default function MatrimonyPage({ onBack }) {
         showExtractedOnForm: Boolean(cfg.showExtractedOnForm),
         allowOther: resolvedType === "dropdown" ? Boolean(cfg.allowOther) : false,
         options: Array.isArray(cfg.options) ? [...cfg.options] : [],
-        subFields: resolvedType === "composite" && Array.isArray(cfg.subFields) ? [...cfg.subFields] : [],
+        subFields:
+          resolvedType === "composite" && Array.isArray(cfg.subFields)
+            ? cfg.subFields.map((sf) =>
+                sf && typeof sf === "object" ? { ...sf, options: Array.isArray(sf.options) ? [...sf.options] : [] } : sf
+              )
+            : [],
         subFieldSeparator: resolvedType === "composite" ? (cfg.subFieldSeparator !== undefined ? cfg.subFieldSeparator : " ") : " ",
         autoTitleCase: resolvedType === "composite" ? cfg.autoTitleCase !== false : true,
         required: false,
@@ -2550,14 +2623,27 @@ export default function MatrimonyPage({ onBack }) {
       )
     );
     const isComposite = quickFieldDraft.type === "composite";
-    const parsedSubFields = (quickFieldDraft.subFieldsText || "")
-      .split(/[\n,]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
     const resolvedSubFields = isComposite
-      ? parsedSubFields.length >= 2
-        ? parsedSubFields
-        : ["Name", "Father Name", "Surname"]
+      ? normalizeCompositeSubFields(quickFieldDraft.subFieldsConfig).map((sf, idx) => {
+          const isDd = sf.type === "dropdown";
+          const sfInlineOpts = Array.from(
+            new Set(
+              String(sf.inlineOptionsText || (Array.isArray(sf.options) ? sf.options.join(", ") : ""))
+                .split(/[\n,]+/)
+                .map((s) => s.trim())
+                .filter(Boolean)
+            )
+          );
+          return {
+            label: String(sf.label || "").trim() || `Part ${idx + 1}`,
+            type: isDd ? "dropdown" : "text",
+            masterKey: isDd && !sf.supportTableId ? sf.masterKey || "" : "",
+            supportTableId: isDd ? sf.supportTableId || "" : "",
+            sourceColumn: isDd ? sf.sourceColumn || "" : "",
+            options: isDd && !sf.masterKey && !sf.supportTableId ? sfInlineOpts : [],
+            allowOther: isDd ? Boolean(sf.allowOther) : false
+          };
+        })
       : [];
     const resolvedSubSeparator = isComposite
       ? quickFieldDraft.subFieldSeparator !== undefined
@@ -3051,10 +3137,11 @@ export default function MatrimonyPage({ onBack }) {
           <CompositeSubFieldsInput
             value={val}
             onChange={(combined) => setForm({ ...form, [fieldKey]: combined })}
-            subFields={Array.isArray(cfg.subFields) && cfg.subFields.length >= 2 ? cfg.subFields : ["Name", "Father Name", "Surname"]}
+            subFields={Array.isArray(cfg.subFields) && cfg.subFields.length >= 2 ? cfg.subFields : DEFAULT_COMPOSITE_SUBFIELDS}
             separator={cfg.subFieldSeparator !== undefined ? cfg.subFieldSeparator : " "}
             autoTitleCase={cfg.autoTitleCase !== false}
             required={req}
+            resolveSubFieldOptions={getCustomFieldOptions}
           />
         </div>
       );
@@ -6756,109 +6843,321 @@ export default function MatrimonyPage({ onBack }) {
                   </select>
                 </div>
 
-                {quickFieldDraft.type === "composite" && (
-                  <div
-                    style={{
-                      gridColumn: "1 / -1",
-                      background: "#F0F9FF",
-                      border: "1px solid #7DD3FC",
-                      borderRadius: 10,
-                      padding: "12px 14px",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 10
-                    }}
-                  >
-                    <div style={{ fontWeight: 700, fontSize: "0.84rem", color: "#0369A1" }}>
-                      🧩 Multi-Part Sub-Fields Configuration (Combined into 1 Formatted Value)
-                    </div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                      <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "#475569" }}>Quick Presets:</span>
-                      <button
-                        type="button"
-                        className="mat-btn mat-btn-outline mat-btn-sm"
-                        style={{ padding: "3px 8px", fontSize: "0.73rem" }}
-                        onClick={() =>
-                          setQuickFieldDraft({
-                            ...quickFieldDraft,
-                            subFieldsText: "Name, Father Name, Surname",
-                            subFieldSeparator: " ",
-                            autoTitleCase: true
-                          })
-                        }
-                      >
-                        Name + Father Name + Surname
-                      </button>
-                      <button
-                        type="button"
-                        className="mat-btn mat-btn-outline mat-btn-sm"
-                        style={{ padding: "3px 8px", fontSize: "0.73rem" }}
-                        onClick={() =>
-                          setQuickFieldDraft({
-                            ...quickFieldDraft,
-                            subFieldsText: "First Name, Surname",
-                            subFieldSeparator: " ",
-                            autoTitleCase: true
-                          })
-                        }
-                      >
-                        First Name + Surname
-                      </button>
-                      <button
-                        type="button"
-                        className="mat-btn mat-btn-outline mat-btn-sm"
-                        style={{ padding: "3px 8px", fontSize: "0.73rem" }}
-                        onClick={() =>
-                          setQuickFieldDraft({
-                            ...quickFieldDraft,
-                            subFieldsText: "Name, Husband / Father Name, Surname",
-                            subFieldSeparator: " ",
-                            autoTitleCase: true
-                          })
-                        }
-                      >
-                        Name + Husband/Father + Surname
-                      </button>
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
-                      <div className="mat-field">
-                        <label className="mat-label">Sub-Field Labels (comma-separated, min 2) *</label>
-                        <input
-                          className="mat-input"
-                          placeholder="e.g. Name, Father Name, Surname"
-                          value={quickFieldDraft.subFieldsText || ""}
-                          onChange={(e) =>
-                            setQuickFieldDraft({ ...quickFieldDraft, subFieldsText: e.target.value })
-                          }
-                        />
+                {quickFieldDraft.type === "composite" && (() => {
+                  const subList = normalizeCompositeSubFields(quickFieldDraft.subFieldsConfig);
+                  const updateSubAt = (idx, patch) => {
+                    const next = subList.map((item, i) => (i === idx ? { ...item, ...patch } : item));
+                    setQuickFieldDraft({ ...quickFieldDraft, subFieldsConfig: next });
+                  };
+                  const addSubRow = () => {
+                    const next = [
+                      ...subList,
+                      {
+                        label: `Part ${subList.length + 1}`,
+                        type: "text",
+                        masterKey: "",
+                        supportTableId: "",
+                        sourceColumn: "",
+                        options: [],
+                        inlineOptionsText: "",
+                        allowOther: false
+                      }
+                    ];
+                    setQuickFieldDraft({ ...quickFieldDraft, subFieldsConfig: next });
+                  };
+                  const removeSubAt = (idx) => {
+                    if (subList.length <= 2) return;
+                    setQuickFieldDraft({
+                      ...quickFieldDraft,
+                      subFieldsConfig: subList.filter((_, i) => i !== idx)
+                    });
+                  };
+
+                  return (
+                    <div
+                      style={{
+                        gridColumn: "1 / -1",
+                        background: "#F0F9FF",
+                        border: "1px solid #7DD3FC",
+                        borderRadius: 10,
+                        padding: "12px 14px",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 10
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                        <div style={{ fontWeight: 700, fontSize: "0.84rem", color: "#0369A1" }}>
+                          🧩 Multi-Part Sub-Fields Configuration (Text or Master Data Dropdown per Sub-Field)
+                        </div>
+                        <button
+                          type="button"
+                          className="mat-btn mat-btn-teal mat-btn-sm"
+                          style={{ padding: "3px 9px", fontSize: "0.73rem" }}
+                          onClick={addSubRow}
+                        >
+                          + Add Sub-Field
+                        </button>
                       </div>
-                      <div className="mat-field">
-                        <label className="mat-label">Combine Separator</label>
-                        <select
-                          className="mat-select"
-                          value={quickFieldDraft.subFieldSeparator !== undefined ? quickFieldDraft.subFieldSeparator : " "}
-                          onChange={(e) =>
-                            setQuickFieldDraft({ ...quickFieldDraft, subFieldSeparator: e.target.value })
+
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                        <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "#475569" }}>Quick Presets:</span>
+                        <button
+                          type="button"
+                          className="mat-btn mat-btn-outline mat-btn-sm"
+                          style={{ padding: "3px 8px", fontSize: "0.73rem" }}
+                          onClick={() =>
+                            setQuickFieldDraft({
+                              ...quickFieldDraft,
+                              subFieldsConfig: normalizeCompositeSubFields([
+                                { label: "Name", type: "text" },
+                                { label: "Father Name", type: "text" },
+                                { label: "Surname", type: "dropdown", masterKey: "surnames", allowOther: true }
+                              ]),
+                              subFieldSeparator: " ",
+                              autoTitleCase: true
+                            })
                           }
                         >
-                          <option value=" ">Space (e.g. Rohan Rameshbhai Parmar)</option>
-                          <option value=", ">Comma + Space (e.g. Part 1, Part 2)</option>
-                          <option value=" - ">Dash (e.g. Part 1 - Part 2)</option>
-                        </select>
+                          Name + Father + Surname (Dropdown)
+                        </button>
+                        <button
+                          type="button"
+                          className="mat-btn mat-btn-outline mat-btn-sm"
+                          style={{ padding: "3px 8px", fontSize: "0.73rem" }}
+                          onClick={() =>
+                            setQuickFieldDraft({
+                              ...quickFieldDraft,
+                              subFieldsConfig: normalizeCompositeSubFields([
+                                { label: "First Name", type: "text" },
+                                { label: "Surname", type: "dropdown", masterKey: "surnames", allowOther: true }
+                              ]),
+                              subFieldSeparator: " ",
+                              autoTitleCase: true
+                            })
+                          }
+                        >
+                          First Name + Surname (Dropdown)
+                        </button>
+                        <button
+                          type="button"
+                          className="mat-btn mat-btn-outline mat-btn-sm"
+                          style={{ padding: "3px 8px", fontSize: "0.73rem" }}
+                          onClick={() =>
+                            setQuickFieldDraft({
+                              ...quickFieldDraft,
+                              subFieldsConfig: normalizeCompositeSubFields([
+                                { label: "Name", type: "text" },
+                                { label: "Husband / Father Name", type: "text" },
+                                { label: "Surname", type: "dropdown", masterKey: "surnames", allowOther: true }
+                              ]),
+                              subFieldSeparator: " ",
+                              autoTitleCase: true
+                            })
+                          }
+                        >
+                          Name + Husband/Father + Surname
+                        </button>
+                      </div>
+
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        {subList.map((sf, idx) => {
+                          const linkedSubTbl =
+                            sf.type === "dropdown"
+                              ? getLinkedTableForSource(sf.masterKey, sf.supportTableId)
+                              : null;
+                          return (
+                            <div
+                              key={idx}
+                              style={{
+                                background: "#FFFFFF",
+                                border: "1px solid #BAE6FD",
+                                borderRadius: 8,
+                                padding: "8px 10px",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: 8
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: "grid",
+                                  gridTemplateColumns: "minmax(120px, 1.2fr) minmax(110px, 0.9fr) auto",
+                                  gap: 8,
+                                  alignItems: "end"
+                                }}
+                              >
+                                <div className="mat-field">
+                                  <label className="mat-label" style={{ fontSize: "0.72rem" }}>
+                                    Sub-Field #{idx + 1} Label *
+                                  </label>
+                                  <input
+                                    className="mat-input"
+                                    style={{ padding: "6px 8px", fontSize: "0.8rem" }}
+                                    placeholder={`e.g. ${idx === 0 ? "Name" : idx === 1 ? "Father Name" : "Surname"}`}
+                                    value={sf.label}
+                                    onChange={(e) => updateSubAt(idx, { label: e.target.value })}
+                                  />
+                                </div>
+                                <div className="mat-field">
+                                  <label className="mat-label" style={{ fontSize: "0.72rem" }}>
+                                    Input Type
+                                  </label>
+                                  <select
+                                    className="mat-select"
+                                    style={{ padding: "6px 8px", fontSize: "0.8rem" }}
+                                    value={sf.type || "text"}
+                                    onChange={(e) => updateSubAt(idx, { type: e.target.value })}
+                                  >
+                                    <option value="text">Text Input</option>
+                                    <option value="dropdown">Dropdown (Master Data)</option>
+                                  </select>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="mat-btn mat-btn-danger mat-btn-sm"
+                                  disabled={subList.length <= 2}
+                                  title="Remove Sub-Field (min 2 required)"
+                                  style={{ padding: "6px 8px", fontSize: "0.76rem", opacity: subList.length <= 2 ? 0.45 : 1 }}
+                                  onClick={() => removeSubAt(idx)}
+                                >
+                                  🗑️
+                                </button>
+                              </div>
+
+                              {sf.type === "dropdown" && (
+                                <div
+                                  style={{
+                                    display: "grid",
+                                    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                                    gap: 8,
+                                    paddingTop: 4,
+                                    borderTop: "1px dashed #E2E8F0"
+                                  }}
+                                >
+                                  <div className="mat-field">
+                                    <label className="mat-label" style={{ fontSize: "0.72rem" }}>
+                                      Connect to Master File / Support Table
+                                    </label>
+                                    {renderMasterSourceDropdown({
+                                      masterKey: sf.masterKey,
+                                      supportTableId: sf.supportTableId,
+                                      allowSupport: true,
+                                      compact: true,
+                                      onSelect: (patch) => {
+                                        const tbl = getLinkedTableForSource(patch.masterKey, patch.supportTableId);
+                                        const pCol = tbl ? tbl.primaryColumn || tbl.columns?.[0] || "" : "";
+                                        updateSubAt(idx, { ...patch, sourceColumn: pCol });
+                                      }
+                                    })}
+                                  </div>
+
+                                  {linkedSubTbl && Array.isArray(linkedSubTbl.columns) && linkedSubTbl.columns.length > 1 && (
+                                    <div className="mat-field">
+                                      <label className="mat-label" style={{ fontSize: "0.72rem" }}>
+                                        Dropdown Column
+                                      </label>
+                                      <select
+                                        className="mat-select"
+                                        style={{ padding: "5px 8px", fontSize: "0.76rem" }}
+                                        value={sf.sourceColumn || linkedSubTbl.primaryColumn || linkedSubTbl.columns[0]}
+                                        onChange={(e) => updateSubAt(idx, { sourceColumn: e.target.value })}
+                                      >
+                                        {linkedSubTbl.columns.map((c) => (
+                                          <option key={c} value={c}>
+                                            {c}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                  )}
+
+                                  {!sf.masterKey && !sf.supportTableId && (
+                                    <div className="mat-field">
+                                      <label className="mat-label" style={{ fontSize: "0.72rem" }}>
+                                        Inline Options (comma-separated)
+                                      </label>
+                                      <input
+                                        className="mat-input"
+                                        style={{ padding: "5px 8px", fontSize: "0.76rem" }}
+                                        placeholder="e.g. Parmar, Chauhan, Gohil"
+                                        value={sf.inlineOptionsText || ""}
+                                        onChange={(e) => updateSubAt(idx, { inlineOptionsText: e.target.value })}
+                                      />
+                                    </div>
+                                  )}
+
+                                  <label
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 6,
+                                      fontSize: "0.74rem",
+                                      fontWeight: 600,
+                                      color: "#92400E",
+                                      background: "#FFFBEB",
+                                      border: "1px solid #FDE68A",
+                                      borderRadius: 6,
+                                      padding: "5px 8px",
+                                      cursor: "pointer",
+                                      alignSelf: "end"
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={Boolean(sf.allowOther)}
+                                      onChange={(e) => updateSubAt(idx, { allowOther: e.target.checked })}
+                                    />
+                                    Allow &quot;Other&quot; option (+ * mark)
+                                  </label>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+                        <div className="mat-field">
+                          <label className="mat-label">Combine Separator</label>
+                          <select
+                            className="mat-select"
+                            value={quickFieldDraft.subFieldSeparator !== undefined ? quickFieldDraft.subFieldSeparator : " "}
+                            onChange={(e) =>
+                              setQuickFieldDraft({ ...quickFieldDraft, subFieldSeparator: e.target.value })
+                            }
+                          >
+                            <option value=" ">Space (e.g. Rohan Rameshbhai Parmar)</option>
+                            <option value=", ">Comma + Space (e.g. Part 1, Part 2)</option>
+                            <option value=" - ">Dash (e.g. Part 1 - Part 2)</option>
+                          </select>
+                        </div>
+                        <label
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            fontSize: "0.8rem",
+                            fontWeight: 600,
+                            color: "#0F172A",
+                            cursor: "pointer",
+                            alignSelf: "end",
+                            paddingBottom: 6
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={quickFieldDraft.autoTitleCase !== false}
+                            onChange={(e) =>
+                              setQuickFieldDraft({ ...quickFieldDraft, autoTitleCase: e.target.checked })
+                            }
+                          />
+                          Auto Title-Case for text sub-fields
+                        </label>
                       </div>
                     </div>
-                    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.8rem", fontWeight: 600, color: "#0F172A", cursor: "pointer" }}>
-                      <input
-                        type="checkbox"
-                        checked={quickFieldDraft.autoTitleCase !== false}
-                        onChange={(e) =>
-                          setQuickFieldDraft({ ...quickFieldDraft, autoTitleCase: e.target.checked })
-                        }
-                      />
-                      Auto-format in Title Case (e.g. &quot;rohan rameshbhai parmar&quot; → &quot;Rohan Rameshbhai Parmar&quot;)
-                    </label>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {["dropdown", "multiselect", "radio"].includes(quickFieldDraft.type) && (
                   <>
