@@ -229,11 +229,8 @@ function CompositeSubFieldsInput({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))`,
-          gap: 6
-        }}
+        className="mat-composite-grid"
+        style={{ "--mat-sub-cols": labels.length }}
       >
         {labels.map((subLbl, idx) => (
           <div key={`${subLbl}_${idx}`} style={{ display: "flex", flexDirection: "column", gap: 3 }}>

@@ -1280,10 +1280,33 @@
   }
 }
 
+.mat-composite-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--mat-sub-cols, 3), minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mat-input,
+.mat-select,
+.mat-textarea {
+  scroll-margin-top: 90px;
+}
+
 @media (max-width: 768px) {
+  /* Unfreeze top banner on mobile so it never hides form fields when keyboard opens */
+  .mat-header {
+    position: static;
+  }
+
+  .mat-input,
+  .mat-select,
+  .mat-textarea {
+    scroll-margin-top: 24px;
+  }
+
   .mat-header-inner {
-    padding: 10px 12px;
-    gap: 8px;
+    padding: 8px 12px;
+    gap: 6px;
   }
 
   .mat-brand {
@@ -1550,6 +1573,13 @@
   .mat-switch-row {
     padding: 12px;
     gap: 10px;
+  }
+}
+
+@media (max-width: 520px) {
+  .mat-composite-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
   }
 }
 
