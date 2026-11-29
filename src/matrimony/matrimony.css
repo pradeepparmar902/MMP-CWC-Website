@@ -708,7 +708,29 @@
   }
 }
 
-/* ── 3-COLUMN ADMIN MATCHMAKING WORKSPACE ── */
+/* ── 3-COLUMN ADMIN MATCHMAKING WORKSPACE (4 COLOR-CODED SECTIONS) ── */
+/* Section 1: Filter Bar (Indigo / Purple theme) */
+.mat-matcher-filters-card {
+  background: #F5F3FF;
+  border: 2px solid #C4B5FD;
+  border-top: 5px solid #6D28D9;
+  overflow: hidden;
+}
+
+.mat-matcher-filters-head {
+  background: #EDE9FE;
+  color: #4C1D95;
+  margin: -14px -18px 12px -18px;
+  padding: 12px 18px;
+  border-bottom: 1.5px solid #C4B5FD;
+}
+
+.mat-matcher-filters-card .mat-input,
+.mat-matcher-filters-card .mat-select,
+.mat-matcher-filters-card .mat-ms-trigger {
+  background: #FFFFFF;
+}
+
 .mat-matcher-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 310px minmax(0, 1fr);
@@ -718,25 +740,71 @@
 
 .mat-matcher-col {
   background: #FFFFFF;
-  border: 1px solid #E2E8F0;
+  border: 2px solid #E2E8F0;
   border-radius: 14px;
-  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 3px 14px rgba(15, 23, 42, 0.06);
   overflow: hidden;
 }
 
+/* Section 2: Selected Candidate (Ocean Blue / Teal theme) */
 .mat-matcher-col.base-col {
-  border-top: 4px solid #0D4B5E;
+  background: #F0F9FF;
+  border-color: #7DD3FC;
+  border-top: 5px solid #0369A1;
 }
 
+.mat-matcher-col.base-col .mat-matcher-col-head {
+  background: #E0F2FE;
+  border-bottom: 1.5px solid #7DD3FC;
+}
+
+.mat-matcher-col.base-col .mat-matcher-col-title {
+  color: #0C4A6E;
+}
+
+.mat-matcher-col.base-col .mat-profile-field {
+  background: #FFFFFF;
+  border-color: #BAE6FD;
+}
+
+/* Section 3: Proposed Matches List (Warm Amber / Gold theme) */
 .mat-matcher-col.list-col {
-  border-top: 4px solid #D97706;
+  background: #FFFBEB;
+  border-color: #FCD34D;
+  border-top: 5px solid #D97706;
   max-height: 760px;
   display: flex;
   flex-direction: column;
 }
 
+.mat-matcher-col.list-col .mat-matcher-col-head {
+  background: #FEF3C7;
+  border-bottom: 1.5px solid #FCD34D;
+}
+
+.mat-matcher-col.list-col .mat-matcher-col-title {
+  color: #92400E;
+}
+
+/* Section 4: Proposed Match Details (Emerald Green theme) */
 .mat-matcher-col.target-col {
-  border-top: 4px solid #15803D;
+  background: #F0FDF4;
+  border-color: #86EFAC;
+  border-top: 5px solid #15803D;
+}
+
+.mat-matcher-col.target-col .mat-matcher-col-head {
+  background: #DCFCE7;
+  border-bottom: 1.5px solid #86EFAC;
+}
+
+.mat-matcher-col.target-col .mat-matcher-col-title {
+  color: #14532D;
+}
+
+.mat-matcher-col.target-col .mat-profile-field {
+  background: #FFFFFF;
+  border-color: #BBF7D0;
 }
 
 .mat-matcher-col-head {

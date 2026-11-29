@@ -5869,8 +5869,8 @@ export default function MatrimonyPage({ onBack }) {
             {isAdmin && activeTab === "adminMatcher" && (
               <>
                 {/* Compact Primary Filter Bar + Collapsible "More Filters" for All Remaining Columns */}
-                <div className="mat-card" style={{ marginBottom: 14, padding: "14px 18px" }}>
-                  <h3 className="mat-card-title" style={{ marginBottom: matcherOpenSections.filters ? 10 : 0 }}>
+                <div className="mat-card mat-matcher-filters-card" style={{ marginBottom: 14, padding: "14px 18px" }}>
+                  <h3 className="mat-card-title mat-matcher-filters-head" style={{ marginBottom: matcherOpenSections.filters ? 12 : -14 }}>
                     <span>💘 {t.tabAdminMatcher} — Side-by-Side Comparison</span>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                       <button
