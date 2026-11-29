@@ -611,6 +611,19 @@ export default function MatrimonyPage({ onBack }) {
     };
   }, []);
 
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefreshData = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      const { data } = await loadMatrimonyData(adminAuth?.idToken || "");
+      setStore(data);
+      setSettingsDraft(data.settings);
+    } catch {}
+    setRefreshing(false);
+  };
+
   // Auto-refresh latest data when tab regains focus (so mobile submissions appear immediately on Desktop)
   useEffect(() => {
     const handleFocusRefresh = async () => {
@@ -4110,15 +4123,10 @@ export default function MatrimonyPage({ onBack }) {
             <button
               className="mat-btn mat-btn-ghost"
               title="Refresh latest profiles & database from server"
-              onClick={async () => {
-                setLoading(true);
-                const { data } = await loadMatrimonyData(adminAuth?.idToken || "");
-                setStore(data);
-                setSettingsDraft(data.settings);
-                setLoading(false);
-              }}
+              disabled={refreshing}
+              onClick={handleRefreshData}
             >
-              🔄 {lang === "gu" ? "રિફ્રેશ" : "Refresh"}
+              {refreshing ? "⏳" : "🔄"} {refreshing ? (lang === "gu" ? "લોડ..." : "Refreshing...") : (lang === "gu" ? "રિફ્રેશ" : "Refresh")}
             </button>
             {isAdmin ? (
               <>
@@ -4469,10 +4477,21 @@ export default function MatrimonyPage({ onBack }) {
                 <div className="mat-card">
                   <h3 className="mat-card-title">
                     <span>👥 {t.directoryTitle}</span>
-                    <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "#64748B" }}>
-                      {t.showingCount} {publicTable.rows.length} {t.ofCount} {approvedProfiles.length}{" "}
-                      {t.profilesWord}
-                    </span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                      <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "#64748B" }}>
+                        {t.showingCount} {publicTable.rows.length} {t.ofCount} {approvedProfiles.length}{" "}
+                        {t.profilesWord}
+                      </span>
+                      <button
+                        type="button"
+                        className="mat-btn mat-btn-outline mat-btn-sm"
+                        disabled={refreshing}
+                        onClick={handleRefreshData}
+                        title="Refresh latest profiles from server"
+                      >
+                        {refreshing ? "⏳ Refreshing..." : `🔄 ${lang === "gu" ? "રિફ્રેશ" : "Refresh"}`}
+                      </button>
+                    </div>
                   </h3>
 
                   <ActiveTableFiltersBar
@@ -4618,14 +4637,25 @@ export default function MatrimonyPage({ onBack }) {
               <div className="mat-card">
                 <h3 className="mat-card-title">
                   <span>📋 {t.surnameTableTitle}</span>
-                  {isAdmin && (
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                     <button
+                      type="button"
                       className="mat-btn mat-btn-outline mat-btn-sm"
-                      onClick={() => exportSurnameSummaryExcel(surnameSummary)}
+                      disabled={refreshing}
+                      onClick={handleRefreshData}
+                      title="Refresh latest surname counts from server"
                     >
-                      📥 {t.exportSurnameExcel}
+                      {refreshing ? "⏳ Refreshing..." : `🔄 ${lang === "gu" ? "રિફ્રેશ" : "Refresh"}`}
                     </button>
-                  )}
+                    {isAdmin && (
+                      <button
+                        className="mat-btn mat-btn-outline mat-btn-sm"
+                        onClick={() => exportSurnameSummaryExcel(surnameSummary)}
+                      >
+                        📥 {t.exportSurnameExcel}
+                      </button>
+                    )}
+                  </div>
                 </h3>
                 <p className="mat-card-sub">{t.surnameTableSubtitle}</p>
 
@@ -5513,6 +5543,15 @@ export default function MatrimonyPage({ onBack }) {
                   <span>🛡️ {t.tabAdminProfiles} ({filteredAdminProfiles.length})</span>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button
+                      type="button"
+                      className="mat-btn mat-btn-outline mat-btn-sm"
+                      disabled={refreshing}
+                      onClick={handleRefreshData}
+                      title="Refresh latest profiles from server"
+                    >
+                      {refreshing ? "⏳ Refreshing..." : `🔄 ${lang === "gu" ? "રિફ્રેશ" : "Refresh"}`}
+                    </button>
+                    <button
                       className="mat-btn mat-btn-primary mat-btn-sm"
                       onClick={() => {
                         setEditingProfileId(null);
@@ -5834,6 +5873,16 @@ export default function MatrimonyPage({ onBack }) {
                   <h3 className="mat-card-title" style={{ marginBottom: matcherOpenSections.filters ? 10 : 0 }}>
                     <span>💘 {t.tabAdminMatcher} — Side-by-Side Comparison</span>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                      <button
+                        type="button"
+                        className="mat-btn mat-btn-outline mat-btn-sm"
+                        style={{ padding: "4px 9px", fontSize: "0.75rem" }}
+                        disabled={refreshing}
+                        onClick={handleRefreshData}
+                        title="Refresh latest profiles from server"
+                      >
+                        {refreshing ? "⏳ Refreshing..." : `🔄 ${lang === "gu" ? "રિફ્રેશ" : "Refresh"}`}
+                      </button>
                       <button
                         type="button"
                         className="mat-btn mat-btn-outline mat-btn-sm"
@@ -6517,6 +6566,8 @@ export default function MatrimonyPage({ onBack }) {
                 customFields={activeCustomFields}
                 profiles={store.profiles || []}
                 saving={saving}
+                refreshing={refreshing}
+                onRefresh={handleRefreshData}
                 onSaveMasterData={handleSaveMasterData}
                 onSaveMasterTables={handleSaveMasterTables}
                 onSaveSupportTables={handleSaveSupportTables}
@@ -6527,7 +6578,18 @@ export default function MatrimonyPage({ onBack }) {
             {/* ── TAB 5: ADMIN CONTACT REQUESTS ── */}
             {isAdmin && activeTab === "adminRequests" && (
               <div className="mat-card">
-                <h3 className="mat-card-title">📩 {t.tabAdminRequests} ({(store.contactRequests || []).length})</h3>
+                <h3 className="mat-card-title">
+                  <span>📩 {t.tabAdminRequests} ({(store.contactRequests || []).length})</span>
+                  <button
+                    type="button"
+                    className="mat-btn mat-btn-outline mat-btn-sm"
+                    disabled={refreshing}
+                    onClick={handleRefreshData}
+                    title="Refresh latest contact requests from server"
+                  >
+                    {refreshing ? "⏳ Refreshing..." : `🔄 ${lang === "gu" ? "રિફ્રેશ" : "Refresh"}`}
+                  </button>
+                </h3>
                 <ActiveTableFiltersBar
                   tableState={adminRequestsTable}
                   labels={{

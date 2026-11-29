@@ -22,6 +22,8 @@ export default function MasterDataAndFormBuilder({
   supportTables = [],
   profiles = [],
   saving = false,
+  refreshing = false,
+  onRefresh,
   onSaveMasterData,
   onSaveMasterTables,
   onSaveSupportTables
@@ -520,6 +522,17 @@ export default function MasterDataAndFormBuilder({
           </div>
 
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            {onRefresh && (
+              <button
+                type="button"
+                className="mat-btn mat-btn-outline mat-btn-sm"
+                disabled={refreshing}
+                onClick={onRefresh}
+                title="Refresh latest master data from server"
+              >
+                {refreshing ? "⏳ Refreshing..." : "🔄 Refresh"}
+              </button>
+            )}
             <label className="mat-btn mat-btn-success mat-btn-sm" style={{ cursor: "pointer", margin: 0 }}>
               📥 Import / Append CSV-Excel
               <input
@@ -685,6 +698,17 @@ export default function MasterDataAndFormBuilder({
         <h3 className="mat-card-title">
           <span>📚 Master Data &amp; Support Tables Workspace</span>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {onRefresh && (
+              <button
+                type="button"
+                className="mat-btn mat-btn-outline mat-btn-sm"
+                disabled={refreshing}
+                onClick={onRefresh}
+                title="Refresh latest master data from server"
+              >
+                {refreshing ? "⏳ Refreshing..." : "🔄 Refresh"}
+              </button>
+            )}
             <button
               type="button"
               className="mat-btn mat-btn-outline mat-btn-sm"
