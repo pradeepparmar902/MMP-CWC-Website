@@ -140,6 +140,137 @@ function MasterSelectInput({
   );
 }
 
+// Reusable Multi-Part / Composite Sub-Fields Input (e.g. Name + Father Name + Surname → combined formatted string)
+function CompositeSubFieldsInput({
+  value = "",
+  onChange,
+  subFields = ["Name", "Father Name", "Surname"],
+  separator = " ",
+  autoTitleCase = true,
+  required = false
+}) {
+  const labels = Array.isArray(subFields) && subFields.length >= 2
+    ? subFields
+    : ["Name", "Father Name", "Surname"];
+  const sep = separator !== undefined && separator !== null ? String(separator) : " ";
+
+  const toTitleCase = (str) =>
+    String(str || "")
+      .trim()
+      .replace(/\s+/g, " ")
+      .replace(/(^|\s)\S/g, (ch) => ch.toUpperCase());
+
+  const combine = (arr) =>
+    arr
+      .map((p) => (autoTitleCase ? toTitleCase(p) : String(p || "").trim()))
+      .filter(Boolean)
+      .join(sep);
+
+  const splitValue = (str) => {
+    const clean = String(str || "").trim();
+    const out = Array(labels.length).fill("");
+    if (!clean) return out;
+    if (sep.trim()) {
+      const chunks = clean.split(sep.trim()).map((s) => s.trim());
+      for (let i = 0; i < labels.length; i++) {
+        out[i] = i === labels.length - 1 ? chunks.slice(i).join(sep) : chunks[i] || "";
+      }
+      return out;
+    }
+    const tokens = clean.split(/\s+/).filter(Boolean);
+    if (tokens.length <= labels.length) {
+      tokens.forEach((tk, i) => {
+        out[i] = tk;
+      });
+    } else if (labels.length === 2) {
+      out[0] = tokens.slice(0, -1).join(" ");
+      out[1] = tokens[tokens.length - 1];
+    } else {
+      out[0] = tokens[0];
+      out[labels.length - 1] = tokens[tokens.length - 1];
+      const middleTokens = tokens.slice(1, -1);
+      const midSlots = labels.length - 2;
+      for (let m = 0; m < midSlots; m++) {
+        out[m + 1] = m === midSlots - 1 ? middleTokens.slice(m).join(" ") : middleTokens[m] || "";
+      }
+    }
+    return out;
+  };
+
+  const [parts, setParts] = useState(() => splitValue(value));
+
+  useEffect(() => {
+    const currentCombined = combine(parts);
+    const incoming = String(value || "").trim();
+    if (incoming !== currentCombined) {
+      setParts(splitValue(incoming));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, labels.join("|"), sep, autoTitleCase]);
+
+  const handlePartChange = (idx, nextText) => {
+    const nextParts = [...parts];
+    while (nextParts.length < labels.length) nextParts.push("");
+    nextParts[idx] = nextText;
+    setParts(nextParts);
+    onChange(combine(nextParts));
+  };
+
+  const handlePartBlur = (idx) => {
+    if (!autoTitleCase) return;
+    const nextParts = [...parts];
+    nextParts[idx] = toTitleCase(nextParts[idx] || "");
+    setParts(nextParts);
+    onChange(combine(nextParts));
+  };
+
+  const combinedPreview = combine(parts);
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))`,
+          gap: 6
+        }}
+      >
+        {labels.map((subLbl, idx) => (
+          <div key={`${subLbl}_${idx}`} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+            <span style={{ fontSize: "0.7rem", fontWeight: 600, color: "#475569" }}>
+              {subLbl} {required ? "*" : ""}
+            </span>
+            <input
+              type="text"
+              className="mat-input"
+              required={required}
+              placeholder={subLbl}
+              value={parts[idx] || ""}
+              onChange={(e) => handlePartChange(idx, e.target.value)}
+              onBlur={() => handlePartBlur(idx)}
+            />
+          </div>
+        ))}
+      </div>
+      {combinedPreview && (
+        <div
+          style={{
+            fontSize: "0.72rem",
+            color: "#0D4B5E",
+            background: "#F0F9FF",
+            border: "1px solid #BAE6FD",
+            borderRadius: 6,
+            padding: "3px 8px",
+            fontWeight: 600
+          }}
+        >
+          ✓ Saved as: <strong>{combinedPreview}</strong>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function MatrimonyPage({ onBack }) {
   const [lang, setLang] = useState(() => {
     try {
@@ -338,6 +469,9 @@ export default function MatrimonyPage({ onBack }) {
     showExtractedOnForm: false,
     allowOther: false,
     inlineOptionsText: "",
+    subFieldsText: "Name, Father Name, Surname",
+    subFieldSeparator: " ",
+    autoTitleCase: true,
     required: false,
     visibility: "public",
     filterable: true
@@ -1501,6 +1635,24 @@ export default function MatrimonyPage({ onBack }) {
           customFields: { ...(prev.customFields || {}), [cf.id]: nextVal }
         }));
 
+      if (cf.type === "composite") {
+        return (
+          <div key={cf.id} className="mat-field">
+            <label className="mat-label">
+              {lbl} {cf.required ? "*" : ""}
+            </label>
+            <CompositeSubFieldsInput
+              value={val || ""}
+              onChange={setVal}
+              subFields={Array.isArray(cf.subFields) && cf.subFields.length >= 2 ? cf.subFields : ["Name", "Father Name", "Surname"]}
+              separator={cf.subFieldSeparator !== undefined ? cf.subFieldSeparator : " "}
+              autoTitleCase={cf.autoTitleCase !== false}
+              required={Boolean(cf.required)}
+            />
+          </div>
+        );
+      }
+
       if (cf.type === "checkbox") {
         return (
           <div key={cf.id} className="mat-field" style={{ justifyContent: "center" }}>
@@ -2121,6 +2273,9 @@ export default function MatrimonyPage({ onBack }) {
     showExtractedOnForm: false,
     allowOther: false,
     inlineOptionsText: "",
+    subFieldsText: "Name, Father Name, Surname",
+    subFieldSeparator: " ",
+    autoTitleCase: true,
     required: false,
     visibility: "public",
     filterable: true,
@@ -2151,6 +2306,12 @@ export default function MatrimonyPage({ onBack }) {
         showExtractedOnForm: Boolean(customObj.showExtractedOnForm),
         allowOther: Boolean(customObj.allowOther),
         inlineOptionsText: Array.isArray(customObj.options) ? customObj.options.join(", ") : "",
+        subFieldsText:
+          Array.isArray(customObj.subFields) && customObj.subFields.length >= 2
+            ? customObj.subFields.join(", ")
+            : "Name, Father Name, Surname",
+        subFieldSeparator: customObj.subFieldSeparator !== undefined ? customObj.subFieldSeparator : " ",
+        autoTitleCase: customObj.autoTitleCase !== false,
         required: Boolean(customObj.required),
         visibility: customObj.visibility || "public",
         filterable: customObj.filterable !== false,
@@ -2246,6 +2407,12 @@ export default function MatrimonyPage({ onBack }) {
         showExtractedOnForm: Boolean(cfg.showExtractedOnForm),
         allowOther: Boolean(cfg.allowOther),
         inlineOptionsText: Array.isArray(cfg.options) ? cfg.options.join(", ") : "",
+        subFieldsText:
+          Array.isArray(cfg.subFields) && cfg.subFields.length >= 2
+            ? cfg.subFields.join(", ")
+            : "Name, Father Name, Surname",
+        subFieldSeparator: cfg.subFieldSeparator !== undefined ? cfg.subFieldSeparator : " ",
+        autoTitleCase: cfg.autoTitleCase !== false,
         required: isBuiltInRequired(fieldKey, false),
         visibility:
           cfg.visibility ||
@@ -2276,7 +2443,8 @@ export default function MatrimonyPage({ onBack }) {
         labelGu: `${customObj.labelGu || customObj.labelEn || "Field"} (Copy)`,
         section: currentSection || customObj.section || "extra",
         extractColumns: Array.isArray(customObj.extractColumns) ? [...customObj.extractColumns] : [],
-        options: Array.isArray(customObj.options) ? [...customObj.options] : []
+        options: Array.isArray(customObj.options) ? [...customObj.options] : [],
+        subFields: Array.isArray(customObj.subFields) ? [...customObj.subFields] : []
       };
     } else {
       const enT = MATRIMONY_TRANSLATIONS.en || {};
@@ -2327,6 +2495,9 @@ export default function MatrimonyPage({ onBack }) {
         showExtractedOnForm: Boolean(cfg.showExtractedOnForm),
         allowOther: resolvedType === "dropdown" ? Boolean(cfg.allowOther) : false,
         options: Array.isArray(cfg.options) ? [...cfg.options] : [],
+        subFields: resolvedType === "composite" && Array.isArray(cfg.subFields) ? [...cfg.subFields] : [],
+        subFieldSeparator: resolvedType === "composite" ? (cfg.subFieldSeparator !== undefined ? cfg.subFieldSeparator : " ") : " ",
+        autoTitleCase: resolvedType === "composite" ? cfg.autoTitleCase !== false : true,
         required: false,
         visibility: cfg.visibility || "public",
         filterable: cfg.filterable !== false,
@@ -2371,6 +2542,22 @@ export default function MatrimonyPage({ onBack }) {
           .filter(Boolean)
       )
     );
+    const isComposite = quickFieldDraft.type === "composite";
+    const parsedSubFields = (quickFieldDraft.subFieldsText || "")
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const resolvedSubFields = isComposite
+      ? parsedSubFields.length >= 2
+        ? parsedSubFields
+        : ["Name", "Father Name", "Surname"]
+      : [];
+    const resolvedSubSeparator = isComposite
+      ? quickFieldDraft.subFieldSeparator !== undefined
+        ? quickFieldDraft.subFieldSeparator
+        : " "
+      : " ";
+    const resolvedAutoTitleCase = isComposite ? quickFieldDraft.autoTitleCase !== false : true;
 
     const linkedTbl = getLinkedTableForSource(
       isChoice && !hasSupportTable ? quickFieldDraft.masterKey : "",
@@ -2417,6 +2604,9 @@ export default function MatrimonyPage({ onBack }) {
           showExtractedOnForm: Boolean(quickFieldDraft.showExtractedOnForm),
           allowOther: quickFieldDraft.type === "dropdown" ? Boolean(quickFieldDraft.allowOther) : false,
           options: isChoice && !hasSupportTable && !quickFieldDraft.masterKey ? inlineOpts : [],
+          subFields: resolvedSubFields,
+          subFieldSeparator: resolvedSubSeparator,
+          autoTitleCase: resolvedAutoTitleCase,
           required: Boolean(quickFieldDraft.required),
           visibility: quickFieldDraft.visibility || "public",
           filterable: quickFieldDraft.type === "file" ? false : Boolean(quickFieldDraft.filterable),
@@ -2453,7 +2643,10 @@ export default function MatrimonyPage({ onBack }) {
                 extractColumns: resolvedExtractCols,
                 showExtractedOnForm: Boolean(quickFieldDraft.showExtractedOnForm),
                 allowOther: quickFieldDraft.type === "dropdown" ? Boolean(quickFieldDraft.allowOther) : false,
-                options: isChoice && !hasSupportTable && !quickFieldDraft.masterKey ? inlineOpts : []
+                options: isChoice && !hasSupportTable && !quickFieldDraft.masterKey ? inlineOpts : [],
+                subFields: resolvedSubFields,
+                subFieldSeparator: resolvedSubSeparator,
+                autoTitleCase: resolvedAutoTitleCase
               }
             : {})
         };
@@ -2495,6 +2688,9 @@ export default function MatrimonyPage({ onBack }) {
       showExtractedOnForm: Boolean(quickFieldDraft.showExtractedOnForm),
       allowOther: quickFieldDraft.type === "dropdown" ? Boolean(quickFieldDraft.allowOther) : false,
       options: isChoice && !hasSupportTable && !quickFieldDraft.masterKey ? inlineOpts : [],
+      subFields: resolvedSubFields,
+      subFieldSeparator: resolvedSubSeparator,
+      autoTitleCase: resolvedAutoTitleCase,
       required: Boolean(quickFieldDraft.required),
       visibility: quickFieldDraft.visibility || "public",
       filterable: quickFieldDraft.type === "file" ? false : Boolean(quickFieldDraft.filterable),
@@ -2835,6 +3031,24 @@ export default function MatrimonyPage({ onBack }) {
               ))}
             </div>
           )}
+        </div>
+      );
+    }
+
+    if (effectiveType === "composite") {
+      return (
+        <div className="mat-field">
+          <label className="mat-label">
+            {lbl} {req && !String(lbl).includes("*") ? "*" : ""}
+          </label>
+          <CompositeSubFieldsInput
+            value={val}
+            onChange={(combined) => setForm({ ...form, [fieldKey]: combined })}
+            subFields={Array.isArray(cfg.subFields) && cfg.subFields.length >= 2 ? cfg.subFields : ["Name", "Father Name", "Surname"]}
+            separator={cfg.subFieldSeparator !== undefined ? cfg.subFieldSeparator : " "}
+            autoTitleCase={cfg.autoTitleCase !== false}
+            required={req}
+          />
         </div>
       );
     }
@@ -6289,10 +6503,21 @@ export default function MatrimonyPage({ onBack }) {
                     className="mat-select"
                     disabled={Boolean(editingModalFieldKey && ["photo", "dob", "gender", "isNri"].includes(editingModalFieldKey))}
                     value={quickFieldDraft.type}
-                    onChange={(e) => setQuickFieldDraft({ ...quickFieldDraft, type: e.target.value })}
+                    onChange={(e) => {
+                      const nextType = e.target.value;
+                      setQuickFieldDraft({
+                        ...quickFieldDraft,
+                        type: nextType,
+                        colSpan:
+                          nextType === "composite" && (quickFieldDraft.colSpan || "1") === "1"
+                            ? "2"
+                            : quickFieldDraft.colSpan || "1"
+                      });
+                    }}
                   >
                     <option value="dropdown">Dropdown (Single Select)</option>
                     <option value="text">Text (Single Line)</option>
+                    <option value="composite">Multi-Part Sub-Fields (e.g. Name + Father Name + Surname)</option>
                     <option value="textarea">Long Text (Paragraph)</option>
                     <option value="number">Number</option>
                     <option value="multiselect">Multi-Select Checkboxes</option>
@@ -6338,6 +6563,110 @@ export default function MatrimonyPage({ onBack }) {
                     <option value="full">Full Width (Entire Row)</option>
                   </select>
                 </div>
+
+                {quickFieldDraft.type === "composite" && (
+                  <div
+                    style={{
+                      gridColumn: "1 / -1",
+                      background: "#F0F9FF",
+                      border: "1px solid #7DD3FC",
+                      borderRadius: 10,
+                      padding: "12px 14px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 10
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: "0.84rem", color: "#0369A1" }}>
+                      🧩 Multi-Part Sub-Fields Configuration (Combined into 1 Formatted Value)
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                      <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "#475569" }}>Quick Presets:</span>
+                      <button
+                        type="button"
+                        className="mat-btn mat-btn-outline mat-btn-sm"
+                        style={{ padding: "3px 8px", fontSize: "0.73rem" }}
+                        onClick={() =>
+                          setQuickFieldDraft({
+                            ...quickFieldDraft,
+                            subFieldsText: "Name, Father Name, Surname",
+                            subFieldSeparator: " ",
+                            autoTitleCase: true
+                          })
+                        }
+                      >
+                        Name + Father Name + Surname
+                      </button>
+                      <button
+                        type="button"
+                        className="mat-btn mat-btn-outline mat-btn-sm"
+                        style={{ padding: "3px 8px", fontSize: "0.73rem" }}
+                        onClick={() =>
+                          setQuickFieldDraft({
+                            ...quickFieldDraft,
+                            subFieldsText: "First Name, Surname",
+                            subFieldSeparator: " ",
+                            autoTitleCase: true
+                          })
+                        }
+                      >
+                        First Name + Surname
+                      </button>
+                      <button
+                        type="button"
+                        className="mat-btn mat-btn-outline mat-btn-sm"
+                        style={{ padding: "3px 8px", fontSize: "0.73rem" }}
+                        onClick={() =>
+                          setQuickFieldDraft({
+                            ...quickFieldDraft,
+                            subFieldsText: "Name, Husband / Father Name, Surname",
+                            subFieldSeparator: " ",
+                            autoTitleCase: true
+                          })
+                        }
+                      >
+                        Name + Husband/Father + Surname
+                      </button>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+                      <div className="mat-field">
+                        <label className="mat-label">Sub-Field Labels (comma-separated, min 2) *</label>
+                        <input
+                          className="mat-input"
+                          placeholder="e.g. Name, Father Name, Surname"
+                          value={quickFieldDraft.subFieldsText || ""}
+                          onChange={(e) =>
+                            setQuickFieldDraft({ ...quickFieldDraft, subFieldsText: e.target.value })
+                          }
+                        />
+                      </div>
+                      <div className="mat-field">
+                        <label className="mat-label">Combine Separator</label>
+                        <select
+                          className="mat-select"
+                          value={quickFieldDraft.subFieldSeparator !== undefined ? quickFieldDraft.subFieldSeparator : " "}
+                          onChange={(e) =>
+                            setQuickFieldDraft({ ...quickFieldDraft, subFieldSeparator: e.target.value })
+                          }
+                        >
+                          <option value=" ">Space (e.g. Rohan Rameshbhai Parmar)</option>
+                          <option value=", ">Comma + Space (e.g. Part 1, Part 2)</option>
+                          <option value=" - ">Dash (e.g. Part 1 - Part 2)</option>
+                        </select>
+                      </div>
+                    </div>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.8rem", fontWeight: 600, color: "#0F172A", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={quickFieldDraft.autoTitleCase !== false}
+                        onChange={(e) =>
+                          setQuickFieldDraft({ ...quickFieldDraft, autoTitleCase: e.target.checked })
+                        }
+                      />
+                      Auto-format in Title Case (e.g. &quot;rohan rameshbhai parmar&quot; → &quot;Rohan Rameshbhai Parmar&quot;)
+                    </label>
+                  </div>
+                )}
 
                 {["dropdown", "multiselect", "radio"].includes(quickFieldDraft.type) && (
                   <>
