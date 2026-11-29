@@ -1748,6 +1748,12 @@ export default function MatrimonyPage({ onBack }) {
     return Boolean(activeFieldConfig?.[fieldKey]?.hidden);
   };
 
+  const stripLeadingSectionNumber = (title = "") =>
+    String(title || "")
+      .trim()
+      .replace(/^[\d૦૧૨૩૪૫૬૭૮૯]+\s*[.\-)]\s*/, "")
+      .trim();
+
   const activeCustomSections = useMemo(
     () => (Array.isArray(store.customSections) ? store.customSections : []),
     [store.customSections]
@@ -1758,6 +1764,66 @@ export default function MatrimonyPage({ onBack }) {
     [activeCustomSections]
   );
 
+  const orderedSectionIds = useMemo(() => {
+    const defaultIds = ["personal", "community", "career", "family", ...activeCustomSections.map((s) => s.id), "extra"];
+    const validSet = new Set(defaultIds);
+    const saved = Array.isArray(store.sectionOrder) ? store.sectionOrder.filter((id) => validSet.has(id)) : [];
+    const result = [...saved];
+    for (const id of defaultIds) {
+      if (!result.includes(id)) {
+        // Insert new custom sections right before "extra" if "extra" is already placed
+        const extraIdx = result.indexOf("extra");
+        if (id !== "extra" && extraIdx !== -1) {
+          result.splice(extraIdx, 0, id);
+        } else {
+          result.push(id);
+        }
+      }
+    }
+    return result;
+  }, [store.sectionOrder, activeCustomSections]);
+
+  const getSectionBaseTitle = (secId) => {
+    if (secId === "personal") return stripLeadingSectionNumber(t.secPersonal);
+    if (secId === "community") return stripLeadingSectionNumber(t.secCommunity);
+    if (secId === "career") return stripLeadingSectionNumber(t.secCareer);
+    if (secId === "family") return stripLeadingSectionNumber(t.secFamily);
+    if (secId === "extra") return lang === "gu" ? "વધારાની માહિતી" : "Additional Details";
+    const secObj = activeCustomSections.find((s) => s.id === secId);
+    if (secObj) {
+      const raw = lang === "gu" ? (secObj.titleGu || secObj.titleEn) : secObj.titleEn;
+      return stripLeadingSectionNumber(raw);
+    }
+    return secId;
+  };
+
+  const handleMoveSection = async (secId, direction, visibleIds = null) => {
+    const list = [...orderedSectionIds];
+    const fromIdx = list.indexOf(secId);
+    if (fromIdx === -1) return;
+
+    let toIdx = fromIdx + direction;
+    if (Array.isArray(visibleIds) && visibleIds.length > 0) {
+      const visIdx = visibleIds.indexOf(secId);
+      const targetVisIdx = visIdx + direction;
+      if (visIdx === -1 || targetVisIdx < 0 || targetVisIdx >= visibleIds.length) return;
+      const targetSecId = visibleIds[targetVisIdx];
+      toIdx = list.indexOf(targetSecId);
+      if (toIdx === -1) return;
+    } else if (toIdx < 0 || toIdx >= list.length) {
+      return;
+    }
+
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    await persistStore({
+      ...store,
+      sectionOrder: list
+    });
+    setOrderSavedMsg(`Moved "${getSectionBaseTitle(secId)}" — section numbers updated automatically!`);
+    setTimeout(() => setOrderSavedMsg(""), 3000);
+  };
+
   const handleOpenAddSectionModal = () => {
     setEditingSectionId(null);
     setSectionTitleEn("");
@@ -1767,42 +1833,52 @@ export default function MatrimonyPage({ onBack }) {
 
   const handleOpenEditSectionModal = (secObj) => {
     setEditingSectionId(secObj.id);
-    setSectionTitleEn(secObj.titleEn || "");
-    setSectionTitleGu(secObj.titleGu || "");
+    setSectionTitleEn(stripLeadingSectionNumber(secObj.titleEn || ""));
+    setSectionTitleGu(stripLeadingSectionNumber(secObj.titleGu || ""));
     setShowSectionModal(true);
   };
 
   const handleSaveSectionModal = async (e) => {
     e.preventDefault();
-    if (!sectionTitleEn.trim()) return;
+    const cleanEn = stripLeadingSectionNumber(sectionTitleEn);
+    if (!cleanEn) return;
+    const cleanGu = stripLeadingSectionNumber(sectionTitleGu) || cleanEn;
     if (editingSectionId) {
       const nextSections = activeCustomSections.map((s) =>
         s.id === editingSectionId
           ? {
               ...s,
-              titleEn: sectionTitleEn.trim(),
-              titleGu: sectionTitleGu.trim() || sectionTitleEn.trim()
+              titleEn: cleanEn,
+              titleGu: cleanGu
             }
           : s
       );
       await persistStore({ ...store, customSections: nextSections });
-      setOrderSavedMsg(`Renamed section to "${sectionTitleEn.trim()}"!`);
+      setOrderSavedMsg(`Renamed section to "${cleanEn}"!`);
     } else {
       const newSec = {
         id: `sec_${Date.now()}`,
-        titleEn: sectionTitleEn.trim(),
-        titleGu: sectionTitleGu.trim() || sectionTitleEn.trim()
+        titleEn: cleanEn,
+        titleGu: cleanGu
       };
       const nextSections = [...activeCustomSections, newSec];
+      const nextSectionOrder = [...orderedSectionIds];
+      const extraIdx = nextSectionOrder.indexOf("extra");
+      if (extraIdx !== -1) {
+        nextSectionOrder.splice(extraIdx, 0, newSec.id);
+      } else {
+        nextSectionOrder.push(newSec.id);
+      }
       const currentOrders = computeAllSectionOrders(reorderMode ? orderDraft : store.formFieldOrder);
       const nextOrders = { ...currentOrders, [newSec.id]: [] };
       await persistStore({
         ...store,
         customSections: nextSections,
+        sectionOrder: nextSectionOrder,
         formFieldOrder: nextOrders
       });
       if (reorderMode) setOrderDraft(nextOrders);
-      setOrderSavedMsg(`Added new section "${newSec.titleEn}" — drag & drop fields or add new fields into it!`);
+      setOrderSavedMsg(`Added new section "${newSec.titleEn}" — use ⬆️ / ⬇️ to reorder!`);
     }
     setShowSectionModal(false);
     setEditingSectionId(null);
@@ -1812,10 +1888,12 @@ export default function MatrimonyPage({ onBack }) {
   };
 
   const handleDeleteCustomSection = async (secObj) => {
-    if (!window.confirm(`Delete section "${secObj.titleEn}"?\n\nAny fields currently inside this section will safely move to "Additional Details".`)) {
+    const cleanTitle = stripLeadingSectionNumber(secObj.titleEn);
+    if (!window.confirm(`Delete section "${cleanTitle}"?\n\nAny fields currently inside this section will safely move to "Additional Details".`)) {
       return;
     }
     const nextSections = activeCustomSections.filter((s) => s.id !== secObj.id);
+    const nextSectionOrder = orderedSectionIds.filter((id) => id !== secObj.id);
     const currentOrders = computeAllSectionOrders(reorderMode ? orderDraft : store.formFieldOrder);
     const orphanKeys = currentOrders[secObj.id] || [];
     const nextOrders = { ...currentOrders };
@@ -1827,11 +1905,12 @@ export default function MatrimonyPage({ onBack }) {
     await persistStore({
       ...store,
       customSections: nextSections,
+      sectionOrder: nextSectionOrder,
       customFields: nextCustomFields,
       formFieldOrder: nextOrders
     });
     if (reorderMode) setOrderDraft(nextOrders);
-    setOrderSavedMsg(`Deleted section "${secObj.titleEn}".`);
+    setOrderSavedMsg(`Deleted section "${cleanTitle}".`);
     setTimeout(() => setOrderSavedMsg(""), 3500);
   };
 
@@ -1975,7 +2054,7 @@ export default function MatrimonyPage({ onBack }) {
     setResetPassVerifying(true);
     try {
       await signInMatrimonyAdmin(adminAuth.email, resetPass1);
-      await persistStore({ ...store, formFieldOrder: {}, formFieldConfig: {} });
+      await persistStore({ ...store, formFieldOrder: {}, formFieldConfig: {}, sectionOrder: [] });
       setOrderDraft({});
       setFieldConfigDraft({});
       setEditingFieldKey(null);
@@ -3033,16 +3112,11 @@ export default function MatrimonyPage({ onBack }) {
                   }
                 }}
               >
-                <option value="personal">Section 1: Personal Details</option>
-                <option value="community">Section 2: Community & Location</option>
-                <option value="career">Section 3: Education & Career</option>
-                <option value="family">Section 4: Family & Contact</option>
-                {activeCustomSections.map((sec) => (
-                  <option key={sec.id} value={sec.id}>
-                    {sec.titleEn}
+                {orderedSectionIds.map((secId, secIdx) => (
+                  <option key={secId} value={secId}>
+                    {secIdx + 1}. {getSectionBaseTitle(secId)}
                   </option>
                 ))}
-                <option value="extra">Additional Details</option>
               </select>
               {(() => {
                 const isFixedSpecialBuiltIn = ["photo", "dob", "gender", "isNri"].includes(fieldKey);
@@ -4658,43 +4732,25 @@ export default function MatrimonyPage({ onBack }) {
                         )
                       };
 
-                      const showExtraSec =
-                        (isAdmin && reorderMode) ||
-                        getEffectiveSectionOrder("extra").some((k) => !isFieldHidden(k));
+                      const visibleSectionIds = orderedSectionIds.filter((secId) => {
+                        if (["personal", "community", "career", "family"].includes(secId)) return true;
+                        const hasVisibleFields = getEffectiveSectionOrder(secId).some((k) => !isFieldHidden(k));
+                        if (secId === "extra") return (isAdmin && reorderMode) || hasVisibleFields;
+                        return isAdmin || hasVisibleFields;
+                      });
+
+                      const paymentSectionNumber = visibleSectionIds.length + 1;
 
                       return (
                         <>
-                          {/* Section 1: Personal */}
-                          <div className="mat-form-section">{t.secPersonal}</div>
-                          <div className="mat-form-grid">
-                            {renderOrderedSectionFields("personal", allBuiltInNodes)}
-                          </div>
+                          {visibleSectionIds.map((secId, visIdx) => {
+                            const secObj = activeCustomSections.find((s) => s.id === secId);
+                            const isCustomSec = Boolean(secObj);
+                            const hasVisibleFields = getEffectiveSectionOrder(secId).some((k) => !isFieldHidden(k));
+                            const displayNum = visIdx + 1;
 
-                          {/* Section 2: Community & Location */}
-                          <div className="mat-form-section">{t.secCommunity}</div>
-                          <div className="mat-form-grid">
-                            {renderOrderedSectionFields("community", allBuiltInNodes)}
-                          </div>
-
-                          {/* Section 3: Education & Career */}
-                          <div className="mat-form-section">{t.secCareer}</div>
-                          <div className="mat-form-grid">
-                            {renderOrderedSectionFields("career", allBuiltInNodes)}
-                          </div>
-
-                          {/* Section 4: Family & Contact (Admin Only) */}
-                          <div className="mat-form-section">{t.secFamily}</div>
-                          <div className="mat-form-grid">
-                            {renderOrderedSectionFields("family", allBuiltInNodes)}
-                          </div>
-
-                          {/* Custom Admin-Created Sections */}
-                          {activeCustomSections.map((secObj) => {
-                            const hasVisibleFields = getEffectiveSectionOrder(secObj.id).some((k) => !isFieldHidden(k));
-                            const showCustomSec = isAdmin || hasVisibleFields;
-                            if (!showCustomSec) return null;
                             return (
-                              <React.Fragment key={secObj.id}>
+                              <React.Fragment key={secId}>
                                 <div
                                   className="mat-form-section"
                                   style={{
@@ -4706,34 +4762,58 @@ export default function MatrimonyPage({ onBack }) {
                                   }}
                                 >
                                   <span>
-                                    {lang === "gu" ? (secObj.titleGu || secObj.titleEn) : secObj.titleEn}
+                                    {displayNum}. {getSectionBaseTitle(secId)}
                                   </span>
                                   {isAdmin && (
-                                    <div style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                                    <div style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
                                       <button
                                         type="button"
                                         className="mat-btn mat-btn-outline mat-btn-sm"
-                                        title="Rename Section"
-                                        style={{ padding: "2px 8px", fontSize: "0.74rem" }}
-                                        onClick={() => handleOpenEditSectionModal(secObj)}
+                                        title="Move Section Up"
+                                        disabled={visIdx === 0 || saving}
+                                        style={{ padding: "2px 7px", fontSize: "0.74rem" }}
+                                        onClick={() => handleMoveSection(secId, -1, visibleSectionIds)}
                                       >
-                                        ✏️ Rename
+                                        ⬆️
                                       </button>
                                       <button
                                         type="button"
-                                        className="mat-btn mat-btn-danger mat-btn-sm"
-                                        title="Delete Section (fields move to Additional Details)"
-                                        style={{ padding: "2px 8px", fontSize: "0.74rem" }}
-                                        onClick={() => handleDeleteCustomSection(secObj)}
+                                        className="mat-btn mat-btn-outline mat-btn-sm"
+                                        title="Move Section Down"
+                                        disabled={visIdx === visibleSectionIds.length - 1 || saving}
+                                        style={{ padding: "2px 7px", fontSize: "0.74rem" }}
+                                        onClick={() => handleMoveSection(secId, 1, visibleSectionIds)}
                                       >
-                                        🗑️ Delete
+                                        ⬇️
                                       </button>
+                                      {isCustomSec && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            className="mat-btn mat-btn-outline mat-btn-sm"
+                                            title="Rename Section"
+                                            style={{ padding: "2px 8px", fontSize: "0.74rem" }}
+                                            onClick={() => handleOpenEditSectionModal(secObj)}
+                                          >
+                                            ✏️ Rename
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="mat-btn mat-btn-danger mat-btn-sm"
+                                            title="Delete Section (fields move to Additional Details)"
+                                            style={{ padding: "2px 8px", fontSize: "0.74rem" }}
+                                            onClick={() => handleDeleteCustomSection(secObj)}
+                                          >
+                                            🗑️ Delete
+                                          </button>
+                                        </>
+                                      )}
                                     </div>
                                   )}
                                 </div>
                                 <div className="mat-form-grid">
-                                  {renderOrderedSectionFields(secObj.id, allBuiltInNodes)}
-                                  {isAdmin && !reorderMode && !hasVisibleFields && (
+                                  {renderOrderedSectionFields(secId, allBuiltInNodes)}
+                                  {isCustomSec && isAdmin && !reorderMode && !hasVisibleFields && (
                                     <div
                                       className="mat-span-full"
                                       style={{
@@ -4753,33 +4833,23 @@ export default function MatrimonyPage({ onBack }) {
                             );
                           })}
 
-                          {/* Section 5: Additional Details */}
-                          {showExtraSec && (
-                            <>
-                              <div className="mat-form-section">
-                                {lang === "gu" ? "વધારાની માહિતી" : "Additional Details"}
-                              </div>
-                              <div className="mat-form-grid">
-                                {renderOrderedSectionFields("extra", allBuiltInNodes)}
-                              </div>
-                            </>
-                          )}
+                          <div className="mat-field" style={{ marginTop: 12 }}>
+                            <label className="mat-label">{t.lblNotes}</label>
+                            <textarea
+                              rows={3}
+                              className="mat-textarea"
+                              value={form.notes}
+                              onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                            />
+                          </div>
+
+                          {/* Dynamic Fee Section (Auto-Numbered) */}
+                          <div className="mat-form-section">
+                            {paymentSectionNumber}. {stripLeadingSectionNumber(t.secPayment)}
+                          </div>
                         </>
                       );
                     })()}
-
-                    <div className="mat-field" style={{ marginTop: 12 }}>
-                      <label className="mat-label">{t.lblNotes}</label>
-                      <textarea
-                        rows={3}
-                        className="mat-textarea"
-                        value={form.notes}
-                        onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                      />
-                    </div>
-
-                    {/* Section 5: Dynamic Fee Section (Controlled by Admin Toggle) */}
-                    <div className="mat-form-section">{t.secPayment}</div>
                     {store.settings.isPaidMode ? (
                       <div
                         style={{
@@ -6206,16 +6276,11 @@ export default function MatrimonyPage({ onBack }) {
                     value={quickFieldDraft.section}
                     onChange={(e) => setQuickFieldDraft({ ...quickFieldDraft, section: e.target.value })}
                   >
-                    <option value="personal">1. Candidate Personal Details</option>
-                    <option value="community">2. Community &amp; Location</option>
-                    <option value="career">3. Education &amp; Career</option>
-                    <option value="family">4. Family &amp; Contact (Admin Only)</option>
-                    {activeCustomSections.map((sec) => (
-                      <option key={sec.id} value={sec.id}>
-                        {sec.titleEn}
+                    {orderedSectionIds.map((secId, secIdx) => (
+                      <option key={secId} value={secId}>
+                        {secIdx + 1}. {getSectionBaseTitle(secId)}
                       </option>
                     ))}
-                    <option value="extra">Additional Details</option>
                   </select>
                 </div>
                 <div className="mat-field">
@@ -6667,7 +6732,7 @@ export default function MatrimonyPage({ onBack }) {
               </button>
             </div>
             <p className="mat-card-sub">
-              Create a new heading section on the Submit Biodata form (e.g., <strong>5. Partner Preferences</strong> or <strong>6. Horoscope / Kundali Details</strong>). You can drag fields into it or assign fields via the <strong>Place in Section</strong> dropdown.
+              Create a new heading section on the Submit Biodata form (e.g., <strong>Medical History</strong>, <strong>Partner Preferences</strong>, or <strong>Horoscope / Kundali Details</strong>). Section numbers (1., 2., 3. ...) are assigned automatically based on order, and you can reorder sections anytime using ⬆️ / ⬇️.
             </p>
             <form onSubmit={handleSaveSectionModal} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <div className="mat-field">
@@ -6675,7 +6740,7 @@ export default function MatrimonyPage({ onBack }) {
                 <input
                   className="mat-input"
                   required
-                  placeholder="e.g. 5. Partner Preferences (Admin Only)"
+                  placeholder="e.g. Medical History (no need to type section number)"
                   value={sectionTitleEn}
                   onChange={(e) => setSectionTitleEn(e.target.value)}
                 />
@@ -6684,7 +6749,7 @@ export default function MatrimonyPage({ onBack }) {
                 <label className="mat-label">Section Title (Gujarati — Optional)</label>
                 <input
                   className="mat-input"
-                  placeholder="દા.ત. ૫. જીવનસાથી પસંદગી"
+                  placeholder="દા.ત. મેડિકલ હિસ્ટ્રી"
                   value={sectionTitleGu}
                   onChange={(e) => setSectionTitleGu(e.target.value)}
                 />
