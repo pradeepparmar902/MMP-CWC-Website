@@ -316,6 +316,11 @@ export default function MatrimonyPage({ onBack }) {
   const [orderSavedMsg, setOrderSavedMsg] = useState("");
   const [showQuickAddField, setShowQuickAddField] = useState(false);
   const [editingModalFieldKey, setEditingModalFieldKey] = useState(null);
+  const [showResetLayoutModal, setShowResetLayoutModal] = useState(false);
+  const [resetPass1, setResetPass1] = useState("");
+  const [resetPass2, setResetPass2] = useState("");
+  const [resetPassError, setResetPassError] = useState("");
+  const [resetPassVerifying, setResetPassVerifying] = useState(false);
   const [quickFieldDraft, setQuickFieldDraft] = useState({
     labelEn: "",
     labelGu: "",
@@ -1853,15 +1858,47 @@ export default function MatrimonyPage({ onBack }) {
     setTimeout(() => setOrderSavedMsg(""), 3000);
   };
 
-  const handleResetFieldOrder = async () => {
-    if (!window.confirm("Reset all Submit Form sections back to default field order, labels, and visibility?")) return;
-    await persistStore({ ...store, formFieldOrder: {}, formFieldConfig: {} });
-    setOrderDraft({});
-    setFieldConfigDraft({});
-    setEditingFieldKey(null);
-    setReorderMode(false);
-    setOrderSavedMsg("Reset to default form layout!");
-    setTimeout(() => setOrderSavedMsg(""), 3000);
+  const handleOpenResetLayoutModal = () => {
+    setResetPass1("");
+    setResetPass2("");
+    setResetPassError("");
+    setShowResetLayoutModal(true);
+  };
+
+  const handleConfirmResetFieldOrder = async (e) => {
+    e.preventDefault();
+    setResetPassError("");
+    if (!resetPass1.trim() || !resetPass2.trim()) {
+      setResetPassError("Please enter your Admin Password in both fields to confirm.");
+      return;
+    }
+    if (resetPass1 !== resetPass2) {
+      setResetPassError("Both password entries do not match. Please re-enter the same Admin Password twice.");
+      return;
+    }
+    if (!adminAuth?.email) {
+      setResetPassError("Admin session not found. Please log in again as Admin.");
+      return;
+    }
+
+    setResetPassVerifying(true);
+    try {
+      await signInMatrimonyAdmin(adminAuth.email, resetPass1);
+      await persistStore({ ...store, formFieldOrder: {}, formFieldConfig: {} });
+      setOrderDraft({});
+      setFieldConfigDraft({});
+      setEditingFieldKey(null);
+      setReorderMode(false);
+      setShowResetLayoutModal(false);
+      setResetPass1("");
+      setResetPass2("");
+      setAdminEditSavedMsg("Form layout, custom labels, visibility & widths have been reset to factory defaults!");
+      setTimeout(() => setAdminEditSavedMsg(""), 6000);
+    } catch {
+      setResetPassError("Incorrect Admin Password. Reset cancelled for your safety.");
+    } finally {
+      setResetPassVerifying(false);
+    }
   };
 
   const handleHideField = (fieldKey) => {
@@ -4070,14 +4107,6 @@ export default function MatrimonyPage({ onBack }) {
                             <button
                               type="button"
                               className="mat-btn mat-btn-outline mat-btn-sm"
-                              disabled={saving}
-                              onClick={handleResetFieldOrder}
-                            >
-                              ↺ Reset Default
-                            </button>
-                            <button
-                              type="button"
-                              className="mat-btn mat-btn-outline mat-btn-sm"
                               onClick={handleToggleReorderMode}
                             >
                               {t.cancel}
@@ -5847,6 +5876,24 @@ export default function MatrimonyPage({ onBack }) {
                     )}
                   </div>
                 </div>
+
+                {/* Danger Zone: Reset Submit Form Layout (Double Password Protected) */}
+                <div className="mat-card" style={{ borderLeft: "4px solid #DC2626", background: "#FFFBFB" }}>
+                  <h3 className="mat-card-title" style={{ color: "#991B1B" }}>
+                    ⚠️ Reset Submit Form Layout (Password Protected)
+                  </h3>
+                  <p className="mat-card-sub">
+                    Resets all Submit Biodata form sections, field order, renamed built-in labels, hidden fields, and layout widths back to factory defaults. Candidate profiles and custom fields are preserved. Requires entering your Admin Password twice.
+                  </p>
+                  <button
+                    type="button"
+                    className="mat-btn mat-btn-danger"
+                    disabled={saving}
+                    onClick={handleOpenResetLayoutModal}
+                  >
+                    🔐 ↺ Reset Form Layout to Default
+                  </button>
+                </div>
               </>
             )}
           </>
@@ -6422,6 +6469,108 @@ export default function MatrimonyPage({ onBack }) {
                 📄 {t.downloadBiodata}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: PASSWORD-PROTECTED RESET FORM LAYOUT (DOUBLE PASSWORD) ── */}
+      {isAdmin && showResetLayoutModal && (
+        <div
+          className="mat-modal-backdrop"
+          onClick={() => !resetPassVerifying && setShowResetLayoutModal(false)}
+        >
+          <div className="mat-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="mat-modal-header">
+              <h3 className="mat-modal-title" style={{ color: "#991B1B" }}>
+                🔐 Confirm Reset Form Layout
+              </h3>
+              <button
+                className="mat-close-btn"
+                disabled={resetPassVerifying}
+                onClick={() => setShowResetLayoutModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div
+              style={{
+                background: "#FEF2F2",
+                border: "1px solid #FCA5A5",
+                borderLeft: "4px solid #DC2626",
+                borderRadius: 8,
+                padding: "10px 12px",
+                marginBottom: 14,
+                fontSize: "0.82rem",
+                color: "#991B1B",
+                lineHeight: 1.5
+              }}
+            >
+              <strong>⚠️ Warning Notification:</strong> You are about to reset all Submit Biodata sections, field ordering, renamed built-in labels, hidden fields, and layout widths back to factory defaults. Submitted candidate profiles will remain safe.
+              <div style={{ marginTop: 4, fontWeight: 700 }}>
+                To prevent accidental resets, please enter your Admin Password twice below ({adminAuth?.email}).
+              </div>
+            </div>
+
+            {resetPassError && (
+              <div
+                style={{
+                  background: "#FEE2E2",
+                  color: "#991B1B",
+                  padding: "8px 12px",
+                  borderRadius: 8,
+                  fontSize: "0.82rem",
+                  marginBottom: 12,
+                  fontWeight: 600
+                }}
+              >
+                ⚠️ {resetPassError}
+              </div>
+            )}
+
+            <form onSubmit={handleConfirmResetFieldOrder} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div className="mat-field">
+                <label className="mat-label">Admin Password (1st Entry) *</label>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  className="mat-input"
+                  placeholder="Enter your Admin Password"
+                  value={resetPass1}
+                  onChange={(e) => setResetPass1(e.target.value)}
+                />
+              </div>
+              <div className="mat-field">
+                <label className="mat-label">Re-enter Admin Password (2nd Confirmation) *</label>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  className="mat-input"
+                  placeholder="Re-enter the same Admin Password"
+                  value={resetPass2}
+                  onChange={(e) => setResetPass2(e.target.value)}
+                />
+              </div>
+              <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+                <button
+                  type="submit"
+                  className="mat-btn mat-btn-danger"
+                  disabled={resetPassVerifying || saving}
+                >
+                  {resetPassVerifying ? "Verifying Password..." : "🔐 Verify & Reset to Default"}
+                </button>
+                <button
+                  type="button"
+                  className="mat-btn mat-btn-outline"
+                  disabled={resetPassVerifying}
+                  onClick={() => setShowResetLayoutModal(false)}
+                >
+                  {t.cancel}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
