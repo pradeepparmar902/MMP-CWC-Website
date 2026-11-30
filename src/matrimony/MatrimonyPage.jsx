@@ -462,6 +462,16 @@ export default function MatrimonyPage({ onBack }) {
   const [matchSelectedId, setMatchSelectedId] = useState("");
   const [matchCheckedIds, setMatchCheckedIds] = useState([]);
   const [matchShareNotice, setMatchShareNotice] = useState("");
+
+  // Admin Closed / Engaged Status Management state
+  const [closedCandidateId, setClosedCandidateId] = useState("");
+  const [closedType, setClosedType] = useState("engaged_app"); // "engaged_app" | "engaged_outside"
+  const [closedPartnerId, setClosedPartnerId] = useState("");
+  const [closedOutsideName, setClosedOutsideName] = useState("");
+  const [closedDate, setClosedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [closedNote, setClosedNote] = useState("");
+  const [closedSearch, setClosedSearch] = useState("");
+  const [closedFeedback, setClosedFeedback] = useState("");
   const [matchGender, setMatchGender] = useState("Opposite");
   const [matchAgeBuckets, setMatchAgeBuckets] = useState([]);
   const [matchMinAge, setMatchMinAge] = useState("");
@@ -667,6 +677,9 @@ export default function MatrimonyPage({ onBack }) {
     const female = approved.filter((p) => p.gender === "Female").length;
     const pending = all.filter((p) => p.status === "pending").length;
     const married = all.filter((p) => p.status === "married").length;
+    const engagedApp = all.filter((p) => p.status === "engaged_app").length;
+    const engagedOutside = all.filter((p) => p.status === "engaged_outside").length;
+    const totalClosed = engagedApp + engagedOutside + married;
     const surnameSet = new Set(approved.map((p) => (p.surname || "").trim().toUpperCase()).filter(Boolean));
     const openRequests = (store.contactRequests || []).filter((r) => r.status !== "closed").length;
     return {
@@ -676,6 +689,9 @@ export default function MatrimonyPage({ onBack }) {
       surnamesCount: surnameSet.size,
       pending,
       married,
+      engagedApp,
+      engagedOutside,
+      totalClosed,
       openRequests
     };
   }, [store.profiles, store.contactRequests, approvedProfiles]);
@@ -1619,6 +1635,118 @@ export default function MatrimonyPage({ onBack }) {
     if (adminViewProfile?.profileId === profileId && updatedTarget) {
       setAdminViewProfile(updatedTarget);
     }
+  };
+
+  const handleCloseCandidateProfile = async (overrideOpts = null) => {
+    const targetId = overrideOpts?.candidateId ?? closedCandidateId;
+    const type = overrideOpts?.type ?? closedType;
+    const partnerId = overrideOpts?.partnerId ?? closedPartnerId;
+    const outsideName = (overrideOpts?.outsideName ?? closedOutsideName).trim();
+    const dateVal = overrideOpts?.date ?? closedDate;
+    const noteVal = (overrideOpts?.note ?? closedNote).trim();
+
+    if (!targetId) {
+      setClosedFeedback("⚠️ Please select a candidate first.");
+      return;
+    }
+    if (type === "engaged_app") {
+      if (!partnerId) {
+        setClosedFeedback("⚠️ Please select the matched partner candidate from this app's list.");
+        return;
+      }
+      if (partnerId === targetId) {
+        setClosedFeedback("⚠️ Candidate and matched partner cannot be the same profile.");
+        return;
+      }
+    }
+
+    const allProfiles = store.profiles || [];
+    const primary = allProfiles.find((p) => p.profileId === targetId);
+    const partner = type === "engaged_app" ? allProfiles.find((p) => p.profileId === partnerId) : null;
+    if (!primary) return;
+
+    const nowIso = new Date().toISOString();
+    const actor = getCurrentActorLabel();
+
+    const updated = allProfiles.map((p) => {
+      if (p.profileId === targetId) {
+        return {
+          ...p,
+          status: type,
+          closedType: type,
+          closedPartnerId: type === "engaged_app" ? partner?.profileId || partnerId : "",
+          closedPartnerName: type === "engaged_app" ? partner?.fullName || "" : outsideName,
+          closedDate: dateVal || nowIso.slice(0, 10),
+          closedNote: noteVal,
+          closedBy: actor,
+          closedAt: nowIso,
+          updatedBy: actor,
+          updatedAt: nowIso
+        };
+      }
+      // Auto-mark the linked app partner as engaged_app too so both are unavailable
+      if (type === "engaged_app" && p.profileId === partnerId) {
+        return {
+          ...p,
+          status: "engaged_app",
+          closedType: "engaged_app",
+          closedPartnerId: primary.profileId,
+          closedPartnerName: primary.fullName || "",
+          closedDate: dateVal || nowIso.slice(0, 10),
+          closedNote: noteVal,
+          closedBy: actor,
+          closedAt: nowIso,
+          updatedBy: actor,
+          updatedAt: nowIso
+        };
+      }
+      return p;
+    });
+
+    await persistStore({ ...store, profiles: updated });
+
+    if (!overrideOpts) {
+      setClosedCandidateId("");
+      setClosedPartnerId("");
+      setClosedOutsideName("");
+      setClosedNote("");
+    }
+    const msg =
+      type === "engaged_app"
+        ? `✅ Marked ${primary.profileId} (${primary.fullName}) & ${partner?.profileId || partnerId} (${partner?.fullName || ""}) as Engaged via Portal Match (Unavailable).`
+        : `✅ Marked ${primary.profileId} (${primary.fullName}) as Engaged Outside List (Unavailable).`;
+    setClosedFeedback(msg);
+    setTimeout(() => setClosedFeedback(""), 6000);
+  };
+
+  const handleReopenClosedProfile = async (profileId) => {
+    const target = (store.profiles || []).find((p) => p.profileId === profileId);
+    if (!target) return;
+    const linkedPartnerId = target.status === "engaged_app" ? target.closedPartnerId : "";
+    const confirmMsg = linkedPartnerId
+      ? `Reopen ${target.profileId} (${target.fullName}) as Available?\nNote: Linked partner ${linkedPartnerId} will remain unchanged unless you reopen them too.`
+      : `Reopen ${target.profileId} (${target.fullName}) as Available (Approved)?`;
+    if (!window.confirm(confirmMsg)) return;
+
+    const nowIso = new Date().toISOString();
+    const actor = getCurrentActorLabel();
+    const updated = (store.profiles || []).map((p) => {
+      if (p.profileId !== profileId) return p;
+      return {
+        ...p,
+        status: "approved",
+        closedType: "",
+        closedPartnerId: "",
+        closedPartnerName: "",
+        closedDate: "",
+        closedNote: "",
+        updatedBy: actor,
+        updatedAt: nowIso
+      };
+    });
+    await persistStore({ ...store, profiles: updated });
+    setClosedFeedback(`✅ Reopened ${target.profileId} (${target.fullName}) as Available.`);
+    setTimeout(() => setClosedFeedback(""), 5000);
   };
 
   const handleAdminVerifyProfile = async (profileId) => {
@@ -3961,6 +4089,8 @@ export default function MatrimonyPage({ onBack }) {
   const formatStatusBadge = (status) => {
     if (status === "approved") return <span className="mat-badge approved">✓ {t.statusApproved}</span>;
     if (status === "rejected") return <span className="mat-badge rejected">✕ {t.statusRejected}</span>;
+    if (status === "engaged_app") return <span className="mat-badge engaged-app">🤝 Engaged (Portal)</span>;
+    if (status === "engaged_outside") return <span className="mat-badge engaged-outside">🌐 Engaged (Outside)</span>;
     if (status === "married") return <span className="mat-badge married">💍 {t.statusMarried}</span>;
     return <span className="mat-badge pending">⏳ {t.statusPending}</span>;
   };
@@ -4252,6 +4382,7 @@ export default function MatrimonyPage({ onBack }) {
               ? [
                   { id: "adminProfiles", icon: "🛡️", label: t.tabAdminProfiles, badge: kpis.pending || 0 },
                   { id: "adminMatcher", icon: "💘", label: t.tabAdminMatcher, badge: 0 },
+                  { id: "adminClosed", icon: "🔒", label: lang === "gu" ? "બંધ / સગાઈ" : "Closed / Engaged", badge: kpis.totalClosed || 0 },
                   { id: "adminMasterData", icon: "📚", label: t.tabAdminMasterData, badge: 0 },
                   { id: "adminRequests", icon: "📩", label: t.tabAdminRequests, badge: kpis.openRequests || 0 },
                   { id: "adminReports", icon: "⚙️", label: t.tabAdminReports, badge: 0 }
@@ -4363,8 +4494,31 @@ export default function MatrimonyPage({ onBack }) {
                     <span className="mat-kpi-label">🏷️ {t.kpiSurnames}</span>
                     <span className="mat-kpi-val">{kpis.surnamesCount}</span>
                   </div>
+                  <div
+                    className="mat-kpi-card teal-closed"
+                    style={isAdmin ? { cursor: "pointer" } : undefined}
+                    onClick={() => isAdmin && setActiveTab("adminClosed")}
+                    title={isAdmin ? "Click to view Engaged (Portal Match) candidates" : "Candidates engaged through this portal"}
+                  >
+                    <span className="mat-kpi-label">🤝 {lang === "gu" ? "સગાઈ (પોર્ટલ)" : "Engaged (Portal)"}</span>
+                    <span className="mat-kpi-val" style={{ color: "#0D9488" }}>{kpis.engagedApp}</span>
+                  </div>
+                  <div
+                    className="mat-kpi-card purple-closed"
+                    style={isAdmin ? { cursor: "pointer" } : undefined}
+                    onClick={() => isAdmin && setActiveTab("adminClosed")}
+                    title={isAdmin ? "Click to view Engaged (Outside List) candidates" : "Candidates engaged outside this list"}
+                  >
+                    <span className="mat-kpi-label">🌐 {lang === "gu" ? "સગાઈ (બહાર)" : "Engaged (Outside)"}</span>
+                    <span className="mat-kpi-val" style={{ color: "#7C3AED" }}>{kpis.engagedOutside}</span>
+                  </div>
                   {isAdmin && (
-                    <div className="mat-kpi-card green">
+                    <div
+                      className="mat-kpi-card green"
+                      style={{ cursor: "pointer" }}
+                      onClick={() => setActiveTab("adminProfiles")}
+                      title="Click to review Pending Approval profiles"
+                    >
                       <span className="mat-kpi-label">⏳ {t.kpiPending}</span>
                       <span className="mat-kpi-val">{kpis.pending}</span>
                     </div>
@@ -4949,6 +5103,8 @@ export default function MatrimonyPage({ onBack }) {
                             >
                               <option value="pending">{t.statusPending}</option>
                               <option value="approved">{t.statusApproved}</option>
+                              <option value="engaged_app">🤝 Engaged (Portal Match)</option>
+                              <option value="engaged_outside">🌐 Engaged (Outside List)</option>
                               <option value="married">{t.statusMarried}</option>
                               <option value="rejected">{t.statusRejected}</option>
                             </select>
@@ -5698,6 +5854,8 @@ export default function MatrimonyPage({ onBack }) {
                       <option value="all">All ({(store.profiles || []).length})</option>
                       <option value="pending">{t.statusPending} ({kpis.pending})</option>
                       <option value="approved">{t.statusApproved} ({kpis.totalActive})</option>
+                      <option value="engaged_app">🤝 Engaged (Portal) ({kpis.engagedApp})</option>
+                      <option value="engaged_outside">🌐 Engaged (Outside) ({kpis.engagedOutside})</option>
                       <option value="married">{t.statusMarried} ({kpis.married})</option>
                       <option value="rejected">{t.statusRejected}</option>
                     </select>
@@ -5880,6 +6038,21 @@ export default function MatrimonyPage({ onBack }) {
                                       title={t.approve}
                                     >
                                       ✓
+                                    </button>
+                                  )}
+                                  {p.status !== "engaged_app" && p.status !== "engaged_outside" && (
+                                    <button
+                                      className="mat-btn mat-btn-outline mat-btn-sm"
+                                      style={{ borderColor: "#7C3AED", color: "#6D28D9" }}
+                                      onClick={() => {
+                                        setClosedCandidateId(p.profileId);
+                                        setClosedType("engaged_app");
+                                        setClosedPartnerId("");
+                                        setActiveTab("adminClosed");
+                                      }}
+                                      title="Mark Closed / Engaged (Portal or Outside)"
+                                    >
+                                      🔒
                                     </button>
                                   )}
                                   {p.status !== "married" && (
@@ -6246,6 +6419,8 @@ export default function MatrimonyPage({ onBack }) {
                             <option value="approved">{t.statusApproved} Only</option>
                             <option value="all">All Statuses</option>
                             <option value="pending">{t.statusPending}</option>
+                            <option value="engaged_app">🤝 Engaged (Portal)</option>
+                            <option value="engaged_outside">🌐 Engaged (Outside)</option>
                             <option value="married">{t.statusMarried}</option>
                           </select>
                         </div>
@@ -6770,6 +6945,29 @@ export default function MatrimonyPage({ onBack }) {
                           >
                             📄 Send PDF
                           </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline mat-btn-sm"
+                            style={{ padding: "4px 9px", fontSize: "0.74rem", borderColor: "#0D9488", color: "#0F766E", fontWeight: 700 }}
+                            title="Mark both candidates as Engaged (Portal Match) and move to Closed section"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Mark BOTH ${matchBaseProfile.profileId} (${matchBaseProfile.fullName}) and ${matchSelectedProfile.profileId} (${matchSelectedProfile.fullName}) as Engaged via Portal Match (Unavailable)?`
+                                )
+                              ) {
+                                handleCloseCandidateProfile({
+                                  candidateId: matchBaseProfile.profileId,
+                                  type: "engaged_app",
+                                  partnerId: matchSelectedProfile.profileId,
+                                  date: new Date().toISOString().slice(0, 10),
+                                  note: "Matched via Matchmaking View"
+                                });
+                              }
+                            }}
+                          >
+                            🤝 Mark Both Engaged
+                          </button>
                         </div>
                       </div>
                     )}
@@ -6787,6 +6985,361 @@ export default function MatrimonyPage({ onBack }) {
                 </div>
               </>
             )}
+
+            {/* ── TAB 4B2: ADMIN CLOSED / ENGAGED STATUS (2 PARTS: PORTAL MATCH vs OUTSIDE LIST) ── */}
+            {isAdmin && activeTab === "adminClosed" && (() => {
+              const allProfs = store.profiles || [];
+              const availableForClose = allProfs.filter(
+                (p) => p.status === "approved" || p.status === "pending"
+              );
+              const selectedPrimary = allProfs.find((p) => p.profileId === closedCandidateId) || null;
+              const partnerOptions = allProfs
+                .filter((p) => p.profileId !== closedCandidateId && (p.status === "approved" || p.status === "pending"))
+                .sort((a, b) => {
+                  if (selectedPrimary?.gender) {
+                    const aOpp = a.gender !== selectedPrimary.gender ? 0 : 1;
+                    const bOpp = b.gender !== selectedPrimary.gender ? 0 : 1;
+                    if (aOpp !== bOpp) return aOpp - bOpp;
+                  }
+                  return String(a.profileId || "").localeCompare(String(b.profileId || ""));
+                });
+
+              const q = closedSearch.trim().toLowerCase();
+              const matchesSearch = (p) => {
+                if (!q) return true;
+                return [p.profileId, p.fullName, p.surname, p.closedPartnerId, p.closedPartnerName, p.closedNote, p.city]
+                  .filter(Boolean)
+                  .some((v) => String(v).toLowerCase().includes(q));
+              };
+
+              const portalEngagedList = allProfs.filter((p) => p.status === "engaged_app" && matchesSearch(p));
+              const outsideEngagedList = allProfs.filter(
+                (p) => (p.status === "engaged_outside" || p.status === "married") && matchesSearch(p)
+              );
+
+              return (
+                <>
+                  {/* Quick Action Card: Mark Candidate Closed / Engaged */}
+                  <div className="mat-card" style={{ borderTop: "5px solid #0D4B5E", marginBottom: 16 }}>
+                    <h3 className="mat-card-title">
+                      <span>🔒 Closed / Engaged Status Management</span>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                        <span className="mat-badge approved">✓ Available: {kpis.totalActive}</span>
+                        <span className="mat-badge engaged-app">🤝 Portal: {kpis.engagedApp}</span>
+                        <span className="mat-badge engaged-outside">🌐 Outside: {kpis.engagedOutside}</span>
+                        <button
+                          type="button"
+                          className="mat-btn mat-btn-outline mat-btn-sm"
+                          disabled={refreshing}
+                          onClick={handleRefreshData}
+                          title="Refresh latest profiles from server"
+                        >
+                          {refreshing ? "⏳ Refreshing..." : `🔄 ${lang === "gu" ? "રિફ્રેશ" : "Refresh"}`}
+                        </button>
+                      </div>
+                    </h3>
+                    <p className="mat-card-sub">
+                      Mark a candidate as <strong>Unavailable / Closed</strong> either by linking them with a selected candidate from this app or marking them engaged outside the list. Closed candidates are automatically hidden from the Available Directory.
+                    </p>
+
+                    {/* 2-Part Mode Switcher */}
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+                      <button
+                        type="button"
+                        className={`mat-btn ${closedType === "engaged_app" ? "mat-btn-teal" : "mat-btn-outline"}`}
+                        style={{ flex: 1, minWidth: 220, justifyContent: "center" }}
+                        onClick={() => setClosedType("engaged_app")}
+                      >
+                        🤝 Part 1: Engaged with App Selected Candidate
+                      </button>
+                      <button
+                        type="button"
+                        className={`mat-btn ${closedType === "engaged_outside" ? "mat-btn-primary" : "mat-btn-outline"}`}
+                        style={{ flex: 1, minWidth: 220, justifyContent: "center" }}
+                        onClick={() => setClosedType("engaged_outside")}
+                      >
+                        🌐 Part 2: Engaged Outside List
+                      </button>
+                    </div>
+
+                    <div className="mat-form-grid" style={{ gap: 12 }}>
+                      <div className="mat-field">
+                        <label className="mat-label">Select Candidate to Close *</label>
+                        <select
+                          className="mat-select"
+                          value={closedCandidateId}
+                          onChange={(e) => {
+                            setClosedCandidateId(e.target.value);
+                            if (e.target.value === closedPartnerId) setClosedPartnerId("");
+                          }}
+                        >
+                          <option value="">-- Choose Available Candidate --</option>
+                          {availableForClose.map((p) => (
+                            <option key={p.profileId} value={p.profileId}>
+                              {p.profileId} — {p.fullName} ({p.gender}, {calculateAge(p.dob) ?? "-"} Yrs, {p.surname})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {closedType === "engaged_app" ? (
+                        <div className="mat-field">
+                          <label className="mat-label">Select Matched Partner from This App *</label>
+                          <select
+                            className="mat-select"
+                            value={closedPartnerId}
+                            onChange={(e) => setClosedPartnerId(e.target.value)}
+                          >
+                            <option value="">-- Choose Portal Partner (Both will be marked Engaged) --</option>
+                            {partnerOptions.map((p) => (
+                              <option key={p.profileId} value={p.profileId}>
+                                {p.profileId} — {p.fullName} ({p.gender}, {calculateAge(p.dob) ?? "-"} Yrs, {p.surname})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : (
+                        <div className="mat-field">
+                          <label className="mat-label">Outside Partner Name / City (Optional)</label>
+                          <input
+                            type="text"
+                            className="mat-input"
+                            placeholder="e.g. Engaged outside list / Family details"
+                            value={closedOutsideName}
+                            onChange={(e) => setClosedOutsideName(e.target.value)}
+                          />
+                        </div>
+                      )}
+
+                      <div className="mat-field">
+                        <label className="mat-label">Engagement / Closed Date</label>
+                        <input
+                          type="date"
+                          className="mat-input"
+                          value={closedDate}
+                          onChange={(e) => setClosedDate(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="mat-field">
+                        <label className="mat-label">Admin Remark / Note (Optional)</label>
+                        <input
+                          type="text"
+                          className="mat-input"
+                          placeholder="e.g. Confirmed by parents"
+                          value={closedNote}
+                          onChange={(e) => setClosedNote(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 14 }}>
+                      <button
+                        type="button"
+                        className="mat-btn mat-btn-success"
+                        disabled={saving || !closedCandidateId || (closedType === "engaged_app" && !closedPartnerId)}
+                        onClick={() => handleCloseCandidateProfile()}
+                      >
+                        {closedType === "engaged_app"
+                          ? "🤝 Save — Mark Both Engaged (Portal Match)"
+                          : "🌐 Save — Mark Engaged (Outside List)"}
+                      </button>
+                      <input
+                        type="text"
+                        className="mat-input"
+                        style={{ maxWidth: 260, marginLeft: "auto" }}
+                        placeholder="🔍 Search closed candidates..."
+                        value={closedSearch}
+                        onChange={(e) => setClosedSearch(e.target.value)}
+                      />
+                    </div>
+
+                    {closedFeedback && (
+                      <div
+                        style={{
+                          marginTop: 10,
+                          padding: "8px 12px",
+                          borderRadius: 8,
+                          fontSize: "0.84rem",
+                          fontWeight: 600,
+                          background: closedFeedback.startsWith("⚠️") ? "#FEF3C7" : "#DCFCE7",
+                          color: closedFeedback.startsWith("⚠️") ? "#92400E" : "#166534",
+                          border: `1px solid ${closedFeedback.startsWith("⚠️") ? "#FCD34D" : "#86EFAC"}`
+                        }}
+                      >
+                        {closedFeedback}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* PART 1: ENGAGED WITH APP SELECTED CANDIDATES */}
+                  <div
+                    className="mat-card"
+                    style={{
+                      background: "#F0FDFA",
+                      border: "2px solid #5EEAD4",
+                      borderTop: "5px solid #0D9488",
+                      marginBottom: 16
+                    }}
+                  >
+                    <h3 className="mat-card-title" style={{ color: "#0F766E" }}>
+                      <span>🤝 Part 1: Engaged with App Selected Candidates ({portalEngagedList.length})</span>
+                      <span className="mat-badge engaged-app">Not Available — Portal Match</span>
+                    </h3>
+                    {portalEngagedList.length === 0 ? (
+                      <div style={{ textAlign: "center", padding: 24, color: "#64748B", fontSize: "0.86rem" }}>
+                        No candidates marked as Engaged with Portal Selected Candidates yet.
+                      </div>
+                    ) : (
+                      <div className="mat-table-wrap">
+                        <table className="mat-table">
+                          <thead>
+                            <tr>
+                              <th>Profile ID</th>
+                              <th>Candidate Name</th>
+                              <th>Gender / Age</th>
+                              <th>Matched Portal Partner</th>
+                              <th>Date</th>
+                              <th>Note</th>
+                              <th>Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {portalEngagedList.map((p) => (
+                              <tr key={p.profileId}>
+                                <td style={{ fontWeight: 700, color: "#0D4B5E" }}>{p.profileId}</td>
+                                <td style={{ fontWeight: 700 }}>
+                                  {p.fullName}
+                                  <div style={{ fontSize: "0.74rem", color: "#64748B", fontWeight: 500 }}>
+                                    {p.surname} • {p.city || "-"}
+                                  </div>
+                                </td>
+                                <td>
+                                  <span className={`mat-badge ${p.gender === "Male" ? "male" : "female"}`}>
+                                    {p.gender === "Male" ? "♂" : "♀"} {calculateAge(p.dob) ?? "-"} {t.yrs}
+                                  </span>
+                                </td>
+                                <td>
+                                  <span className="mat-badge engaged-app" style={{ fontWeight: 700 }}>
+                                    🤝 {p.closedPartnerId || "-"} {p.closedPartnerName ? `— ${p.closedPartnerName}` : ""}
+                                  </span>
+                                </td>
+                                <td style={{ whiteSpace: "nowrap", fontSize: "0.82rem" }}>{p.closedDate || "-"}</td>
+                                <td style={{ fontSize: "0.82rem", color: "#475569" }}>{p.closedNote || "-"}</td>
+                                <td>
+                                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                    <button
+                                      type="button"
+                                      className="mat-btn mat-btn-outline mat-btn-sm"
+                                      onClick={() => setAdminViewProfile(p)}
+                                      title="View Profile"
+                                    >
+                                      👁️
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="mat-btn mat-btn-success mat-btn-sm"
+                                      onClick={() => handleReopenClosedProfile(p.profileId)}
+                                      title="Reopen as Available (Approved)"
+                                    >
+                                      ↩ Reopen
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* PART 2: ENGAGED OUTSIDE LIST */}
+                  <div
+                    className="mat-card"
+                    style={{
+                      background: "#FAF5FF",
+                      border: "2px solid #D8B4FE",
+                      borderTop: "5px solid #7C3AED"
+                    }}
+                  >
+                    <h3 className="mat-card-title" style={{ color: "#6B21A8" }}>
+                      <span>🌐 Part 2: Engaged Outside List ({outsideEngagedList.length})</span>
+                      <span className="mat-badge engaged-outside">Not Available — Outside List</span>
+                    </h3>
+                    {outsideEngagedList.length === 0 ? (
+                      <div style={{ textAlign: "center", padding: 24, color: "#64748B", fontSize: "0.86rem" }}>
+                        No candidates marked as Engaged Outside List yet.
+                      </div>
+                    ) : (
+                      <div className="mat-table-wrap">
+                        <table className="mat-table">
+                          <thead>
+                            <tr>
+                              <th>Profile ID</th>
+                              <th>Candidate Name</th>
+                              <th>Gender / Age</th>
+                              <th>Status / Outside Details</th>
+                              <th>Date</th>
+                              <th>Note</th>
+                              <th>Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {outsideEngagedList.map((p) => (
+                              <tr key={p.profileId}>
+                                <td style={{ fontWeight: 700, color: "#0D4B5E" }}>{p.profileId}</td>
+                                <td style={{ fontWeight: 700 }}>
+                                  {p.fullName}
+                                  <div style={{ fontSize: "0.74rem", color: "#64748B", fontWeight: 500 }}>
+                                    {p.surname} • {p.city || "-"}
+                                  </div>
+                                </td>
+                                <td>
+                                  <span className={`mat-badge ${p.gender === "Male" ? "male" : "female"}`}>
+                                    {p.gender === "Male" ? "♂" : "♀"} {calculateAge(p.dob) ?? "-"} {t.yrs}
+                                  </span>
+                                </td>
+                                <td>
+                                  <div>{formatStatusBadge(p.status)}</div>
+                                  {p.closedPartnerName && (
+                                    <div style={{ fontSize: "0.76rem", color: "#5B21B6", marginTop: 3, fontWeight: 600 }}>
+                                      {p.closedPartnerName}
+                                    </div>
+                                  )}
+                                </td>
+                                <td style={{ whiteSpace: "nowrap", fontSize: "0.82rem" }}>{p.closedDate || (p.marriedMarkedAt ? new Date(p.marriedMarkedAt).toLocaleDateString() : "-")}</td>
+                                <td style={{ fontSize: "0.82rem", color: "#475569" }}>{p.closedNote || "-"}</td>
+                                <td>
+                                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                    <button
+                                      type="button"
+                                      className="mat-btn mat-btn-outline mat-btn-sm"
+                                      onClick={() => setAdminViewProfile(p)}
+                                      title="View Profile"
+                                    >
+                                      👁️
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="mat-btn mat-btn-success mat-btn-sm"
+                                      onClick={() => handleReopenClosedProfile(p.profileId)}
+                                      title="Reopen as Available (Approved)"
+                                    >
+                                      ↩ Reopen
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
 
             {/* ── TAB 4C: ADMIN MASTER DATA & STANDALONE FORM BUILDER ── */}
             {isAdmin && activeTab === "adminMasterData" && (

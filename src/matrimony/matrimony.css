@@ -313,6 +313,12 @@
 .mat-kpi-card.green {
   border-top: 4px solid #15803D;
 }
+.mat-kpi-card.teal-closed {
+  border-top: 4px solid #0D9488;
+}
+.mat-kpi-card.purple-closed {
+  border-top: 4px solid #7C3AED;
+}
 
 .mat-kpi-label {
   font-size: 0.78rem;
@@ -525,6 +531,14 @@
 .mat-badge.married {
   background: #EDE9FE;
   color: #5B21B6;
+}
+.mat-badge.engaged-app {
+  background: #CCFBF1;
+  color: #0F766E;
+}
+.mat-badge.engaged-outside {
+  background: #F3E8FF;
+  color: #6B21A8;
 }
 .mat-badge.masked {
   background: #F1F5F9;
