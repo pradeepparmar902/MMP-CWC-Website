@@ -9531,7 +9531,8 @@ const ANAV = [
   {id:"backup",icon:"💾",label:"Backup & Restore"},
   {id:"profile",icon:"👤",label:"My Profile"},
   {id:"meritlist",label:"Reports & Lists",icon:"📊"},
-  {id:"inviteletters",label:"Letters, Invites & Passes",icon:"💌"}
+  {id:"inviteletters",label:"Letters, Invites & Passes",icon:"💌"},
+  {id:"matrimony",label:"Matrimony Admin",icon:"💍"}
 ];
 
 const ADMIN_MANUAL_DATA = {
@@ -12210,7 +12211,7 @@ function Admin({ C, setC, setPage, auth, onLogout, onShowLogin }) {
 
   let hasAccess = [];
   if (auth?.email) {
-    hasAccess = master ? ["content", "seo", "overview", "donations", "events", "registrations", "memberdashboard", "volunteers", "gallery", "team", "medialibrary", "achievements", "storagerouting", "settings", "chatbotaccess", "whatsappadmin", "access", "masterdata", "backup", "profile", "meritlist", "inviteletters", "certificates"] : [...(userRole?.permissions || []), "memberdashboard", "chatbotaccess", "whatsappadmin", "profile"];
+    hasAccess = master ? ["content", "seo", "overview", "donations", "events", "registrations", "memberdashboard", "volunteers", "gallery", "team", "medialibrary", "achievements", "storagerouting", "settings", "chatbotaccess", "whatsappadmin", "access", "masterdata", "backup", "profile", "meritlist", "inviteletters", "certificates", "matrimony"] : [...(userRole?.permissions || []), "memberdashboard", "chatbotaccess", "whatsappadmin", "profile"];
   }
 
   const visibleNav = ANAV.filter(item => hasAccess.includes(item.id));
@@ -12279,6 +12280,11 @@ function Admin({ C, setC, setPage, auth, onLogout, onShowLogin }) {
         <div style={{flex:1,padding:"10px 6px",overflowY:"auto"}}>
           {visibleNav.map(item=>(
             <div key={item.id} onClick={()=>{
+              if (item.id === "matrimony") {
+                window.location.hash = "#/matrimony";
+                if (mob) setOpen(false);
+                return;
+              }
               if (item.id === "memberdashboard") {
                 setShowUserPickerModal(true);
               }

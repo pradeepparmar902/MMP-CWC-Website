@@ -12,6 +12,7 @@ import {
   DUMMY_MATRIMONY_PROFILES,
   calculateAge,
   downloadProfilesImportTemplate,
+  ensureMatrimonyStorageConfigLoaded,
   expandCustomFieldDescriptors,
   exportDirectoryPdf,
   exportMasterExcel,
@@ -19,7 +20,9 @@ import {
   exportSurnameSummaryExcel,
   generateNextProfileId,
   getMatrimonyStorageInfo,
+  getStoredAccessRoles,
   getStoredAdminAuth,
+  hasMatrimonyAdminAccess,
   importProfilesFromSpreadsheet,
   loadMatrimonyData,
   openProposedMatchesWhatsAppText,
@@ -381,9 +384,10 @@ export default function MatrimonyPage({ onBack }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // Admin auth
+  // Admin auth + Main Portal Access Control roles
   const [adminAuth, setAdminAuth] = useState(() => getStoredAdminAuth());
-  const isAdmin = Boolean(adminAuth);
+  const [accessRoles, setAccessRoles] = useState(() => getStoredAccessRoles());
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
 
   // Public Member Auth (reuses main portal's SMS OTP UserLoginModal & session)
   const [publicAuthToken, setPublicAuthToken] = useState(() => {
@@ -403,6 +407,13 @@ export default function MatrimonyPage({ onBack }) {
   const [showPublicLogin, setShowPublicLogin] = useState(false);
   const [pendingLoginAction, setPendingLoginAction] = useState(null);
   const isPublicLoggedIn = Boolean(publicAuthToken && publicUser);
+  const isAdmin = Boolean(
+    (adminAuth?.email && hasMatrimonyAdminAccess(adminAuth.email, accessRoles)) ||
+    (isPublicLoggedIn && publicUser?.email && hasMatrimonyAdminAccess(publicUser.email, accessRoles))
+  );
+  const isSignedInWithoutMatrimonyAdmin = Boolean(
+    adminAuth?.email && !hasMatrimonyAdminAccess(adminAuth.email, accessRoles)
+  );
   const isAuthenticatedForAction = isAdmin || isPublicLoggedIn;
 
   const handlePublicLoginSuccess = (token, profile) => {
@@ -627,10 +638,13 @@ export default function MatrimonyPage({ onBack }) {
     let mounted = true;
     (async () => {
       setLoading(true);
+      await ensureMatrimonyStorageConfigLoaded();
+      if (mounted) setAccessRoles(getStoredAccessRoles());
       const { data } = await loadMatrimonyData();
       if (mounted) {
         setStore(data);
         setSettingsDraft(data.settings);
+        setAccessRoles(getStoredAccessRoles());
         setLoading(false);
       }
     })();
@@ -4245,121 +4259,208 @@ export default function MatrimonyPage({ onBack }) {
 
   return (
     <div className="mat-page">
-      {/* Top Header */}
+      {/* Compact Single-Row Top Header */}
       <header className="mat-header">
         <div className="mat-header-inner">
           <div className="mat-brand">
             <div className="mat-brand-icon">💍</div>
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div className="mat-brand-title">{t.portalTitle}</div>
               <div className="mat-brand-sub">{t.portalSubtitle}</div>
             </div>
           </div>
 
-          <div className="mat-header-actions">
-            {onBack && (
-              <button className="mat-btn mat-btn-ghost" onClick={onBack}>
-                ← {t.backToPortal}
-              </button>
-            )}
-
+          <div className="mat-header-menu-wrap">
             <button
-              className="mat-btn mat-btn-ghost"
-              onClick={() => setLang((prev) => (prev === "en" ? "gu" : "en"))}
-              title="Switch Language"
+              type="button"
+              className={`mat-header-menu-trigger ${headerMenuOpen ? "open" : ""}`}
+              onClick={() => setHeaderMenuOpen((prev) => !prev)}
+              aria-expanded={headerMenuOpen}
+              title="Open Portal Actions & Account Menu"
             >
-              🌐 {t.langToggle}
+              <span>☰ {lang === "gu" ? "મેનુ" : "Menu"}</span>
+              {isAdmin && <span className="mat-header-status-dot admin" title="Admin Mode Active" />}
+              {!isAdmin && isPublicLoggedIn && <span className="mat-header-status-dot member" title="Member Logged In" />}
+              <span style={{ fontSize: "0.7rem", opacity: 0.85 }}>{headerMenuOpen ? "▴" : "▾"}</span>
             </button>
 
-            <button
-              className="mat-btn mat-btn-primary"
-              onClick={() => {
-                setEditingProfileId(null);
-                setForm({
-                  ...EMPTY_FORM,
-                  mobile: publicUser?.mobile || "",
-                  email: publicUser?.email || ""
-                });
-                setSubmittedProfileId("");
-                setActiveTab("register");
-                if (!isAuthenticatedForAction) {
-                  setPendingLoginAction({ type: "register" });
-                  setShowPublicLogin(true);
-                }
-              }}
-            >
-              + {t.registerBtn}
-            </button>
+            {headerMenuOpen && (
+              <>
+                <div
+                  className="mat-header-menu-backdrop"
+                  onClick={() => setHeaderMenuOpen(false)}
+                />
+                <div className="mat-header-menu-dropdown">
+                  {/* Status Banner */}
+                  {isAdmin ? (
+                    <div className="mat-header-menu-status admin">
+                      🛡️ {t.adminActive}
+                      <div style={{ fontSize: "0.7rem", fontWeight: 500, opacity: 0.85 }}>
+                        {adminAuth?.email || publicUser?.email || "Admin"}
+                      </div>
+                    </div>
+                  ) : isPublicLoggedIn ? (
+                    <div className="mat-header-menu-status member">
+                      👤 {publicUser?.name || publicUser?.mobile || "Member"}
+                    </div>
+                  ) : null}
 
-            {!isAdmin && (
-              isPublicLoggedIn ? (
-                <>
-                  <span
-                    style={{
-                      background: "rgba(255,255,255,0.18)",
-                      color: "#FFFFFF",
-                      padding: "6px 10px",
-                      borderRadius: 8,
-                      fontSize: "0.76rem",
-                      fontWeight: 700,
-                      border: "1px solid rgba(255,255,255,0.28)"
+                  <button
+                    type="button"
+                    className="mat-header-menu-item primary"
+                    onClick={() => {
+                      setHeaderMenuOpen(false);
+                      setEditingProfileId(null);
+                      setForm({
+                        ...EMPTY_FORM,
+                        mobile: publicUser?.mobile || "",
+                        email: publicUser?.email || ""
+                      });
+                      setSubmittedProfileId("");
+                      setActiveTab("register");
+                      if (!isAuthenticatedForAction) {
+                        setPendingLoginAction({ type: "register" });
+                        setShowPublicLogin(true);
+                      }
                     }}
                   >
-                    👤 {publicUser?.name || publicUser?.mobile || "Member"}
-                  </span>
-                  <button className="mat-btn mat-btn-ghost" onClick={handlePublicLogout}>
-                    {t.logout}
+                    <span>➕</span>
+                    <span>{t.registerBtn}</span>
                   </button>
-                </>
-              ) : (
-                <button
-                  className="mat-btn mat-btn-ghost"
-                  onClick={() => {
-                    setPendingLoginAction(null);
-                    setShowPublicLogin(true);
-                  }}
-                >
-                  👤 Member Login
-                </button>
-              )
-            )}
 
-            <button
-              className="mat-btn mat-btn-ghost"
-              title="Refresh latest profiles & database from server"
-              disabled={refreshing}
-              onClick={handleRefreshData}
-            >
-              {refreshing ? "⏳" : "🔄"} {refreshing ? (lang === "gu" ? "લોડ..." : "Refreshing...") : (lang === "gu" ? "રિફ્રેશ" : "Refresh")}
-            </button>
-            {isAdmin ? (
-              <>
-                <span
-                  style={{
-                    background: "#DCFCE7",
-                    color: "#166534",
-                    padding: "6px 10px",
-                    borderRadius: 8,
-                    fontSize: "0.76rem",
-                    fontWeight: 700
-                  }}
-                >
-                  🛡️ {t.adminActive}
-                </span>
-                <button className="mat-btn mat-btn-ghost" onClick={handleAdminLogout}>
-                  {t.logout}
-                </button>
+                  <button
+                    type="button"
+                    className="mat-header-menu-item"
+                    disabled={refreshing}
+                    onClick={() => {
+                      setHeaderMenuOpen(false);
+                      handleRefreshData();
+                    }}
+                  >
+                    <span>{refreshing ? "⏳" : "🔄"}</span>
+                    <span>{refreshing ? (lang === "gu" ? "લોડ થઈ રહ્યું છે..." : "Refreshing...") : (lang === "gu" ? "ડેટા રિફ્રેશ કરો" : "Refresh Data")}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="mat-header-menu-item"
+                    onClick={() => {
+                      setLang((prev) => (prev === "en" ? "gu" : "en"));
+                      setHeaderMenuOpen(false);
+                    }}
+                  >
+                    <span>🌐</span>
+                    <span>{t.langToggle}</span>
+                  </button>
+
+                  {onBack && (
+                    <button
+                      type="button"
+                      className="mat-header-menu-item"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        onBack();
+                      }}
+                    >
+                      <span>←</span>
+                      <span>{t.backToPortal}</span>
+                    </button>
+                  )}
+
+                  <div className="mat-header-menu-divider" />
+
+                  {!isAdmin && (
+                    isPublicLoggedIn ? (
+                      <button
+                        type="button"
+                        className="mat-header-menu-item danger"
+                        onClick={() => {
+                          setHeaderMenuOpen(false);
+                          handlePublicLogout();
+                        }}
+                      >
+                        <span>🚪</span>
+                        <span>{t.logout}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="mat-header-menu-item"
+                        onClick={() => {
+                          setHeaderMenuOpen(false);
+                          setPendingLoginAction(null);
+                          setShowPublicLogin(true);
+                        }}
+                      >
+                        <span>👤</span>
+                        <span>Member Login</span>
+                      </button>
+                    )
+                  )}
+
+                  {isAdmin ? (
+                    <button
+                      type="button"
+                      className="mat-header-menu-item danger"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        if (adminAuth) handleAdminLogout();
+                        else handlePublicLogout();
+                      }}
+                    >
+                      <span>🚪</span>
+                      <span>{t.logout}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="mat-header-menu-item"
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        setShowAdminLogin(true);
+                      }}
+                    >
+                      <span>🔐</span>
+                      <span>{t.adminLogin}</span>
+                    </button>
+                  )}
+                </div>
               </>
-            ) : (
-              <button className="mat-btn mat-btn-ghost" onClick={() => setShowAdminLogin(true)}>
-                🔐 {t.adminLogin}
-              </button>
             )}
           </div>
         </div>
       </header>
 
       <main className="mat-container">
+        {isSignedInWithoutMatrimonyAdmin && (
+          <div
+            style={{
+              background: "#FEF3C7",
+              color: "#92400E",
+              border: "1px solid #FCD34D",
+              borderRadius: 10,
+              padding: "10px 14px",
+              marginBottom: 12,
+              fontSize: "0.84rem",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              flexWrap: "wrap"
+            }}
+          >
+            <span>
+              🔒 Signed in as <strong>{adminAuth?.email}</strong>, but <strong>💍 Matrimony Admin</strong> access is not enabled yet. Ask Master Admin to enable it in <strong>Main Admin Panel → Access Control</strong>.
+            </span>
+            <button
+              type="button"
+              className="mat-btn mat-btn-outline mat-btn-sm"
+              onClick={handleAdminLogout}
+            >
+              Sign Out
+            </button>
+          </div>
+        )}
         {adminEditSavedMsg && (
           <div
             style={{

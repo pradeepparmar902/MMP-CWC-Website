@@ -12,10 +12,48 @@ const LOCAL_STORAGE_KEY = "community_matrimony_store_v1";
 
 let _storageConfigHydratePromise = null;
 
-// Ensure window.__MMP_STORAGE_CONFIG__ is loaded even when someone opens /#/matrimony directly on mobile/incognito
+export const isMasterAdminEmail = (email) => {
+  if (!email) return false;
+  const e = String(email).trim().toLowerCase();
+  return (
+    [
+      "admin@vidyagohiltrust.org",
+      "pradeepparmar902@yahoo.com",
+      "pradeepparmar902@gmail.com",
+      "mmp_report_runner@gmail.com"
+    ].includes(e) ||
+    e.includes("pradeepparmar") ||
+    e.includes("vidyagohil")
+  );
+};
+
+export const getStoredAccessRoles = () => {
+  if (typeof window !== "undefined" && Array.isArray(window.__MMP_ACCESS_ROLES__)) {
+    return window.__MMP_ACCESS_ROLES__;
+  }
+  try {
+    const raw = localStorage.getItem("trustAccessRoles");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return [];
+};
+
+export const hasMatrimonyAdminAccess = (email, rolesOverride = null) => {
+  if (!email) return false;
+  const cleanEmail = String(email).trim().toLowerCase();
+  if (isMasterAdminEmail(cleanEmail)) return true;
+  const roles = Array.isArray(rolesOverride) ? rolesOverride : getStoredAccessRoles();
+  const role = roles.find((r) => String(r?.email || "").trim().toLowerCase() === cleanEmail);
+  return Boolean(role && Array.isArray(role.permissions) && role.permissions.includes("matrimony"));
+};
+
+// Ensure window.__MMP_STORAGE_CONFIG__ and window.__MMP_ACCESS_ROLES__ are loaded even when someone opens /#/matrimony directly on mobile/incognito
 export const ensureMatrimonyStorageConfigLoaded = async () => {
   if (typeof window === "undefined") return;
-  if (window.__MMP_STORAGE_CONFIG__) return;
+  if (window.__MMP_STORAGE_CONFIG__ && Array.isArray(window.__MMP_ACCESS_ROLES__)) return;
   if (_storageConfigHydratePromise) return _storageConfigHydratePromise;
 
   _storageConfigHydratePromise = (async () => {
@@ -31,6 +69,14 @@ export const ensureMatrimonyStorageConfigLoaded = async () => {
         try {
           localStorage.setItem("trustStorageConfig", JSON.stringify(parsed.storageConfig));
         } catch {}
+      }
+      if (Array.isArray(parsed?.access?.roles)) {
+        window.__MMP_ACCESS_ROLES__ = parsed.access.roles;
+        try {
+          localStorage.setItem("trustAccessRoles", JSON.stringify(parsed.access.roles));
+        } catch {}
+      } else {
+        window.__MMP_ACCESS_ROLES__ = [];
       }
     } catch {
       // Fallback to localStorage / default storage config
