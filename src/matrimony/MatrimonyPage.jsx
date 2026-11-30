@@ -40,6 +40,18 @@ const AGE_BUCKETS = [
 
 const CORE_LOCKED_FIELDS = new Set(["fullName", "surname", "gender", "dob", "mobile"]);
 
+const DEFAULT_MENU_ORDER = [
+  "dashboard",
+  "register",
+  "surnameTable",
+  "adminProfiles",
+  "adminMatcher",
+  "adminClosed",
+  "adminMasterData",
+  "adminRequests",
+  "adminReports"
+];
+
 const DEFAULT_SECTION_FIELD_ORDER = {
   personal: ["fullName", "surname", "gender", "dob", "height", "maritalStatus", "diet", "photo"],
   community: ["nativeVillage", "mosal", "gotra", "city", "isNri"],
@@ -472,6 +484,8 @@ export default function MatrimonyPage({ onBack }) {
   const [closedNote, setClosedNote] = useState("");
   const [closedSearch, setClosedSearch] = useState("");
   const [closedFeedback, setClosedFeedback] = useState("");
+  const [menuReorderOpen, setMenuReorderOpen] = useState(false);
+  const [menuOrderDraft, setMenuOrderDraft] = useState([]);
   const [matchGender, setMatchGender] = useState("Opposite");
   const [matchAgeBuckets, setMatchAgeBuckets] = useState([]);
   const [matchMinAge, setMatchMinAge] = useState("");
@@ -4372,28 +4386,61 @@ export default function MatrimonyPage({ onBack }) {
             </button>
           </div>
         )}
-        {/* Navigation Tabs (Desktop full row + Mobile 2-button Expand/Collapse menu) */}
+        {/* Navigation Tabs (Desktop full row + Mobile 2-button Expand/Collapse menu + Admin Reorder) */}
         {(() => {
-          const navTabs = [
-            { id: "dashboard", icon: "📊", label: t.tabDashboard, badge: 0 },
-            { id: "surnameTable", icon: "📋", label: t.tabSurnameTable, badge: 0 },
-            { id: "register", icon: "📝", label: t.tabRegister, badge: 0 },
-            ...(isAdmin
-              ? [
-                  { id: "adminProfiles", icon: "🛡️", label: t.tabAdminProfiles, badge: kpis.pending || 0 },
-                  { id: "adminMatcher", icon: "💘", label: t.tabAdminMatcher, badge: 0 },
-                  { id: "adminClosed", icon: "🔒", label: lang === "gu" ? "બંધ / સગાઈ" : "Closed / Engaged", badge: kpis.totalClosed || 0 },
-                  { id: "adminMasterData", icon: "📚", label: t.tabAdminMasterData, badge: 0 },
-                  { id: "adminRequests", icon: "📩", label: t.tabAdminRequests, badge: kpis.openRequests || 0 },
-                  { id: "adminReports", icon: "⚙️", label: t.tabAdminReports, badge: 0 }
-                ]
-              : [])
+          const allNavMap = {
+            dashboard: { id: "dashboard", icon: "📊", label: t.tabDashboard, badge: 0, adminOnly: false },
+            register: { id: "register", icon: "📝", label: t.tabRegister, badge: 0, adminOnly: false },
+            surnameTable: { id: "surnameTable", icon: "📋", label: t.tabSurnameTable, badge: 0, adminOnly: false },
+            adminProfiles: { id: "adminProfiles", icon: "🛡️", label: t.tabAdminProfiles, badge: kpis.pending || 0, adminOnly: true },
+            adminMatcher: { id: "adminMatcher", icon: "💘", label: t.tabAdminMatcher, badge: 0, adminOnly: true },
+            adminClosed: { id: "adminClosed", icon: "🔒", label: lang === "gu" ? "બંધ / સગાઈ" : "Closed / Engaged", badge: kpis.totalClosed || 0, adminOnly: true },
+            adminMasterData: { id: "adminMasterData", icon: "📚", label: t.tabAdminMasterData, badge: 0, adminOnly: true },
+            adminRequests: { id: "adminRequests", icon: "📩", label: t.tabAdminRequests, badge: kpis.openRequests || 0, adminOnly: true },
+            adminReports: { id: "adminReports", icon: "⚙️", label: t.tabAdminReports, badge: 0, adminOnly: true }
+          };
+
+          const savedOrder = Array.isArray(store?.settings?.menuOrder) && store.settings.menuOrder.length > 0
+            ? store.settings.menuOrder
+            : DEFAULT_MENU_ORDER;
+          const resolvedOrder = [
+            ...savedOrder.filter((id) => Boolean(allNavMap[id])),
+            ...DEFAULT_MENU_ORDER.filter((id) => !savedOrder.includes(id))
           ];
+
+          const navTabs = resolvedOrder
+            .map((id) => allNavMap[id])
+            .filter((tb) => tb && (!tb.adminOnly || isAdmin));
 
           const handleSelectNavTab = (tabId) => {
             if (tabId === "register") setSubmittedProfileId("");
             setActiveTab(tabId);
             setMobileTabsExpanded(false);
+          };
+
+          const handleOpenMenuReorder = () => {
+            setMenuOrderDraft(resolvedOrder);
+            setMenuReorderOpen(true);
+            setMobileTabsExpanded(false);
+          };
+
+          const handleMoveMenuDraft = (idx, dir) => {
+            const targetIdx = idx + dir;
+            if (targetIdx < 0 || targetIdx >= menuOrderDraft.length) return;
+            setMenuOrderDraft((prev) => {
+              const next = [...prev];
+              const tmp = next[idx];
+              next[idx] = next[targetIdx];
+              next[targetIdx] = tmp;
+              return next;
+            });
+          };
+
+          const handleSaveMenuOrder = async () => {
+            const nextSettings = { ...(store.settings || {}), menuOrder: menuOrderDraft };
+            setSettingsDraft(nextSettings);
+            await persistStore({ ...store, settings: nextSettings });
+            setMenuReorderOpen(false);
           };
 
           // For collapsed mobile bar: always show 2 tabs including the currently active tab
@@ -4423,6 +4470,22 @@ export default function MatrimonyPage({ onBack }) {
                     {tb.badge > 0 && <span className="mat-tab-badge">{tb.badge}</span>}
                   </button>
                 ))}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="mat-tab"
+                    style={{
+                      marginLeft: "auto",
+                      background: menuReorderOpen ? "#FEF3C7" : "#F8FAFC",
+                      border: "1px dashed #D97706",
+                      color: "#92400E"
+                    }}
+                    title="Reorder menu items for Desktop and Mobile"
+                    onClick={() => (menuReorderOpen ? setMenuReorderOpen(false) : handleOpenMenuReorder())}
+                  >
+                    🔀 Reorder Menu
+                  </button>
+                )}
               </div>
 
               {/* Mobile Expand / Collapse Menu */}
@@ -4442,27 +4505,195 @@ export default function MatrimonyPage({ onBack }) {
                     </button>
                   ))}
                 </div>
-                {hiddenCount > 0 && (
-                  <button
-                    type="button"
-                    className={`mat-tabs-mobile-toggle ${mobileTabsExpanded ? "expanded" : ""}`}
-                    onClick={() => setMobileTabsExpanded((prev) => !prev)}
-                  >
-                    {mobileTabsExpanded ? (
-                      <>▴ Collapse Menu</>
-                    ) : (
-                      <>
-                        ☰ More Menu (+{hiddenCount}) ▾
-                        {totalHiddenBadges > 0 && (
-                          <span className="mat-tab-badge" style={{ marginLeft: 4 }}>
-                            {totalHiddenBadges}
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </button>
-                )}
+                <div style={{ display: "flex", gap: 6, marginTop: hiddenCount > 0 || isAdmin ? 6 : 0 }}>
+                  {hiddenCount > 0 && (
+                    <button
+                      type="button"
+                      className={`mat-tabs-mobile-toggle ${mobileTabsExpanded ? "expanded" : ""}`}
+                      style={{ flex: 1, marginTop: 0 }}
+                      onClick={() => setMobileTabsExpanded((prev) => !prev)}
+                    >
+                      {mobileTabsExpanded ? (
+                        <>▴ Collapse Menu</>
+                      ) : (
+                        <>
+                          ☰ More Menu (+{hiddenCount}) ▾
+                          {totalHiddenBadges > 0 && (
+                            <span className="mat-tab-badge" style={{ marginLeft: 4 }}>
+                              {totalHiddenBadges}
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </button>
+                  )}
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      className="mat-btn mat-btn-outline mat-btn-sm"
+                      style={{
+                        borderColor: "#D97706",
+                        color: "#92400E",
+                        background: menuReorderOpen ? "#FEF3C7" : "#FFFBEB",
+                        whiteSpace: "nowrap"
+                      }}
+                      onClick={() => (menuReorderOpen ? setMenuReorderOpen(false) : handleOpenMenuReorder())}
+                    >
+                      🔀 Reorder
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {/* Admin Menu Reorder Panel */}
+              {isAdmin && menuReorderOpen && (
+                <div
+                  className="mat-card"
+                  style={{
+                    marginTop: 8,
+                    marginBottom: 14,
+                    border: "2px solid #F59E0B",
+                    background: "#FFFBEB",
+                    padding: "14px 16px"
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: 8,
+                      marginBottom: 10
+                    }}
+                  >
+                    <div>
+                      <strong style={{ color: "#92400E", fontSize: "0.95rem" }}>
+                        🔀 Reorder Portal Menu Items
+                      </strong>
+                      <div style={{ fontSize: "0.76rem", color: "#78350F" }}>
+                        Use ⬆️ / ⬇️ to move menu items up or down. The top 2 visible items appear on the first line on Mobile.
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="mat-btn mat-btn-outline mat-btn-sm"
+                        onClick={() => setMenuOrderDraft(DEFAULT_MENU_ORDER)}
+                      >
+                        ↺ Reset Default
+                      </button>
+                      <button
+                        type="button"
+                        className="mat-btn mat-btn-success mat-btn-sm"
+                        disabled={saving}
+                        onClick={handleSaveMenuOrder}
+                      >
+                        💾 Save Menu Order
+                      </button>
+                      <button
+                        type="button"
+                        className="mat-btn mat-btn-outline mat-btn-sm"
+                        onClick={() => setMenuReorderOpen(false)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    {menuOrderDraft.map((id, idx) => {
+                      const item = allNavMap[id];
+                      if (!item) return null;
+                      const publicRank = !item.adminOnly
+                        ? menuOrderDraft.slice(0, idx + 1).filter((k) => !allNavMap[k]?.adminOnly).length
+                        : null;
+                      return (
+                        <div
+                          key={id}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 8,
+                            background: "#FFFFFF",
+                            border: "1px solid #FDE68A",
+                            borderRadius: 8,
+                            padding: "7px 10px"
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                            <span
+                              style={{
+                                fontWeight: 800,
+                                fontSize: "0.76rem",
+                                color: "#92400E",
+                                background: "#FEF3C7",
+                                borderRadius: 6,
+                                padding: "2px 7px"
+                              }}
+                            >
+                              #{idx + 1}
+                            </span>
+                            <span style={{ fontWeight: 700, fontSize: "0.86rem", color: "#0F172A" }}>
+                              {item.icon} {item.label}
+                            </span>
+                            {item.adminOnly ? (
+                              <span
+                                style={{
+                                  fontSize: "0.68rem",
+                                  fontWeight: 700,
+                                  background: "#E2E8F0",
+                                  color: "#475569",
+                                  padding: "1px 6px",
+                                  borderRadius: 999
+                                }}
+                              >
+                                Admin Only
+                              </span>
+                            ) : (
+                              <span
+                                style={{
+                                  fontSize: "0.68rem",
+                                  fontWeight: 700,
+                                  background: publicRank <= 2 ? "#DCFCE7" : "#F1F5F9",
+                                  color: publicRank <= 2 ? "#15803D" : "#64748B",
+                                  padding: "1px 6px",
+                                  borderRadius: 999
+                                }}
+                              >
+                                {publicRank <= 2 ? "📱 Row 1 on Mobile (Public)" : "Public Menu"}
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: "inline-flex", gap: 4 }}>
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-outline mat-btn-sm"
+                              style={{ padding: "3px 8px" }}
+                              disabled={idx === 0}
+                              onClick={() => handleMoveMenuDraft(idx, -1)}
+                              title="Move Up"
+                            >
+                              ⬆️
+                            </button>
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-outline mat-btn-sm"
+                              style={{ padding: "3px 8px" }}
+                              disabled={idx === menuOrderDraft.length - 1}
+                              onClick={() => handleMoveMenuDraft(idx, 1)}
+                              title="Move Down"
+                            >
+                              ⬇️
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </>
           );
         })()}
