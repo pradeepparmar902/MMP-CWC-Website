@@ -225,9 +225,10 @@ export default function NewspaperPage({ lang = "en", onBack }) {
     return publishedEditions.findIndex((e) => e.id === activeEdition.id);
   }, [publishedEditions, activeEdition]);
 
-  // Note: publishedEditions is ordered newest/top (index 0) -> older (higher index)
-  const newerEdition = activeEditionIndex > 0 ? publishedEditions[activeEditionIndex - 1] : null;
-  const olderEdition =
+  // List order: index 0 is 1/N (latest/top), index 1 is 2/N, etc.
+  // "Prev Edition" moves 2/3 -> 1/3 (index - 1), "Next Edition" moves 1/3 -> 2/3 (index + 1)
+  const prevEdition = activeEditionIndex > 0 ? publishedEditions[activeEditionIndex - 1] : null;
+  const nextEdition =
     activeEditionIndex >= 0 && activeEditionIndex < publishedEditions.length - 1
       ? publishedEditions[activeEditionIndex + 1]
       : null;
@@ -761,8 +762,13 @@ export default function NewspaperPage({ lang = "en", onBack }) {
               <button
                 type="button"
                 className="mp-slim-nav-btn"
-                disabled={!olderEdition}
-                onClick={() => olderEdition && handleSelectEdition(olderEdition)}
+                disabled={!prevEdition}
+                onClick={() => {
+                  if (!prevEdition) return;
+                  setMobileEditionDropOpen(false);
+                  setMobileMenuOpen(false);
+                  handleSelectEdition(prevEdition);
+                }}
               >
                 ‹ {lang === "en" ? "Prev Edition" : "અગાઉનો અંક"}
               </button>
@@ -783,8 +789,13 @@ export default function NewspaperPage({ lang = "en", onBack }) {
               <button
                 type="button"
                 className="mp-slim-nav-btn"
-                disabled={!newerEdition}
-                onClick={() => newerEdition && handleSelectEdition(newerEdition)}
+                disabled={!nextEdition}
+                onClick={() => {
+                  if (!nextEdition) return;
+                  setMobileEditionDropOpen(false);
+                  setMobileMenuOpen(false);
+                  handleSelectEdition(nextEdition);
+                }}
               >
                 {lang === "en" ? "Next Edition" : "આગળનો અંક"} ›
               </button>
