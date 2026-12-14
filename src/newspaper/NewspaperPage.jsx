@@ -1,0 +1,1501 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import "./newspaper.css";
+import NewsDeskPanel from "./NewsDeskPanel";
+import {
+  canPublishFinalEdition,
+  DEFAULT_NEWSPAPER_DATA,
+  ensureNewspaperDriveFolder,
+  formatEditionDate,
+  getEditionShareUrl,
+  getNewspaperAdminAuth,
+  getNewspaperStorageInfo,
+  getNewspaperUserRole,
+  getPdfDownloadUrl,
+  getPdfOpenUrl,
+  getPdfPreviewUrl,
+  hasNewspaperAdminAccess,
+  loadNewspaperData,
+  saveNewspaperData,
+  signInNewspaperAdmin,
+  signOutNewspaperAdmin,
+  translateEnglishToGujarati,
+  uploadNewspaperPdf,
+  uploadNewspaperThumbnail
+} from "./newspaperApi";
+
+const EMPTY_FORM = {
+  id: "",
+  subject: "",
+  subjectGu: "",
+  date: new Date().toISOString().slice(0, 10),
+  editionNo: "",
+  summary: "",
+  pdfUrl: "",
+  fileName: "",
+  fileId: "",
+  thumbnailUrl: "",
+  thumbnailFileId: "",
+  thumbnailName: "",
+  storageProvider: "gdrive",
+  status: "published"
+};
+
+const getEditionIdFromUrl = () => {
+  if (typeof window === "undefined") return "";
+  const searchParams = new URLSearchParams(window.location.search);
+  const fromQuery = searchParams.get("edition");
+  if (fromQuery) return fromQuery;
+  const hash = window.location.hash || "";
+  const qIndex = hash.indexOf("?");
+  if (qIndex === -1) return "";
+  const hashParams = new URLSearchParams(hash.slice(qIndex + 1));
+  return hashParams.get("edition") || "";
+};
+
+export default function NewspaperPage({ lang = "en", onBack }) {
+  const [store, setStore] = useState(DEFAULT_NEWSPAPER_DATA);
+  const [loading, setLoading] = useState(true);
+  const [viewMode, setViewMode] = useState("reader"); // 'reader' | 'admin'
+  const [selectedEditionId, setSelectedEditionId] = useState("");
+  const [search, setSearch] = useState("");
+  const [selectedYear, setSelectedYear] = useState("all");
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const viewerWrapRef = useRef(null);
+
+  // Admin auth state
+  const [adminAuth, setAdminAuth] = useState(() => getNewspaperAdminAuth());
+  const [adminTab, setAdminTab] = useState("newsdesk"); // 'newsdesk' | 'editions' | 'team'
+  const [teamEmail, setTeamEmail] = useState("");
+  const [teamName, setTeamName] = useState("");
+  const [teamRole, setTeamRole] = useState("assistant_editor");
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPass, setLoginPass] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
+
+  // Admin form state
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedThumbFile, setSelectedThumbFile] = useState(null);
+  const [thumbPreviewUrl, setThumbPreviewUrl] = useState("");
+  const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [uploadingThumb, setUploadingThumb] = useState(false);
+  const [translatingGu, setTranslatingGu] = useState(false);
+  const [guManuallyEdited, setGuManuallyEdited] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [copiedId, setCopiedId] = useState("");
+  const [draggedEditionId, setDraggedEditionId] = useState("");
+  const [dragOverEditionId, setDragOverEditionId] = useState("");
+  const [feedback, setFeedback] = useState({ type: "", message: "" });
+  const [storageInfo, setStorageInfo] = useState(() => getNewspaperStorageInfo());
+  const [driveFolderReady, setDriveFolderReady] = useState({
+    checked: false,
+    ok: false,
+    rootFolderName: "",
+    rootFolderUrl: ""
+  });
+
+  const userRole = getNewspaperUserRole(adminAuth?.email, store?.editorialTeam);
+  const isAdmin = Boolean(userRole);
+  const canPublish = canPublishFinalEdition(userRole);
+  const isMasterAdmin = userRole === "admin";
+
+  const handleSaveFullStore = async (nextStorePayload) => {
+    const res = await saveNewspaperData(nextStorePayload, adminAuth?.idToken || "");
+    setStore(res.data);
+    return res;
+  };
+
+  const handleAddTeamMember = async (e) => {
+    e.preventDefault();
+    const cleanEmail = teamEmail.trim().toLowerCase();
+    if (!cleanEmail) return;
+    const existing = store.editorialTeam || [];
+    const filtered = existing.filter((m) => String(m.email || "").toLowerCase() !== cleanEmail);
+    const nextTeam = [
+      ...filtered,
+      {
+        email: cleanEmail,
+        name: teamName.trim() || cleanEmail.split("@")[0],
+        role: teamRole,
+        addedAt: new Date().toISOString()
+      }
+    ];
+    await handleSaveFullStore({ ...store, editorialTeam: nextTeam });
+    setTeamEmail("");
+    setTeamName("");
+  };
+
+  const handleRemoveTeamMember = async (emailToRemove) => {
+    const nextTeam = (store.editorialTeam || []).filter(
+      (m) => String(m.email || "").toLowerCase() !== String(emailToRemove || "").toLowerCase()
+    );
+    await handleSaveFullStore({ ...store, editorialTeam: nextTeam });
+  };
+
+  useEffect(() => {
+    if (viewMode !== "admin" || !isAdmin || driveFolderReady.checked) return;
+    let active = true;
+    ensureNewspaperDriveFolder().then((res) => {
+      if (!active) return;
+      setStorageInfo(getNewspaperStorageInfo());
+      setDriveFolderReady({
+        checked: true,
+        ok: Boolean(res?.ok),
+        rootFolderName: res?.rootFolderName || "",
+        rootFolderUrl: res?.rootFolderUrl || ""
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [viewMode, isAdmin, driveFolderReady.checked]);
+
+  useEffect(() => {
+    let active = true;
+    const init = async () => {
+      setLoading(true);
+      const { data } = await loadNewspaperData(adminAuth?.idToken || "");
+      if (!active) return;
+      setStore(data);
+      setStorageInfo(getNewspaperStorageInfo());
+
+      const published = (data.editions || []).filter((e) => e.status !== "draft");
+      const urlEditionId = getEditionIdFromUrl();
+      const matched = published.find((e) => e.id === urlEditionId);
+      setSelectedEditionId(matched?.id || published[0]?.id || "");
+      setLoading(false);
+    };
+    init();
+    return () => {
+      active = false;
+    };
+  }, [adminAuth?.idToken]);
+
+  const publishedEditions = useMemo(
+    () => (store.editions || []).filter((e) => e.status !== "draft"),
+    [store.editions]
+  );
+
+  const availableYears = useMemo(() => {
+    const years = new Set();
+    publishedEditions.forEach((ed) => {
+      const yr = String(ed.date || "").slice(0, 4);
+      if (/^\d{4}$/.test(yr)) years.add(yr);
+    });
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [publishedEditions]);
+
+  const filteredEditions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return publishedEditions.filter((ed) => {
+      if (selectedYear !== "all" && !String(ed.date || "").startsWith(selectedYear)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        String(ed.subject || "").toLowerCase().includes(q) ||
+        String(ed.subjectGu || "").toLowerCase().includes(q) ||
+        String(ed.editionNo || "").toLowerCase().includes(q) ||
+        String(ed.date || "").toLowerCase().includes(q) ||
+        String(ed.summary || "").toLowerCase().includes(q)
+      );
+    });
+  }, [publishedEditions, search, selectedYear]);
+
+  const activeEdition = useMemo(() => {
+    return (
+      filteredEditions.find((e) => e.id === selectedEditionId) ||
+      publishedEditions.find((e) => e.id === selectedEditionId) ||
+      filteredEditions[0] ||
+      null
+    );
+  }, [filteredEditions, publishedEditions, selectedEditionId]);
+
+  const handleSelectEdition = (edition) => {
+    setSelectedEditionId(edition.id);
+    if (typeof window !== "undefined") {
+      const shareUrl = getEditionShareUrl(edition.id);
+      if (shareUrl && window.location.href !== shareUrl) {
+        window.history.replaceState({}, "", shareUrl);
+      }
+    }
+  };
+
+  const handleOpenAdmin = () => {
+    if (isAdmin) {
+      setViewMode((prev) => (prev === "admin" ? "reader" : "admin"));
+      setFeedback({ type: "", message: "" });
+    } else {
+      setLoginError("");
+      setShowLoginModal(true);
+    }
+  };
+
+  const handleAdminLogin = async (e) => {
+    e.preventDefault();
+    setLoginError("");
+    setLoginBusy(true);
+    try {
+      const auth = await signInNewspaperAdmin(loginEmail, loginPass);
+      const role = getNewspaperUserRole(auth.email, store?.editorialTeam);
+      if (!role) {
+        signOutNewspaperAdmin();
+        setLoginError(
+          "This account does not have Editor, Assistant Editor, or Admin permission for Meghu Pushp."
+        );
+        setLoginBusy(false);
+        return;
+      }
+      setAdminAuth(auth);
+      setShowLoginModal(false);
+      setLoginPass("");
+      setAdminTab(canPublishFinalEdition(role) ? "newsdesk" : "newsdesk");
+      setViewMode("admin");
+    } catch (err) {
+      setLoginError(err?.message || "Invalid admin email or password.");
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleAdminLogout = () => {
+    signOutNewspaperAdmin();
+    setAdminAuth(null);
+    setViewMode("reader");
+  };
+
+  const handleAutoTranslateSubject = async (sourceText = null, force = false) => {
+    const textToTranslate = String(sourceText !== null ? sourceText : form.subject || "").trim();
+    if (!textToTranslate) return;
+    if (!force && guManuallyEdited && form.subjectGu.trim()) return;
+
+    setTranslatingGu(true);
+    try {
+      const gu = await translateEnglishToGujarati(textToTranslate);
+      if (gu) {
+        setForm((prev) => ({ ...prev, subjectGu: gu }));
+        if (force) setGuManuallyEdited(false);
+      }
+    } catch {
+      // Silently allow manual Gujarati entry if offline
+    } finally {
+      setTranslatingGu(false);
+    }
+  };
+
+  const handlePdfFileSelect = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSelectedFile(file);
+    setFeedback({ type: "", message: "" });
+
+    // Auto-fill subject from file name if empty, and auto-translate to Gujarati
+    if (!form.subject.trim()) {
+      const cleanName = file.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim();
+      setForm((prev) => ({ ...prev, subject: cleanName }));
+      handleAutoTranslateSubject(cleanName, false);
+    }
+  };
+
+  const handleThumbFileSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSelectedThumbFile(file);
+    setFeedback({ type: "", message: "" });
+    try {
+      const preview = URL.createObjectURL(file);
+      setThumbPreviewUrl(preview);
+    } catch {}
+  };
+
+  const handleUploadSelectedPdf = async () => {
+    if (!selectedFile) {
+      setFeedback({ type: "error", message: "Please choose a PDF file first." });
+      return null;
+    }
+    setUploadingPdf(true);
+    setFeedback({ type: "", message: "" });
+    try {
+      const uploaded = await uploadNewspaperPdf(selectedFile, {
+        date: form.date,
+        subject: form.subject
+      });
+      setForm((prev) => ({
+        ...prev,
+        pdfUrl: uploaded.pdfUrl,
+        fileName: uploaded.fileName,
+        fileId: uploaded.fileId,
+        storageProvider: uploaded.storageProvider
+      }));
+      setSelectedFile(null);
+      setFeedback({
+        type: "success",
+        message:
+          uploaded.storageProvider === "gdrive"
+            ? `PDF uploaded to Google Drive folder "${uploaded.folderName}". Now click Save & Publish.`
+            : "PDF uploaded to server storage. Now click Save & Publish."
+      });
+      return uploaded;
+    } catch (err) {
+      setFeedback({ type: "error", message: err?.message || "PDF upload failed." });
+      return null;
+    } finally {
+      setUploadingPdf(false);
+    }
+  };
+
+  const handleSaveEdition = async (e) => {
+    e.preventDefault();
+    setFeedback({ type: "", message: "" });
+
+    if (!form.subject.trim()) {
+      setFeedback({ type: "error", message: "Please enter the Edition Subject Line / Title." });
+      return;
+    }
+    if (!form.date) {
+      setFeedback({ type: "error", message: "Please select the Edition Date." });
+      return;
+    }
+
+    let pdfUrl = form.pdfUrl.trim();
+    let fileName = form.fileName;
+    let fileId = form.fileId;
+    let storageProvider = form.storageProvider;
+    let thumbnailUrl = form.thumbnailUrl || "";
+    let thumbnailFileId = form.thumbnailFileId || "";
+    let thumbnailName = form.thumbnailName || "";
+
+    // Always upload the newly selected PDF file to Google Drive (both for new editions and when replacing a PDF)
+    if (selectedFile) {
+      const uploaded = await handleUploadSelectedPdf();
+      if (!uploaded) return;
+      pdfUrl = uploaded.pdfUrl;
+      fileName = uploaded.fileName;
+      fileId = uploaded.fileId;
+      storageProvider = uploaded.storageProvider;
+    }
+
+    if (!pdfUrl) {
+      setFeedback({
+        type: "error",
+        message: "Please select a Newspaper PDF file to upload."
+      });
+      return;
+    }
+
+    // Upload thumbnail image if selected
+    if (selectedThumbFile) {
+      setUploadingThumb(true);
+      try {
+        const uploadedThumb = await uploadNewspaperThumbnail(selectedThumbFile, {
+          date: form.date,
+          subject: form.subject
+        });
+        thumbnailUrl = uploadedThumb.thumbnailUrl;
+        thumbnailFileId = uploadedThumb.thumbnailFileId;
+        thumbnailName = uploadedThumb.thumbnailName;
+      } catch (err) {
+        setFeedback({ type: "error", message: err?.message || "Thumbnail upload failed." });
+        setUploadingThumb(false);
+        return;
+      } finally {
+        setUploadingThumb(false);
+      }
+    }
+
+    setSaving(true);
+    try {
+      const now = new Date().toISOString();
+      const isEdit = Boolean(form.id);
+      const editionRecord = {
+        id: form.id || `mp_${Date.now()}`,
+        subject: form.subject.trim(),
+        subjectGu: form.subjectGu.trim(),
+        date: form.date,
+        editionNo: form.editionNo.trim(),
+        summary: form.summary.trim(),
+        pdfUrl,
+        fileName: fileName || "",
+        fileId: fileId || "",
+        thumbnailUrl,
+        thumbnailFileId,
+        thumbnailName,
+        storageProvider: storageProvider || "gdrive",
+        status: form.status || "published",
+        createdAt: isEdit
+          ? store.editions.find((x) => x.id === form.id)?.createdAt || now
+          : now,
+        updatedAt: now
+      };
+
+      const nextEditions = isEdit
+        ? store.editions.map((ed) => (ed.id === editionRecord.id ? { ...ed, ...editionRecord } : ed))
+        : [editionRecord, ...store.editions].map((ed, idx) => ({ ...ed, sortOrder: idx }));
+
+      const res = await saveNewspaperData(
+        { ...store, editions: nextEditions },
+        adminAuth?.idToken || ""
+      );
+      setStore(res.data);
+      if (editionRecord.status === "published") {
+        setSelectedEditionId(editionRecord.id);
+      }
+      setForm(EMPTY_FORM);
+      setGuManuallyEdited(false);
+      setSelectedFile(null);
+      setSelectedThumbFile(null);
+      setThumbPreviewUrl("");
+      setFeedback({
+        type: "success",
+        message: res.ok
+          ? isEdit
+            ? "Edition updated and synced successfully!"
+            : "New Meghu Pushp edition published successfully!"
+          : "Saved locally, but remote sync failed. Please check your storage connection."
+      });
+    } catch (err) {
+      setFeedback({ type: "error", message: err?.message || "Failed to save edition." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleEditEdition = (ed) => {
+    setForm({
+      id: ed.id,
+      subject: ed.subject || "",
+      subjectGu: ed.subjectGu || "",
+      date: ed.date || new Date().toISOString().slice(0, 10),
+      editionNo: ed.editionNo || "",
+      summary: ed.summary || "",
+      pdfUrl: ed.pdfUrl || "",
+      fileName: ed.fileName || "",
+      fileId: ed.fileId || "",
+      thumbnailUrl: ed.thumbnailUrl || "",
+      thumbnailFileId: ed.thumbnailFileId || "",
+      thumbnailName: ed.thumbnailName || "",
+      storageProvider: ed.storageProvider || "gdrive",
+      status: ed.status || "published"
+    });
+    setSelectedFile(null);
+    setSelectedThumbFile(null);
+    setThumbPreviewUrl("");
+    setGuManuallyEdited(Boolean(ed.subjectGu));
+    setFeedback({ type: "", message: "" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleToggleStatus = async (ed) => {
+    const nextStatus = ed.status === "draft" ? "published" : "draft";
+    const nextEditions = store.editions.map((item) =>
+      item.id === ed.id ? { ...item, status: nextStatus, updatedAt: new Date().toISOString() } : item
+    );
+    const res = await saveNewspaperData(
+      { ...store, editions: nextEditions },
+      adminAuth?.idToken || ""
+    );
+    setStore(res.data);
+  };
+
+  const handleDeleteEdition = async (ed) => {
+    const confirmed = window.confirm(
+      `Delete edition "${ed.subject}" (${ed.date}) from Meghu Pushp list?`
+    );
+    if (!confirmed) return;
+    const nextEditions = store.editions
+      .filter((item) => item.id !== ed.id)
+      .map((item, idx) => ({ ...item, sortOrder: idx }));
+    const res = await saveNewspaperData(
+      { ...store, editions: nextEditions },
+      adminAuth?.idToken || ""
+    );
+    setStore(res.data);
+    if (selectedEditionId === ed.id) {
+      const firstPub = (res.data.editions || []).find((x) => x.status !== "draft");
+      setSelectedEditionId(firstPub?.id || "");
+    }
+  };
+
+  const persistEditionOrder = async (orderedList) => {
+    const withOrder = orderedList.map((ed, idx) => ({ ...ed, sortOrder: idx }));
+    setStore((prev) => ({ ...prev, editions: withOrder }));
+    const res = await saveNewspaperData(
+      { ...store, editions: withOrder },
+      adminAuth?.idToken || ""
+    );
+    setStore(res.data);
+  };
+
+  const handleMoveEdition = async (index, direction) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= store.editions.length) return;
+    const list = [...store.editions];
+    const [moved] = list.splice(index, 1);
+    list.splice(targetIdx, 0, moved);
+    await persistEditionOrder(list);
+  };
+
+  const handleEditionDrop = async (targetEditionId) => {
+    if (!draggedEditionId || draggedEditionId === targetEditionId) {
+      setDraggedEditionId("");
+      setDragOverEditionId("");
+      return;
+    }
+    const list = [...store.editions];
+    const fromIdx = list.findIndex((e) => e.id === draggedEditionId);
+    const toIdx = list.findIndex((e) => e.id === targetEditionId);
+    setDraggedEditionId("");
+    setDragOverEditionId("");
+    if (fromIdx === -1 || toIdx === -1) return;
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    await persistEditionOrder(list);
+  };
+
+  const handleWhatsAppShare = (ed) => {
+    if (!ed) return;
+    const shareUrl = getEditionShareUrl(ed.id);
+    const title = lang === "gu" && ed.subjectGu ? ed.subjectGu : ed.subject;
+    const text = `*Meghu Pushp* (${formatEditionDate(ed.date, lang)})\n${title}\n\nRead full edition:\n${shareUrl}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  };
+
+  const handleCopyShareLink = async (ed) => {
+    if (!ed) return;
+    const shareUrl = getEditionShareUrl(ed.id);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedId(ed.id);
+      setTimeout(() => setCopiedId(""), 2200);
+    } catch {
+      window.prompt("Copy this Meghu Pushp edition link:", shareUrl);
+    }
+  };
+
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setIsFullscreen(false);
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  const handleToggleFullscreen = async () => {
+    if (isFullscreen) {
+      setIsFullscreen(false);
+      if (document.fullscreenElement && document.exitFullscreen) {
+        try {
+          await document.exitFullscreen();
+        } catch {}
+      }
+      return;
+    }
+    setIsFullscreen(true);
+    const el = viewerWrapRef.current;
+    if (el && el.requestFullscreen) {
+      try {
+        await el.requestFullscreen();
+      } catch {
+        // Fallback to CSS fixed full-screen overlay (already active via isFullscreen state)
+      }
+    }
+  };
+
+  const getEditionTitle = (ed) => (lang === "gu" && ed?.subjectGu ? ed.subjectGu : ed?.subject || "");
+
+  return (
+    <div className="mp-page">
+      {/* Top Bar */}
+      <header className="mp-topbar">
+        <div className="mp-topbar-left">
+          <div className="mp-topbar-icon">📰</div>
+          <div>
+            <h1 className="mp-topbar-title">
+              {lang === "en" ? "Meghu Pushp — Community Newspaper" : "મેઘુ પુષ્પ — સમાજનું અખબાર"}
+            </h1>
+            <p className="mp-topbar-sub">
+              {lang === "en"
+                ? `${publishedEditions.length} Published Edition${publishedEditions.length === 1 ? "" : "s"}`
+                : `કુલ ${publishedEditions.length} પ્રકાશિત અંકો`}
+            </p>
+          </div>
+        </div>
+
+        <div className="mp-topbar-actions">
+          <button
+            type="button"
+            className={`mp-btn ${viewMode === "admin" ? "mp-btn-accent" : "mp-btn-ghost"}`}
+            onClick={handleOpenAdmin}
+          >
+            {viewMode === "admin"
+              ? lang === "en"
+                ? "📖 Reader View"
+                : "📖 વાંચન વિભાગ"
+              : lang === "en"
+                ? "⚙️ Editorial / Admin"
+                : "⚙️ એડિટોરિયલ / એડમિન"}
+          </button>
+
+          {isAdmin && (
+            <button type="button" className="mp-btn mp-btn-ghost" onClick={handleAdminLogout}>
+              {lang === "en" ? "Logout" : "લોગઆઉટ"}
+            </button>
+          )}
+
+          {onBack && (
+            <button type="button" className="mp-btn mp-btn-ghost" onClick={onBack}>
+              ← {lang === "en" ? "Home" : "મુખ્ય પેજ"}
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* READER VIEW: Left Edition-Wise Submenu + Right PDF Content Area */}
+      {viewMode === "reader" && (
+        <div className="mp-reader-shell">
+          {/* Left Submenu: Edition-wise List */}
+          <aside className="mp-edition-panel" aria-label="Meghu Pushp Editions">
+            <div className="mp-edition-panel-head">
+              <div className="mp-edition-panel-title">
+                <span>{lang === "en" ? "Editions List" : "અંકોની યાદી"}</span>
+                <span className="mp-count-pill">{filteredEditions.length}</span>
+              </div>
+
+              <input
+                type="text"
+                className="mp-search-input"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  lang === "en" ? "Search subject, date, issue..." : "વિષય, તારીખ કે અંક શોધો..."
+                }
+              />
+
+              {availableYears.length > 0 && (
+                <div className="mp-year-row">
+                  <button
+                    type="button"
+                    className={`mp-year-chip${selectedYear === "all" ? " is-active" : ""}`}
+                    onClick={() => setSelectedYear("all")}
+                  >
+                    {lang === "en" ? "All" : "તમામ"}
+                  </button>
+                  {availableYears.map((yr) => (
+                    <button
+                      key={yr}
+                      type="button"
+                      className={`mp-year-chip${selectedYear === yr ? " is-active" : ""}`}
+                      onClick={() => setSelectedYear(yr)}
+                    >
+                      {yr}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="mp-edition-list">
+              {loading ? (
+                <div style={{ padding: 16, fontSize: "0.86rem", color: "#64748b" }}>
+                  {lang === "en" ? "Loading editions..." : "અંકો લોડ થઈ રહ્યા છે..."}
+                </div>
+              ) : filteredEditions.length === 0 ? (
+                <div style={{ padding: 16, fontSize: "0.86rem", color: "#64748b" }}>
+                  {lang === "en"
+                    ? "No published editions yet."
+                    : "હજુ સુધી કોઈ અંક પ્રકાશિત થયો નથી."}
+                </div>
+              ) : (
+                filteredEditions.map((ed, idx) => {
+                  const isActive = activeEdition?.id === ed.id;
+                  const isNewest = idx === 0 && selectedYear === "all" && !search.trim();
+                  return (
+                    <button
+                      key={ed.id}
+                      type="button"
+                      className={`mp-edition-item${isActive ? " is-active" : ""}`}
+                      onClick={() => handleSelectEdition(ed)}
+                    >
+                      <div className="mp-edition-row">
+                        {ed.thumbnailUrl && (
+                          <img
+                            src={ed.thumbnailUrl}
+                            alt={getEditionTitle(ed)}
+                            className="mp-edition-thumb"
+                            loading="lazy"
+                          />
+                        )}
+                        <div className="mp-edition-body">
+                          <div className="mp-edition-meta">
+                            <span>📅 {formatEditionDate(ed.date, lang)}</span>
+                            {isNewest && (
+                              <span className="mp-edition-latest">
+                                {lang === "en" ? "LATEST" : "નવું"}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mp-edition-subject">{getEditionTitle(ed)}</div>
+                          {ed.editionNo && <div className="mp-edition-issue">{ed.editionNo}</div>}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+
+          {/* Right / Main Area: Selected Edition PDF Viewer */}
+          <main className="mp-viewer-area">
+            {loading ? (
+              <div className="mp-empty-state">
+                <h2>{lang === "en" ? "Loading Meghu Pushp..." : "મેઘુ પુષ્પ લોડ થઈ રહ્યું છે..."}</h2>
+              </div>
+            ) : activeEdition ? (
+              <>
+                <div className="mp-viewer-card">
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <h2 className="mp-viewer-title">{getEditionTitle(activeEdition)}</h2>
+                    <div className="mp-viewer-meta">
+                      <span>📅 {formatEditionDate(activeEdition.date, lang)}</span>
+                      {activeEdition.editionNo && <span>• {activeEdition.editionNo}</span>}
+                    </div>
+                    {activeEdition.summary && (
+                      <p className="mp-viewer-summary">{activeEdition.summary}</p>
+                    )}
+                  </div>
+
+                  <div className="mp-viewer-actions">
+                    <button
+                      type="button"
+                      className="mp-btn mp-btn-outline"
+                      onClick={handleToggleFullscreen}
+                    >
+                      ⛶ {lang === "en" ? "Full Screen" : "મોટી સ્ક્રીન"}
+                    </button>
+                    <a
+                      href={getPdfDownloadUrl(activeEdition.pdfUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mp-btn mp-btn-outline"
+                    >
+                      ⬇ {lang === "en" ? "Download PDF" : "PDF ડાઉનલોડ"}
+                    </a>
+                    <button
+                      type="button"
+                      className="mp-btn mp-btn-whatsapp"
+                      onClick={() => handleWhatsAppShare(activeEdition)}
+                    >
+                      💬 {lang === "en" ? "WhatsApp" : "શેર કરો"}
+                    </button>
+                    <button
+                      type="button"
+                      className="mp-btn mp-btn-outline"
+                      onClick={() => handleCopyShareLink(activeEdition)}
+                    >
+                      {copiedId === activeEdition.id
+                        ? lang === "en"
+                          ? "✅ Copied"
+                          : "✅ કોપી થયું"
+                        : lang === "en"
+                          ? "🔗 Copy Link"
+                          : "🔗 લિંક કોપી"}
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  ref={viewerWrapRef}
+                  className={`mp-pdf-frame-wrap${isFullscreen ? " is-fullscreen" : ""}`}
+                >
+                  {isFullscreen && (
+                    <div className="mp-fullscreen-bar">
+                      <span className="mp-fullscreen-bar-title">
+                        📰 {getEditionTitle(activeEdition)} ({formatEditionDate(activeEdition.date, lang)})
+                      </span>
+                      <button
+                        type="button"
+                        className="mp-btn mp-btn-ghost"
+                        onClick={handleToggleFullscreen}
+                      >
+                        ✕ {lang === "en" ? "Exit Full Screen" : "બહાર નીકળો"}
+                      </button>
+                    </div>
+                  )}
+                  <iframe
+                    key={activeEdition.id}
+                    src={getPdfPreviewUrl(activeEdition.pdfUrl)}
+                    title={getEditionTitle(activeEdition)}
+                    className="mp-pdf-iframe"
+                    allow="autoplay; fullscreen"
+                    allowFullScreen
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="mp-empty-state">
+                <div style={{ fontSize: "2.4rem" }}>📰</div>
+                <h2>
+                  {lang === "en"
+                    ? "No Meghu Pushp Editions Published Yet"
+                    : "મેઘુ પુષ્પનો કોઈ અંક હજુ અપલોડ થયો નથી"}
+                </h2>
+                <p style={{ maxWidth: 460, margin: 0, fontSize: "0.9rem" }}>
+                  {lang === "en"
+                    ? "Admins can click 'Admin Upload' above to upload a Newspaper PDF to Google Drive with subject line and date."
+                    : "એડમિન ઉપરના 'એડમિન અપલોડ' બટન પર ક્લિક કરીને અખબારની PDF Google Drive માં અપલોડ કરી શકે છે."}
+                </p>
+                <button type="button" className="mp-btn mp-btn-accent" onClick={handleOpenAdmin}>
+                  ⚙️ {lang === "en" ? "Upload First Edition" : "પ્રથમ અંક અપલોડ કરો"}
+                </button>
+              </div>
+            )}
+          </main>
+        </div>
+      )}
+
+      {/* ADMIN & EDITORIAL SECTION: News Desk + Final Edition PDF Upload + Editorial Team */}
+      {viewMode === "admin" && isAdmin && (
+        <div className="mp-admin-wrap">
+          <div className={`mp-status-banner ${storageInfo.hasGDriveUrl ? "is-ok" : "is-warn"}`}>
+            <span>
+              {storageInfo.hasGDriveUrl ? (
+                <>
+                  ☁️ <strong>Google Drive Folder Ready:</strong>{" "}
+                  <code>
+                    {driveFolderReady.rootFolderName
+                      ? `${driveFolderReady.rootFolderName} / ${storageInfo.folderName}`
+                      : storageInfo.folderName}
+                  </code>
+                  {(driveFolderReady.rootFolderUrl || storageInfo.gdriveRootUrl) && (
+                    <>
+                      {" "}
+                      <a
+                        href={driveFolderReady.rootFolderUrl || storageInfo.gdriveRootUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: "inherit", fontWeight: 700, textDecoration: "underline" }}
+                      >
+                        Open Drive Folder ↗
+                      </a>
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  ⚠️ <strong>Google Drive Script URL not detected yet.</strong> Save your Google
+                  Drive Web App URL in Main Admin → Storage Routing so files auto-store in{" "}
+                  <code>{storageInfo.folderName}</code>.
+                </>
+              )}
+            </span>
+            <span style={{ fontSize: "0.78rem", opacity: 0.9 }}>
+              Signed in as: <strong>{adminAuth?.email}</strong> (
+              <strong>
+                {userRole === "admin"
+                  ? "Admin"
+                  : userRole === "editor"
+                    ? "Editor"
+                    : "Assistant Editor"}
+              </strong>
+              )
+            </span>
+          </div>
+
+          {/* Editorial Sub-Navigation Tabs */}
+          <div className="mp-subtabs">
+            <button
+              type="button"
+              className={`mp-subtab${adminTab === "newsdesk" ? " is-active" : ""}`}
+              onClick={() => setAdminTab("newsdesk")}
+            >
+              📝 News Desk — Current &amp; Future News ({(store.newsItems || []).length})
+            </button>
+            {canPublish && (
+              <button
+                type="button"
+                className={`mp-subtab${adminTab === "editions" ? " is-active" : ""}`}
+                onClick={() => setAdminTab("editions")}
+              >
+                📤 Final Editions — PDF Upload ({(store.editions || []).length})
+              </button>
+            )}
+            {isMasterAdmin && (
+              <button
+                type="button"
+                className={`mp-subtab${adminTab === "team" ? " is-active" : ""}`}
+                onClick={() => setAdminTab("team")}
+              >
+                👥 Editorial Team Access ({(store.editorialTeam || []).length})
+              </button>
+            )}
+          </div>
+
+          {/* TAB 1: NEWS DESK (Admin, Editor & Assistant Editor) */}
+          {adminTab === "newsdesk" && (
+            <NewsDeskPanel
+              store={store}
+              adminAuth={adminAuth}
+              userRole={userRole}
+              onSaveStore={handleSaveFullStore}
+              editions={store.editions || []}
+            />
+          )}
+
+          {/* TAB 2: FINAL EDITIONS PDF UPLOAD (Admin & Editor) */}
+          {adminTab === "editions" && canPublish && (
+            <>
+              <section className="mp-card">
+            <h2>
+              {form.id
+                ? "✏️ Edit Meghu Pushp Edition"
+                : "➕ Upload New Meghu Pushp Edition (PDF → Google Drive)"}
+            </h2>
+
+            {feedback.message && (
+              <div
+                className={`mp-alert ${feedback.type === "error" ? "is-error" : "is-success"}`}
+                style={{ marginBottom: 14 }}
+              >
+                {feedback.message}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveEdition} className="mp-form-grid">
+              <div className="mp-field">
+                <label>Subject Line / Edition Title (English) *</label>
+                <input
+                  type="text"
+                  className="mp-input"
+                  required
+                  value={form.subject}
+                  onChange={(e) => setForm((p) => ({ ...p, subject: e.target.value }))}
+                  onBlur={() => {
+                    if (form.subject.trim() && !form.subjectGu.trim()) {
+                      handleAutoTranslateSubject(form.subject, false);
+                    }
+                  }}
+                  placeholder="e.g., Meghu Pushp — December 2026 Special Issue"
+                />
+              </div>
+
+              <div className="mp-field">
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <label style={{ margin: 0 }}>Subject Line / Title (Gujarati — Editable)</label>
+                  <button
+                    type="button"
+                    className="mp-btn mp-btn-outline"
+                    style={{ padding: "3px 9px", fontSize: "0.74rem" }}
+                    disabled={!form.subject.trim() || translatingGu}
+                    onClick={() => handleAutoTranslateSubject(form.subject, true)}
+                    title="Auto-translate English Subject Line into Gujarati"
+                  >
+                    {translatingGu ? "⏳ Translating..." : "🌐 Auto-Translate to ગુજરાતી"}
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  className="mp-input"
+                  value={form.subjectGu}
+                  onChange={(e) => {
+                    setGuManuallyEdited(true);
+                    setForm((p) => ({ ...p, subjectGu: e.target.value }));
+                  }}
+                  placeholder="દા.ત. મેઘુ પુષ્પ — ડિસેમ્બર ૨૦૨૬ વિશેષ અંક"
+                />
+              </div>
+
+              <div className="mp-field">
+                <label>Publication Date *</label>
+                <input
+                  type="date"
+                  className="mp-input"
+                  required
+                  value={form.date}
+                  onChange={(e) => setForm((p) => ({ ...p, date: e.target.value }))}
+                />
+              </div>
+
+              <div className="mp-field">
+                <label>Edition / Issue Number (Optional)</label>
+                <input
+                  type="text"
+                  className="mp-input"
+                  value={form.editionNo}
+                  onChange={(e) => setForm((p) => ({ ...p, editionNo: e.target.value }))}
+                  placeholder="e.g., Vol. 4 • Issue 12"
+                />
+              </div>
+
+              <div className="mp-field is-full">
+                <label>Short Summary / Highlights (Optional)</label>
+                <textarea
+                  rows={2}
+                  className="mp-textarea"
+                  value={form.summary}
+                  onChange={(e) => setForm((p) => ({ ...p, summary: e.target.value }))}
+                  placeholder="Key headlines or highlights included in this edition..."
+                />
+              </div>
+
+              <div className="mp-field is-full">
+                <label>
+                  Newspaper PDF File * (Auto-stored in Google Drive →{" "}
+                  <code>{storageInfo.folderName}</code>)
+                </label>
+                <div className="mp-upload-box">
+                  <div className="mp-upload-row">
+                    <input
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      onChange={handlePdfFileSelect}
+                    />
+                    {selectedFile && (
+                      <span style={{ fontSize: "0.84rem", fontWeight: 600, color: "#15803d" }}>
+                        📄 {selectedFile.name} ({(selectedFile.size / (1024 * 1024)).toFixed(2)} MB)
+                        — will upload to Google Drive when you click Save &amp; Publish
+                      </span>
+                    )}
+                  </div>
+
+                  {!selectedFile && form.pdfUrl && (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        gap: 10,
+                        fontSize: "0.84rem",
+                        color: "#166534",
+                        fontWeight: 600
+                      }}
+                    >
+                      <span>✅ Attached PDF: {form.fileName || "Uploaded Edition PDF"}</span>
+                      <a
+                        href={getPdfOpenUrl(form.pdfUrl)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mp-btn mp-btn-outline"
+                        style={{ padding: "4px 10px", fontSize: "0.78rem" }}
+                      >
+                        👁️ Preview PDF ↗
+                      </a>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="mp-field is-full">
+                <label>
+                  Edition Thumbnail Image (Shown in WhatsApp Link Preview &amp; Edition List — Stored
+                  in Google Drive → <code>{storageInfo.folderName}</code>)
+                </label>
+                <div className="mp-upload-box">
+                  <div className="mp-upload-row">
+                    {(thumbPreviewUrl || form.thumbnailUrl) && (
+                      <img
+                        src={thumbPreviewUrl || form.thumbnailUrl}
+                        alt="Edition Thumbnail Preview"
+                        className="mp-thumb-preview"
+                      />
+                    )}
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1 }}>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/*"
+                        onChange={handleThumbFileSelect}
+                      />
+                      <span style={{ fontSize: "0.78rem", color: "#64748b" }}>
+                        Recommended: Front page cover image (JPG/PNG). When shared on WhatsApp,
+                        readers see this thumbnail and tapping it opens this exact Meghu Pushp
+                        edition directly.
+                      </span>
+                      {selectedThumbFile && (
+                        <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "#15803d" }}>
+                          🖼️ {selectedThumbFile.name} — will upload to Google Drive on Save &amp;
+                          Publish
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mp-field">
+                <label>Publish Status</label>
+                <select
+                  className="mp-select"
+                  value={form.status}
+                  onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
+                >
+                  <option value="published">Published (Visible on Frontend)</option>
+                  <option value="draft">Draft (Hidden from Visitors)</option>
+                </select>
+              </div>
+
+              <div
+                className="mp-field"
+                style={{ justifyContent: "flex-end", flexDirection: "row", alignItems: "flex-end", gap: 10 }}
+              >
+                {form.id && (
+                  <button
+                    type="button"
+                    className="mp-btn mp-btn-outline"
+                    onClick={() => {
+                      setForm(EMPTY_FORM);
+                      setSelectedFile(null);
+                      setFeedback({ type: "", message: "" });
+                    }}
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="mp-btn mp-btn-accent"
+                  disabled={saving || uploadingPdf || uploadingThumb}
+                >
+                  {uploadingPdf
+                    ? "⏳ Uploading PDF to Google Drive..."
+                    : uploadingThumb
+                      ? "⏳ Uploading Thumbnail to Google Drive..."
+                      : saving
+                        ? "Saving..."
+                        : form.id
+                          ? "💾 Update Edition"
+                          : "🚀 Save & Publish Edition"}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="mp-card">
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 14 }}>
+              <h2 style={{ margin: 0 }}>📚 Manage All Editions ({store.editions.length})</h2>
+              <span style={{ fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>
+                ↕️ Drag rows (⋮⋮) or use ↑ ↓ arrows to reorder editions on the frontend
+              </span>
+            </div>
+            {store.editions.length === 0 ? (
+              <p style={{ color: "#64748b", fontSize: "0.88rem", margin: 0 }}>
+                No editions uploaded yet. Use the form above to publish your first Meghu Pushp edition.
+              </p>
+            ) : (
+              <div className="mp-admin-table-wrap">
+                <table className="mp-admin-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: 76 }}>Order</th>
+                      <th>Cover</th>
+                      <th>Date</th>
+                      <th>Subject Line</th>
+                      <th>Issue No.</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {store.editions.map((ed, idx) => (
+                      <tr
+                        key={ed.id}
+                        draggable
+                        onDragStart={(e) => {
+                          setDraggedEditionId(ed.id);
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", ed.id);
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = "move";
+                          if (dragOverEditionId !== ed.id) setDragOverEditionId(ed.id);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverEditionId === ed.id) setDragOverEditionId("");
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          handleEditionDrop(ed.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedEditionId("");
+                          setDragOverEditionId("");
+                        }}
+                        className={`mp-drag-row${draggedEditionId === ed.id ? " is-dragging" : ""}${dragOverEditionId === ed.id && draggedEditionId !== ed.id ? " is-drag-over" : ""}`}
+                      >
+                        <td>
+                          <div className="mp-order-cell">
+                            <span className="mp-drag-handle" title="Drag to reorder">
+                              ⋮⋮
+                            </span>
+                            <div className="mp-order-arrows">
+                              <button
+                                type="button"
+                                className="mp-order-btn"
+                                disabled={idx === 0}
+                                onClick={() => handleMoveEdition(idx, -1)}
+                                title="Move Up"
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                className="mp-order-btn"
+                                disabled={idx === store.editions.length - 1}
+                                onClick={() => handleMoveEdition(idx, 1)}
+                                title="Move Down"
+                              >
+                                ↓
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          {ed.thumbnailUrl ? (
+                            <img
+                              src={ed.thumbnailUrl}
+                              alt={ed.subject}
+                              className="mp-table-thumb"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <span style={{ fontSize: "1.2rem" }}>📰</span>
+                          )}
+                        </td>
+                        <td style={{ whiteSpace: "nowrap" }}>{formatEditionDate(ed.date, "en")}</td>
+                        <td>
+                          <strong>{ed.subject}</strong>
+                          {ed.subjectGu && (
+                            <div style={{ fontSize: "0.78rem", color: "#64748b" }}>{ed.subjectGu}</div>
+                          )}
+                        </td>
+                        <td>{ed.editionNo || "—"}</td>
+                        <td>
+                          <span
+                            className={`mp-badge ${ed.status === "draft" ? "is-draft" : "is-published"}`}
+                          >
+                            {ed.status === "draft" ? "Draft" : "Published"}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                            <button
+                              type="button"
+                              className="mp-btn mp-btn-whatsapp"
+                              onClick={() => handleWhatsAppShare(ed)}
+                              title="Share on WhatsApp with thumbnail preview"
+                            >
+                              💬 WhatsApp
+                            </button>
+                            <button
+                              type="button"
+                              className="mp-btn mp-btn-outline"
+                              onClick={() => handleCopyShareLink(ed)}
+                            >
+                              {copiedId === ed.id ? "✅ Copied" : "🔗 Copy"}
+                            </button>
+                            <button
+                              type="button"
+                              className="mp-btn mp-btn-outline"
+                              onClick={() => {
+                                handleSelectEdition(ed);
+                                setViewMode("reader");
+                              }}
+                            >
+                              👁️ View
+                            </button>
+                            <button
+                              type="button"
+                              className="mp-btn mp-btn-outline"
+                              onClick={() => handleEditEdition(ed)}
+                            >
+                              ✏️ Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="mp-btn mp-btn-outline"
+                              onClick={() => handleToggleStatus(ed)}
+                            >
+                              {ed.status === "draft" ? "Publish" : "Unpublish"}
+                            </button>
+                            <button
+                              type="button"
+                              className="mp-btn mp-btn-danger"
+                              onClick={() => handleDeleteEdition(ed)}
+                            >
+                              🗑️
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+            </>
+          )}
+
+          {/* TAB 3: EDITORIAL TEAM ACCESS (Master Admin) */}
+          {adminTab === "team" && isMasterAdmin && (
+            <section className="mp-card">
+              <h2>👥 Editorial Team Access (Editor &amp; Assistant Editor)</h2>
+              <p style={{ margin: "0 0 14px", fontSize: "0.86rem", color: "#475569" }}>
+                Add email addresses of your <strong>Editors</strong> and{" "}
+                <strong>Assistant Editors</strong> here. All three roles (Admin, Editor, Assistant
+                Editor) can add &amp; update Current/Future News in the News Desk. Editors and
+                Admins can also upload &amp; publish Final Edition PDFs.
+              </p>
+
+              <form onSubmit={handleAddTeamMember} className="mp-form-grid" style={{ marginBottom: 18 }}>
+                <div className="mp-field">
+                  <label>Team Member Name</label>
+                  <input
+                    type="text"
+                    className="mp-input"
+                    value={teamName}
+                    onChange={(e) => setTeamName(e.target.value)}
+                    placeholder="e.g., Sureshbhai Gohil"
+                  />
+                </div>
+                <div className="mp-field">
+                  <label>Login Email Address *</label>
+                  <input
+                    type="email"
+                    className="mp-input"
+                    required
+                    value={teamEmail}
+                    onChange={(e) => setTeamEmail(e.target.value)}
+                    placeholder="assistant@..."
+                  />
+                </div>
+                <div className="mp-field">
+                  <label>Editorial Role</label>
+                  <select
+                    className="mp-select"
+                    value={teamRole}
+                    onChange={(e) => setTeamRole(e.target.value)}
+                  >
+                    <option value="assistant_editor">Assistant Editor (News Desk Only)</option>
+                    <option value="editor">Editor (News Desk + Publish Final PDF Editions)</option>
+                    <option value="admin">Admin (Full Access)</option>
+                  </select>
+                </div>
+                <div className="mp-field" style={{ justifyContent: "flex-end" }}>
+                  <button type="submit" className="mp-btn mp-btn-accent">
+                    ➕ Add / Update Team Member
+                  </button>
+                </div>
+              </form>
+
+              {(store.editorialTeam || []).length === 0 ? (
+                <p style={{ color: "#64748b", fontSize: "0.86rem", margin: 0 }}>
+                  No extra editorial team members added yet. Master Admins always have full access.
+                </p>
+              ) : (
+                <div className="mp-admin-table-wrap">
+                  <table className="mp-admin-table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(store.editorialTeam || []).map((m) => (
+                        <tr key={m.email}>
+                          <td><strong>{m.name}</strong></td>
+                          <td>{m.email}</td>
+                          <td>
+                            <span className="mp-badge is-published">
+                              {m.role === "admin"
+                                ? "Admin"
+                                : m.role === "editor"
+                                  ? "Editor"
+                                  : "Assistant Editor"}
+                            </span>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="mp-btn mp-btn-danger"
+                              onClick={() => handleRemoveTeamMember(m.email)}
+                            >
+                              Remove
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* Admin Login Modal */}
+      {showLoginModal && (
+        <div className="mp-modal-backdrop" onClick={() => setShowLoginModal(false)}>
+          <div className="mp-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="mp-modal-head">
+              <h3>🔐 Meghu Pushp Editorial / Admin Login</h3>
+              <button
+                type="button"
+                className="mp-btn mp-btn-outline"
+                style={{ padding: "4px 10px" }}
+                onClick={() => setShowLoginModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            {loginError && <div className="mp-alert is-error">{loginError}</div>}
+
+            <form onSubmit={handleAdminLogin} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div className="mp-field">
+                <label>Admin Email</label>
+                <input
+                  type="email"
+                  className="mp-input"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="admin@..."
+                />
+              </div>
+              <div className="mp-field">
+                <label>Password</label>
+                <input
+                  type="password"
+                  className="mp-input"
+                  required
+                  value={loginPass}
+                  onChange={(e) => setLoginPass(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </div>
+              <button type="submit" className="mp-btn mp-btn-accent" disabled={loginBusy}>
+                {loginBusy ? "Signing in..." : "Sign In to Admin Upload"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

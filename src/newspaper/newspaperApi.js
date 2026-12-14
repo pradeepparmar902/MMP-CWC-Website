@@ -1,0 +1,526 @@
+import {
+  callGoogleDriveScript,
+  extractGoogleDriveFileId,
+  fbFetchNewspaperStore,
+  fbSaveNewspaperStore,
+  getStorageConfig,
+  uploadFileToGoogleDrive,
+  uploadMediaBySection
+} from "../CharitableTrust";
+import {
+  ensureMatrimonyStorageConfigLoaded,
+  getStoredAccessRoles,
+  getStoredAdminAuth,
+  isMasterAdminEmail,
+  signInMatrimonyAdmin,
+  signOutMatrimonyAdmin
+} from "../matrimony/matrimonyApi";
+
+const LOCAL_STORAGE_KEY = "community_newspaper_store_v1";
+
+export const DEFAULT_NEWSPAPER_DATA = {
+  editions: [],
+  newsItems: [],
+  editorialTeam: [],
+  nextPostItSeq: 1,
+  updatedAt: ""
+};
+
+export const formatPostItNumber = (seq) => {
+  const n = Number(seq) || 1;
+  return `MP-${String(n).padStart(3, "0")}`;
+};
+
+export const parsePostItSeq = (postItNumber) => {
+  const m = String(postItNumber || "").match(/(\d+)$/);
+  return m ? parseInt(m[1], 10) : 0;
+};
+
+export const ensurePostItNumbers = (items = [], savedNextSeq = 1) => {
+  let maxSeq = Math.max(0, (Number(savedNextSeq) || 1) - 1);
+  items.forEach((it) => {
+    const s = Number(it?.postItSeq) || parsePostItSeq(it?.postItNumber);
+    if (s > maxSeq) maxSeq = s;
+  });
+
+  // Assign numbers oldest-first to any legacy items missing a number
+  const byOldest = [...items].sort((a, b) => {
+    const ta = new Date(a?.createdAt || a?.updatedAt || 0).getTime();
+    const tb = new Date(b?.createdAt || b?.updatedAt || 0).getTime();
+    return ta - tb;
+  });
+
+  const assigned = new Map();
+  byOldest.forEach((it) => {
+    const existingSeq = Number(it?.postItSeq) || parsePostItSeq(it?.postItNumber);
+    if (existingSeq > 0) {
+      assigned.set(it.id, {
+        postItSeq: existingSeq,
+        postItNumber: it.postItNumber || formatPostItNumber(existingSeq)
+      });
+    } else {
+      maxSeq += 1;
+      assigned.set(it.id, {
+        postItSeq: maxSeq,
+        postItNumber: formatPostItNumber(maxSeq)
+      });
+    }
+  });
+
+  const numberedItems = items.map((it) => {
+    const meta = assigned.get(it.id);
+    return meta ? { ...it, ...meta } : it;
+  });
+
+  return {
+    items: numberedItems,
+    nextPostItSeq: maxSeq + 1
+  };
+};
+
+export const ensureNewspaperConfigLoaded = async () => {
+  await ensureMatrimonyStorageConfigLoaded();
+};
+
+export const getNewspaperStorageInfo = () => {
+  const cfg = getStorageConfig();
+  const sec = cfg?.sections?.newspaper || {
+    dataProvider: "gdrive",
+    mediaProvider: "gdrive",
+    folderName: "Meghu_Pushp_Newspaper"
+  };
+  const hasGDriveUrl = Boolean((cfg?.gdriveScriptUrl || "").trim());
+  return {
+    dataProvider: sec.dataProvider || "gdrive",
+    mediaProvider: sec.mediaProvider || "gdrive",
+    folderName: sec.folderName || "Meghu_Pushp_Newspaper",
+    gdriveFolderId: cfg?.gdriveFolderId || "",
+    gdriveRootUrl: cfg?.gdriveFolderId
+      ? `https://drive.google.com/drive/folders/${cfg.gdriveFolderId}`
+      : "",
+    hasGDriveUrl,
+    effectiveDataProvider: sec.dataProvider === "gdrive" && hasGDriveUrl ? "gdrive" : "hostinger",
+    effectiveMediaProvider: sec.mediaProvider === "gdrive" && hasGDriveUrl ? "gdrive" : "hostinger"
+  };
+};
+
+export const ensureNewspaperDriveFolder = async () => {
+  await ensureNewspaperConfigLoaded();
+  const cfg = getStorageConfig();
+  const sec = cfg?.sections?.newspaper || { folderName: "Meghu_Pushp_Newspaper" };
+  const folderName = sec.folderName || "Meghu_Pushp_Newspaper";
+  if (!cfg?.gdriveScriptUrl) {
+    return {
+      ok: false,
+      folderName,
+      error: "Google Drive Script URL is not configured in Storage Routing yet."
+    };
+  }
+  try {
+    const res = await callGoogleDriveScript(cfg.gdriveScriptUrl, {
+      action: "ping",
+      rootFolderId: cfg.gdriveFolderId || "",
+      subFolders: [folderName]
+    });
+    return {
+      ok: Boolean(res?.success),
+      folderName,
+      rootFolderName: res?.folderName || "",
+      rootFolderUrl: res?.folderUrl || (cfg.gdriveFolderId ? `https://drive.google.com/drive/folders/${cfg.gdriveFolderId}` : ""),
+      subFolders: res?.subFolders || []
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      folderName,
+      error: err?.message || "Could not verify Google Drive folder."
+    };
+  }
+};
+
+export const getNewspaperUserRole = (email, editorialTeam = [], rolesOverride = null) => {
+  if (!email) return null;
+  const cleanEmail = String(email).trim().toLowerCase();
+  if (isMasterAdminEmail(cleanEmail)) return "admin";
+
+  // Check Meghu Pushp's own editorialTeam list first
+  if (Array.isArray(editorialTeam)) {
+    const member = editorialTeam.find(
+      (m) => String(m?.email || "").trim().toLowerCase() === cleanEmail
+    );
+    if (member) {
+      if (member.role === "admin") return "admin";
+      if (member.role === "editor") return "editor";
+      return "assistant_editor";
+    }
+  }
+
+  // Fallback to global trustAccessRoles permissions
+  const roles = Array.isArray(rolesOverride) ? rolesOverride : getStoredAccessRoles();
+  const role = roles.find((r) => String(r?.email || "").trim().toLowerCase() === cleanEmail);
+  if (!role || !Array.isArray(role.permissions)) return null;
+  if (
+    role.permissions.includes("newspaper") ||
+    role.permissions.includes("meghupushp") ||
+    role.permissions.includes("editor") ||
+    role.permissions.includes("matrimony")
+  ) {
+    return "editor";
+  }
+  if (
+    role.permissions.includes("assistant_editor") ||
+    role.permissions.includes("assistant_admin") ||
+    role.permissions.includes("newspaper_assistant")
+  ) {
+    return "assistant_editor";
+  }
+  return null;
+};
+
+export const hasNewspaperAdminAccess = (email, editorialTeam = [], rolesOverride = null) => {
+  return Boolean(getNewspaperUserRole(email, editorialTeam, rolesOverride));
+};
+
+export const canPublishFinalEdition = (role) => role === "admin" || role === "editor";
+
+export const getNewspaperAdminAuth = () => getStoredAdminAuth();
+export const signInNewspaperAdmin = (email, password) => signInMatrimonyAdmin(email, password);
+export const signOutNewspaperAdmin = () => signOutMatrimonyAdmin();
+
+export const sortEditionsNewestFirst = (editions = []) => {
+  const hasCustomOrder = editions.some((e) => typeof e?.sortOrder === "number");
+  return [...editions].sort((a, b) => {
+    if (hasCustomOrder) {
+      const oa = typeof a?.sortOrder === "number" ? a.sortOrder : Number.MAX_SAFE_INTEGER;
+      const ob = typeof b?.sortOrder === "number" ? b.sortOrder : Number.MAX_SAFE_INTEGER;
+      if (oa !== ob) return oa - ob;
+    }
+    const da = new Date(a?.date || a?.createdAt || 0).getTime();
+    const db = new Date(b?.date || b?.createdAt || 0).getTime();
+    if (db !== da) return db - da;
+    return String(b?.createdAt || "").localeCompare(String(a?.createdAt || ""));
+  });
+};
+
+export const sortNewsItemsNewestFirst = (items = []) => {
+  return [...items].sort((a, b) => {
+    const ta = new Date(a?.updatedAt || a?.createdAt || a?.targetDate || 0).getTime();
+    const tb = new Date(b?.updatedAt || b?.createdAt || b?.targetDate || 0).getTime();
+    return tb - ta;
+  });
+};
+
+export const normalizeNewspaperData = (raw) => {
+  const list = Array.isArray(raw?.editions) ? raw.editions : [];
+  const rawNews = Array.isArray(raw?.newsItems) ? raw.newsItems : [];
+  const editorialTeam = Array.isArray(raw?.editorialTeam) ? raw.editorialTeam : [];
+  const { items: numberedNews, nextPostItSeq } = ensurePostItNumbers(rawNews, raw?.nextPostItSeq);
+  return {
+    editions: sortEditionsNewestFirst(list),
+    newsItems: sortNewsItemsNewestFirst(numberedNews),
+    editorialTeam,
+    nextPostItSeq,
+    updatedAt: raw?.updatedAt || ""
+  };
+};
+
+export const readLocalNewspaperData = () => {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (!raw) return DEFAULT_NEWSPAPER_DATA;
+    return normalizeNewspaperData(JSON.parse(raw));
+  } catch {
+    return DEFAULT_NEWSPAPER_DATA;
+  }
+};
+
+export const writeLocalNewspaperData = (data) => {
+  try {
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(normalizeNewspaperData(data)));
+  } catch {}
+};
+
+export const loadNewspaperData = async (idToken = "") => {
+  await ensureNewspaperConfigLoaded();
+  try {
+    const remote = await fbFetchNewspaperStore(idToken);
+    if (remote && Array.isArray(remote.editions)) {
+      const normalized = normalizeNewspaperData(remote);
+      writeLocalNewspaperData(normalized);
+      return { data: normalized, source: "remote" };
+    }
+  } catch {
+    // Fallback to local cache
+  }
+  return { data: readLocalNewspaperData(), source: "local" };
+};
+
+export const saveNewspaperData = async (data, idToken = "") => {
+  await ensureNewspaperConfigLoaded();
+  const { items: numberedNews, nextPostItSeq } = ensurePostItNumbers(
+    data?.newsItems || [],
+    data?.nextPostItSeq
+  );
+  const payload = {
+    editions: sortEditionsNewestFirst(data?.editions || []),
+    newsItems: sortNewsItemsNewestFirst(numberedNews),
+    editorialTeam: Array.isArray(data?.editorialTeam) ? data.editorialTeam : [],
+    nextPostItSeq,
+    updatedAt: new Date().toISOString()
+  };
+  writeLocalNewspaperData(payload);
+
+  try {
+    const ok = await fbSaveNewspaperStore(payload, idToken);
+    return { ok: Boolean(ok), data: payload };
+  } catch (err) {
+    return { ok: false, data: payload, error: err?.message || "Failed to sync to remote storage" };
+  }
+};
+
+export const POSTIT_LIMITS = {
+  photo: 10,
+  pdf: 2,
+  video: 2
+};
+
+export const uploadNewsAttachment = async (file, newsMeta = {}) => {
+  await ensureNewspaperConfigLoaded();
+  if (!file) throw new Error("Please select a file to attach.");
+
+  const mime = String(file.type || "").toLowerCase();
+  const name = String(file.name || "");
+  const extMatch = name.match(/\.([a-zA-Z0-9]+)$/);
+  const ext = extMatch ? extMatch[1].toLowerCase() : "";
+
+  let kind = newsMeta.kind || "";
+  if (!kind) {
+    if (mime.includes("pdf") || ext === "pdf") kind = "pdf";
+    else if (mime.startsWith("video/") || ["mp4", "webm", "mov", "m4v", "avi"].includes(ext)) kind = "video";
+    else if (mime.startsWith("image/") || ["jpg", "jpeg", "png", "webp", "gif"].includes(ext)) kind = "photo";
+    else throw new Error("Unsupported file type. Please upload Photos, PDFs, or Videos.");
+  }
+
+  const maxBytes = kind === "video" ? 35 * 1024 * 1024 : kind === "pdf" ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    const mb = Math.round(maxBytes / (1024 * 1024));
+    throw new Error(`${file.name} is too large (max ${mb} MB for ${kind}).`);
+  }
+
+  const datePart = new Date().toISOString().slice(0, 10);
+  const slugPart = String(newsMeta.label || newsMeta.headline || "postit")
+    .replace(/[^a-zA-Z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 32);
+  const safeExt = ext || (kind === "pdf" ? "pdf" : kind === "video" ? "mp4" : "jpg");
+  const customFileName = `PostIt_${kind}_${datePart}_${slugPart || "Note"}_${Date.now().toString().slice(-4)}.${safeExt}`;
+  const storageInfo = getNewspaperStorageInfo();
+
+  let uploadedUrl = "";
+  if (storageInfo.hasGDriveUrl) {
+    uploadedUrl = await uploadFileToGoogleDrive(file, "newspaper", customFileName);
+  } else {
+    uploadedUrl = await uploadMediaBySection(file, "newspaper", customFileName);
+  }
+
+  const fileId = extractGoogleDriveFileId(uploadedUrl) || "";
+  let previewUrl = uploadedUrl;
+  let openUrl = uploadedUrl;
+
+  if (fileId) {
+    if (kind === "photo") {
+      previewUrl = `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000`;
+      openUrl = `https://drive.google.com/file/d/${fileId}/view`;
+    } else if (kind === "pdf" || kind === "video") {
+      previewUrl = `https://drive.google.com/file/d/${fileId}/preview`;
+      openUrl = `https://drive.google.com/file/d/${fileId}/view`;
+    }
+  }
+
+  return {
+    id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    kind,
+    url: uploadedUrl,
+    previewUrl,
+    openUrl,
+    fileName: file.name || customFileName,
+    fileId,
+    size: file.size || 0
+  };
+};
+
+export const getPdfPreviewUrl = (rawUrl) => {
+  const u = String(rawUrl || "").trim();
+  if (!u) return "";
+  const gdriveId = extractGoogleDriveFileId(u);
+  if (gdriveId) {
+    return `https://drive.google.com/file/d/${gdriveId}/preview`;
+  }
+  return u;
+};
+
+export const getPdfDownloadUrl = (rawUrl) => {
+  const u = String(rawUrl || "").trim();
+  if (!u) return "";
+  const gdriveId = extractGoogleDriveFileId(u);
+  if (gdriveId) {
+    return `https://drive.google.com/uc?export=download&id=${gdriveId}`;
+  }
+  return u;
+};
+
+export const getPdfOpenUrl = (rawUrl) => {
+  const u = String(rawUrl || "").trim();
+  if (!u) return "";
+  const gdriveId = extractGoogleDriveFileId(u);
+  if (gdriveId) {
+    return `https://drive.google.com/file/d/${gdriveId}/view`;
+  }
+  return u;
+};
+
+export const uploadNewspaperPdf = async (file, editionMeta = {}) => {
+  await ensureNewspaperConfigLoaded();
+  if (!file) throw new Error("Please select a PDF file to upload.");
+
+  const isPdf =
+    String(file.type || "").toLowerCase().includes("pdf") ||
+    String(file.name || "").toLowerCase().endsWith(".pdf");
+  if (!isPdf) {
+    throw new Error("Only PDF files (.pdf) are supported for Meghu Pushp editions.");
+  }
+
+  const maxBytes = 35 * 1024 * 1024; // 35 MB safety cap for base64 Apps Script upload
+  if (file.size > maxBytes) {
+    throw new Error("PDF file is too large (max 35 MB). Please compress the PDF or paste a Google Drive link.");
+  }
+
+  const datePart = (editionMeta.date || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, "");
+  const slugPart = String(editionMeta.subject || file.name || "edition")
+    .replace(/\.pdf$/i, "")
+    .replace(/[^a-zA-Z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48);
+  const customFileName = `MeghuPushp_${datePart}_${slugPart || "Edition"}.pdf`;
+
+  const storageInfo = getNewspaperStorageInfo();
+
+  if (storageInfo.hasGDriveUrl) {
+    const uploadedUrl = await uploadFileToGoogleDrive(file, "newspaper", customFileName);
+    return {
+      pdfUrl: uploadedUrl,
+      fileId: extractGoogleDriveFileId(uploadedUrl) || "",
+      fileName: customFileName,
+      storageProvider: "gdrive",
+      folderName: storageInfo.folderName
+    };
+  }
+
+  // Fallback to Hostinger / configured media router if Google Drive Script URL is not configured yet
+  const fallbackUrl = await uploadMediaBySection(file, "newspaper", customFileName);
+  return {
+    pdfUrl: fallbackUrl,
+    fileId: extractGoogleDriveFileId(fallbackUrl) || "",
+    fileName: customFileName,
+    storageProvider: "hostinger",
+    folderName: storageInfo.folderName
+  };
+};
+
+export const uploadNewspaperThumbnail = async (file, editionMeta = {}) => {
+  await ensureNewspaperConfigLoaded();
+  if (!file) throw new Error("Please select a thumbnail image.");
+
+  const isImage =
+    String(file.type || "").toLowerCase().startsWith("image/") ||
+    /\.(png|jpe?g|webp|gif)$/i.test(String(file.name || ""));
+  if (!isImage) {
+    throw new Error("Thumbnail must be an image file (JPG, PNG, or WebP).");
+  }
+
+  const maxBytes = 8 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    throw new Error("Thumbnail image is too large (max 8 MB).");
+  }
+
+  const extMatch = String(file.name || "").match(/\.(png|jpe?g|webp|gif)$/i);
+  const ext = extMatch ? extMatch[1].toLowerCase() : "jpg";
+  const datePart = (editionMeta.date || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, "");
+  const slugPart = String(editionMeta.subject || "edition")
+    .replace(/[^a-zA-Z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40);
+  const customFileName = `MeghuPushp_Thumb_${datePart}_${slugPart || "Edition"}.${ext}`;
+
+  const storageInfo = getNewspaperStorageInfo();
+
+  if (storageInfo.hasGDriveUrl) {
+    const uploadedUrl = await uploadFileToGoogleDrive(file, "newspaper", customFileName);
+    const fileId = extractGoogleDriveFileId(uploadedUrl) || "";
+    const thumbUrl = fileId
+      ? `https://drive.google.com/thumbnail?id=${fileId}&sz=w1200`
+      : uploadedUrl;
+    return {
+      thumbnailUrl: thumbUrl,
+      thumbnailFileId: fileId,
+      thumbnailName: customFileName,
+      storageProvider: "gdrive",
+      folderName: storageInfo.folderName
+    };
+  }
+
+  const fallbackUrl = await uploadMediaBySection(file, "newspaper", customFileName);
+  return {
+    thumbnailUrl: fallbackUrl,
+    thumbnailFileId: extractGoogleDriveFileId(fallbackUrl) || "",
+    thumbnailName: customFileName,
+    storageProvider: "hostinger",
+    folderName: storageInfo.folderName
+  };
+};
+
+export const getEditionShareUrl = (editionId) => {
+  if (typeof window === "undefined") return "";
+  const url = new URL(window.location.origin + window.location.pathname);
+  url.searchParams.set("page", "newspaper");
+  if (editionId) url.searchParams.set("edition", editionId);
+  return url.toString();
+};
+
+export const formatEditionDate = (dateStr, lang = "en") => {
+  if (!dateStr) return "";
+  const dt = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(dt.getTime())) return dateStr;
+  try {
+    return dt.toLocaleDateString(lang === "gu" ? "gu-IN" : "en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric"
+    });
+  } catch {
+    return dateStr;
+  }
+};
+
+export const translateEnglishToGujarati = async (text) => {
+  const raw = String(text || "").trim();
+  if (!raw) return "";
+  // Clean filename underscores into readable spaces for cleaner translation
+  const cleaned = raw
+    .replace(/Meghu\s*Pushp/gi, "Meghu Pushp")
+    .replace(/_+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const res = await fetch(
+    `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=gu&dt=t&q=${encodeURIComponent(cleaned)}`
+  );
+  if (!res.ok) {
+    throw new Error("Translation service unavailable right now.");
+  }
+  const data = await res.json();
+  const translated = Array.isArray(data?.[0])
+    ? data[0].map((chunk) => chunk?.[0] || "").join("")
+    : "";
+  return translated.trim();
+};

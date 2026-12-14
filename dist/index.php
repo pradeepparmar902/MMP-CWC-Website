@@ -141,6 +141,112 @@ if (is_array($cfg)) {
         }
     }
 
+    // Dynamic Open Graph override for Meghu Pushp newspaper edition links (?page=newspaper&edition=...)
+    $reqPage = strtolower(trim((string)($_GET['page'] ?? '')));
+    $reqEdition = trim((string)($_GET['edition'] ?? ''));
+    if ($reqPage === 'newspaper') {
+        $editions = null;
+        $npCacheFile = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'community_np_' . md5($host ?: __DIR__) . '.json';
+        if (!$forceRefresh && is_file($npCacheFile) && (time() - filemtime($npCacheFile) < 60)) {
+            $cachedNp = json_decode(@file_get_contents($npCacheFile), true);
+            if (is_array($cachedNp)) $editions = $cachedNp;
+        }
+
+        if ($editions === null) {
+            $npRaw = false;
+            $sc = is_array($cfg['storageConfig'] ?? null) ? $cfg['storageConfig'] : [];
+            $gdriveScript = trim((string)($sc['gdriveScriptUrl'] ?? ''));
+            $gdriveRoot = trim((string)($sc['gdriveFolderId'] ?? ''));
+            $npProvider = strtolower(trim((string)($sc['sections']['newspaper']['dataProvider'] ?? 'gdrive')));
+
+            if ($npProvider === 'gdrive' && $gdriveScript !== '' && function_exists('curl_init')) {
+                $ch = curl_init($gdriveScript);
+                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+                curl_setopt($ch, CURLOPT_POST, true);
+                curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+                    'action' => 'dbRequest',
+                    'collection' => 'newspaper',
+                    'docId' => 'main',
+                    'method' => 'GET',
+                    'rootFolderId' => $gdriveRoot
+                ]));
+                curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
+                curl_setopt($ch, CURLOPT_TIMEOUT, 4);
+                curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+                $npRaw = curl_exec($ch);
+                curl_close($ch);
+            }
+
+            if (!$npRaw && $origin) {
+                $npApiUrl = $origin . '/api.php/newspaper/main';
+                if (function_exists('curl_init')) {
+                    $ch = curl_init($npApiUrl);
+                    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+                    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
+                    curl_setopt($ch, CURLOPT_TIMEOUT, 3);
+                    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+                    $npRaw = curl_exec($ch);
+                    curl_close($ch);
+                } else {
+                    $ctx = stream_context_create(['http' => ['timeout' => 2]]);
+                    $npRaw = @file_get_contents($npApiUrl, false, $ctx);
+                }
+            }
+
+            if ($npRaw) {
+                $npDoc = json_decode($npRaw, true);
+                $npStr = $npDoc['fields']['data']['stringValue'] ?? (is_string($npDoc['data'] ?? null) ? $npDoc['data'] : null);
+                $npParsed = is_string($npStr) ? json_decode($npStr, true) : $npDoc;
+                if (is_array($npParsed['editions'] ?? null)) {
+                    $editions = $npParsed['editions'];
+                    @file_put_contents($npCacheFile, json_encode($editions));
+                }
+            }
+        }
+
+        if (is_array($editions) && count($editions) > 0) {
+            $matchedEd = null;
+            foreach ($editions as $ed) {
+                if (($ed['status'] ?? 'published') === 'draft') continue;
+                if ($reqEdition !== '' && ($ed['id'] ?? '') === $reqEdition) {
+                    $matchedEd = $ed;
+                    break;
+                }
+                if ($matchedEd === null) $matchedEd = $ed;
+            }
+
+            if (is_array($matchedEd)) {
+                $edSub = trim((string)($matchedEd['subject'] ?? 'Meghu Pushp Edition'));
+                $edDate = trim((string)($matchedEd['date'] ?? ''));
+                $edIssue = trim((string)($matchedEd['editionNo'] ?? ''));
+                $edSummary = trim((string)($matchedEd['summary'] ?? ''));
+                $edThumb = trim((string)($matchedEd['thumbnailUrl'] ?? ''));
+
+                $ogTitle = 'Meghu Pushp — ' . $edSub . ($edDate !== '' ? ' (' . $edDate . ')' : '');
+                $title = $ogTitle;
+                $ogDesc = $edSummary !== ''
+                    ? $edSummary
+                    : ('Tap to read ' . $edSub . ($edIssue !== '' ? ' • ' . $edIssue : '') . ' online.');
+                $desc = $ogDesc;
+
+                if ($origin) {
+                    $canonical = $origin . '/?page=newspaper' . (!empty($matchedEd['id']) ? '&edition=' . rawurlencode($matchedEd['id']) : '');
+                }
+                if ($edThumb !== '' && preg_match('#^https?://#i', $edThumb)) {
+                    // Use direct Googleusercontent CDN URL for Google Drive images so WhatsApp loads the preview thumbnail immediately with zero redirects
+                    if (preg_match('#(?:id=|/d/)([a-zA-Z0-9_-]{15,})#', $edThumb, $gm) && stripos($edThumb, 'google') !== false) {
+                        $logoUrl = 'https://lh3.googleusercontent.com/d/' . $gm[1] . '=w1200';
+                    } else {
+                        $logoUrl = $edThumb;
+                    }
+                }
+            }
+        }
+    }
+
     if ($title !== '') {
         $html = preg_replace('#<title>.*?</title>#is', '<title>' . $esc($title) . '</title>', $html, 1);
     }
