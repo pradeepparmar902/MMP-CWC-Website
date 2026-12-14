@@ -59,6 +59,9 @@ export default function CommunityShell({
     navigateToPortal(id)
   }
 
+  // Never render icon-only collapsed mode inside the full-width mobile slide-out drawer
+  const isCompact = collapsed && !mobileOpen
+
   return (
     <div className="cs-layout">
       {mobileOpen && (
@@ -70,7 +73,7 @@ export default function CommunityShell({
       )}
 
       <aside
-        className={`cs-sidebar${collapsed ? ' is-collapsed' : ''}${mobileOpen ? ' is-mobile-open' : ''}`}
+        className={`cs-sidebar${isCompact ? ' is-collapsed' : ''}${mobileOpen ? ' is-mobile-open' : ''}`}
         aria-label={lang === 'en' ? 'Community Navigation' : 'સમુદાય મેનુ'}
       >
         <div className="cs-sidebar-header">
@@ -80,7 +83,7 @@ export default function CommunityShell({
             title={lang === 'en' ? 'Community Hub' : 'સમુદાય પોર્ટલ'}
           >
             <span className="cs-brand-icon">🏛️</span>
-            {!collapsed && (
+            {!isCompact && (
               <div className="cs-brand-text">
                 <span className="cs-brand-title">
                   {lang === 'en' ? 'Community Hub' : 'સમુદાય પોર્ટલ'}
@@ -124,7 +127,7 @@ export default function CommunityShell({
         <nav className="cs-nav-body">
           <div className="cs-nav-group">
             <div className="cs-group-label">
-              {collapsed ? '•••' : lang === 'en' ? 'Main Website' : 'મુખ્ય વેબસાઇટ'}
+              {isCompact ? '•••' : lang === 'en' ? 'Main Website' : 'મુખ્ય વેબસાઇટ'}
             </div>
             {mainModules.map((mod) => {
               const label = lang === 'en' ? mod.labelEn : mod.labelGu
@@ -138,7 +141,7 @@ export default function CommunityShell({
                   title={label}
                 >
                   <span className="cs-nav-icon">{mod.icon}</span>
-                  {!collapsed && (
+                  {!isCompact && (
                     <span className="cs-nav-label-wrap">
                       <span className="cs-nav-label">{label}</span>
                     </span>
@@ -150,7 +153,7 @@ export default function CommunityShell({
 
           <div className="cs-nav-group">
             <div className="cs-group-label">
-              {collapsed ? '•••' : lang === 'en' ? 'Community Portals' : 'સમુદાય વિભાગો'}
+              {isCompact ? '•••' : lang === 'en' ? 'Community Portals' : 'સમુદાય વિભાગો'}
             </div>
             {portalModules.map((mod) => {
               const label = lang === 'en' ? mod.labelEn : mod.labelGu
@@ -165,7 +168,7 @@ export default function CommunityShell({
                   title={label}
                 >
                   <span className="cs-nav-icon">{mod.icon}</span>
-                  {!collapsed && (
+                  {!isCompact && (
                     <span className="cs-nav-label-wrap">
                       <span className="cs-nav-label">{label}</span>
                       {badge && <span className="cs-nav-badge">{badge}</span>}
@@ -185,7 +188,7 @@ export default function CommunityShell({
             title={lang === 'en' ? 'Switch to Gujarati' : 'Switch to English'}
           >
             <span>🌐</span>
-            {!collapsed && <span>{lang === 'en' ? 'ગુજરાતીમાં જુઓ' : 'View in English'}</span>}
+            {!isCompact && <span>{lang === 'en' ? 'ગુજરાતીમાં જુઓ' : 'View in English'}</span>}
           </button>
         </div>
       </aside>
