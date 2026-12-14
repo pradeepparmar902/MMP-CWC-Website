@@ -1517,9 +1517,15 @@
   padding-top: 6px;
 }
 
+/* Slim native-style mobile reader bar (hidden on desktop) */
+.mp-mobile-slimbar {
+  display: none;
+}
+
 @media (max-width: 900px) {
   .mp-reader-shell {
     grid-template-columns: 1fr;
+    min-height: calc(100dvh - 46px);
   }
 
   .mp-edition-panel {
@@ -1529,7 +1535,117 @@
     border-bottom: 1px solid #e7dccb;
   }
 
-  /* Compact top bar on mobile so maximum screen goes to reading the newspaper */
+  /* In Reader View on mobile: replace stacked headers with ONE single 44px native-style bar (like Image 1) */
+  .mp-page.is-reader-mode .mp-topbar,
+  .mp-page.is-reader-mode .mp-viewer-card {
+    display: none;
+  }
+
+  .mp-page.is-reader-mode .mp-mobile-slimbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 46px;
+    padding: 0 8px;
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    position: sticky;
+    top: 0;
+    z-index: 500;
+    box-sizing: border-box;
+  }
+
+  .mp-slim-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mp-slim-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .mp-slim-icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #0f172a;
+    font-size: 0.95rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    text-decoration: none;
+    padding: 0;
+    flex-shrink: 0;
+  }
+
+  .mp-slim-icon-btn:active {
+    background: #e2e8f0;
+  }
+
+  .mp-slim-dropdown {
+    position: absolute;
+    top: 48px;
+    right: 8px;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 190px;
+    z-index: 600;
+  }
+
+  .mp-slim-dropdown button {
+    width: 100%;
+    text-align: left;
+    padding: 9px 12px;
+    border: none;
+    background: transparent;
+    color: #0f172a;
+    font-size: 0.86rem;
+    font-weight: 600;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .mp-slim-dropdown button:hover {
+    background: #fff4ec;
+    color: #c2410c;
+  }
+
+  /* 100% edge-to-edge PDF viewer on mobile (zero side margins, zero wasted height) */
+  .mp-page.is-reader-mode .mp-viewer-area {
+    padding: 0;
+    gap: 0;
+  }
+
+  .mp-page.is-reader-mode .mp-pdf-frame-wrap,
+  .mp-page.is-reader-mode .mp-pdf-iframe {
+    width: 100%;
+    min-height: calc(100dvh - 46px);
+    height: calc(100dvh - 46px);
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  /* Admin mode compact header on mobile */
   .mp-topbar {
     padding: 8px 10px;
     gap: 6px;
@@ -1567,57 +1683,6 @@
     padding: 5px 9px;
     font-size: 0.74rem;
     border-radius: 7px;
-  }
-
-  /* Edge-to-edge mobile reader area */
-  .mp-viewer-area {
-    padding: 6px 6px 14px;
-    gap: 6px;
-  }
-
-  .mp-viewer-card {
-    padding: 8px 10px;
-    gap: 6px;
-    border-radius: 10px;
-  }
-
-  .mp-viewer-title {
-    font-size: 0.92rem;
-    line-height: 1.25;
-  }
-
-  .mp-viewer-meta {
-    margin-top: 2px;
-    font-size: 0.74rem;
-    gap: 6px;
-  }
-
-  .mp-viewer-summary {
-    display: none;
-  }
-
-  .mp-viewer-actions {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
-  }
-
-  .mp-viewer-actions .mp-btn {
-    justify-content: center;
-    padding: 6px 4px;
-    font-size: 0.72rem;
-    border-radius: 7px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .mp-pdf-frame-wrap,
-  .mp-pdf-iframe {
-    min-height: calc(100svh - 165px);
-    height: calc(100svh - 165px);
-    border-radius: 10px;
   }
 
   .mp-form-grid {

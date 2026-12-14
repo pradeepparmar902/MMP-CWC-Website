@@ -58,6 +58,7 @@ export default function NewspaperPage({ lang = "en", onBack }) {
   const [viewMode, setViewMode] = useState("reader"); // 'reader' | 'admin'
   const [selectedEditionId, setSelectedEditionId] = useState("");
   const [editionsPanelOpen, setEditionsPanelOpen] = useState(() => !getEditionIdFromUrl());
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedYear, setSelectedYear] = useState("all");
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -616,8 +617,129 @@ export default function NewspaperPage({ lang = "en", onBack }) {
   const getEditionTitle = (ed) => (lang === "gu" && ed?.subjectGu ? ed.subjectGu : ed?.subject || "");
 
   return (
-    <div className="mp-page">
-      {/* Top Bar */}
+    <div className={`mp-page${viewMode === "reader" ? " is-reader-mode" : ""}`}>
+      {/* Slim Native-Style Single Mobile Reader Bar (shown only on mobile in Reader View) */}
+      {viewMode === "reader" && (
+        <div className="mp-mobile-slimbar">
+          <button
+            type="button"
+            className="mp-slim-icon-btn"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setEditionsPanelOpen((prev) => !prev);
+            }}
+            title={lang === "en" ? "Editions List" : "અંકોની યાદી"}
+            aria-label="Toggle Editions List"
+          >
+            📚
+          </button>
+
+          <div className="mp-slim-title" title={activeEdition ? getEditionTitle(activeEdition) : "Meghu Pushp"}>
+            {activeEdition
+              ? getEditionTitle(activeEdition)
+              : lang === "en"
+                ? "Meghu Pushp"
+                : "મેઘુ પુષ્પ"}
+          </div>
+
+          <div className="mp-slim-actions">
+            {activeEdition && (
+              <>
+                <button
+                  type="button"
+                  className="mp-slim-icon-btn"
+                  onClick={() => handleWhatsAppShare(activeEdition)}
+                  title="Share on WhatsApp"
+                >
+                  💬
+                </button>
+                <a
+                  href={getPdfDownloadUrl(activeEdition.pdfUrl)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mp-slim-icon-btn"
+                  title="Download PDF"
+                >
+                  ⬇
+                </a>
+              </>
+            )}
+            <button
+              type="button"
+              className="mp-slim-icon-btn"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              title="More options"
+              aria-label="More options"
+            >
+              {mobileMenuOpen ? "✕" : "⋮"}
+            </button>
+          </div>
+
+          {mobileMenuOpen && (
+            <div className="mp-slim-dropdown">
+              {activeEdition && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      handleToggleFullscreen();
+                    }}
+                  >
+                    ⛶ {lang === "en" ? "Full Screen" : "મોટી સ્ક્રીન"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      handleCopyShareLink(activeEdition);
+                    }}
+                  >
+                    {copiedId === activeEdition.id
+                      ? "✅ Link Copied"
+                      : lang === "en"
+                        ? "🔗 Copy Edition Link"
+                        : "🔗 લિંક કોપી કરો"}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  handleOpenAdmin();
+                }}
+              >
+                ⚙️ {lang === "en" ? "Editorial / Admin" : "એડિટોરિયલ / એડમિન"}
+              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleAdminLogout();
+                  }}
+                >
+                  🚪 {lang === "en" ? "Logout" : "લોગઆઉટ"}
+                </button>
+              )}
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onBack();
+                  }}
+                >
+                  🏠 {lang === "en" ? "Back to Home" : "મુખ્ય પેજ"}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Desktop Top Bar (also shown on mobile when in Editorial / Admin mode) */}
       <header className="mp-topbar">
         <div className="mp-topbar-left">
           <div className="mp-topbar-icon">📰</div>
