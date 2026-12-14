@@ -79,6 +79,7 @@ export default function BandharanPage({ lang = "en", onBack }) {
 
   // Reader states
   const [selectedSectionId, setSelectedSectionId] = useState("");
+  const [selectedEmptyVibhagId, setSelectedEmptyVibhagId] = useState("");
   const [indexOpen, setIndexOpen] = useState(() => !getSectionIdFromUrl());
   const [expandedVibhags, setExpandedVibhags] = useState(() =>
     Object.fromEntries(DEFAULT_VIBHAGS.map((v) => [v.id, true]))
@@ -298,6 +299,7 @@ export default function BandharanPage({ lang = "en", onBack }) {
   }, [viewMode, loading, activeSection?.id]);
 
   const handleSelectSection = (sec) => {
+    setSelectedEmptyVibhagId("");
     setSelectedSectionId(sec.id);
     setMobileDropOpen(false);
     setMobileMenuOpen(false);
@@ -914,9 +916,21 @@ export default function BandharanPage({ lang = "en", onBack }) {
                       <button
                         type="button"
                         className="bd-vibhag-header"
+                        style={
+                          selectedEmptyVibhagId === v.id
+                            ? { background: "#fce7ec", boxShadow: "inset 3px 0 0 #9b1c31" }
+                            : undefined
+                        }
                         onClick={() => {
-                          const viewingThisVibhag = activeSection?.vibhagId === v.id;
-                          if (itemsInVibhag.length > 0 && !viewingThisVibhag) {
+                          if (itemsInVibhag.length === 0) {
+                            setSelectedEmptyVibhagId(v.id);
+                            setExpandedVibhags((prev) => ({ ...prev, [v.id]: true }));
+                            return;
+                          }
+                          const viewingThisVibhag =
+                            !selectedEmptyVibhagId && activeSection?.vibhagId === v.id;
+                          if (!viewingThisVibhag) {
+                            setSelectedEmptyVibhagId("");
                             setExpandedVibhags((prev) => ({ ...prev, [v.id]: true }));
                             handleSelectSection(itemsInVibhag[0]);
                           } else {
@@ -967,6 +981,41 @@ export default function BandharanPage({ lang = "en", onBack }) {
               <div className="mp-empty-state">
                 <h2>{lang === "gu" ? "બંધારણ લોડ થઈ રહ્યું છે..." : "Loading Bandharan..."}</h2>
               </div>
+            ) : selectedEmptyVibhagId ? (
+              <article className="bd-book-sheet">
+                <header className="bd-sheet-header">
+                  <div className="bd-vibhag-banner">
+                    {getVibhagTitle(selectedEmptyVibhagId)}
+                  </div>
+                  <h2 className="bd-rule-heading" style={{ fontSize: "1.2rem", color: "#64748b", marginTop: 6 }}>
+                    {lang === "gu"
+                      ? "આ વિભાગની માહિતી હજુ અપડેટ થઈ નથી."
+                      : "Information not updated yet."}
+                  </h2>
+                </header>
+                <div className="bd-webpage-body" style={{ textAlign: "center", padding: "36px 24px" }}>
+                  <div style={{ fontSize: "2.4rem", marginBottom: 10 }}>📜</div>
+                  <p style={{ color: "#475569", maxWidth: 460, margin: "0 auto 18px" }}>
+                    {lang === "gu"
+                      ? "આ વિભાગના નિયમો અને વિગતો ટૂંક સમયમાં ઉમેરવામાં આવશે."
+                      : "Rules and details for this Bandharan section have not been uploaded yet and will be available soon."}
+                  </p>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      className="mp-btn mp-btn-accent"
+                      onClick={() => {
+                        setForm({ ...EMPTY_SECTION, vibhagId: selectedEmptyVibhagId });
+                        setAdminTab("editor");
+                        setViewMode("admin");
+                        setSelectedEmptyVibhagId("");
+                      }}
+                    >
+                      ➕ {lang === "gu" ? "આ વિભાગમાં માહિતી ઉમેરો" : "Add Content for This Vibhag"}
+                    </button>
+                  )}
+                </div>
+              </article>
             ) : activeSection ? (
               <article className="bd-book-sheet">
                 <div className="bd-sheet-toolbar">
