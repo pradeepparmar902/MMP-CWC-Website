@@ -71,6 +71,87 @@ const stripHtml = (html) => {
   return String(html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 };
 
+const htmlToWhatsAppText = (html) => {
+  if (!html || typeof document === "undefined") return stripHtml(html);
+  const container = document.createElement("div");
+  container.innerHTML = DOMPurify.sanitize(html);
+
+  const lines = [];
+  const walk = (node, listCtx = null) => {
+    if (node.nodeType === 3) {
+      return node.textContent || "";
+    }
+    if (node.nodeType !== 1) return "";
+
+    const tag = node.tagName.toLowerCase();
+    if (tag === "br") return "\n";
+
+    if (tag === "ol" || tag === "ul") {
+      let idx = 1;
+      Array.from(node.children).forEach((li) => {
+        const liText = walk(li, { type: tag, index: idx }).trim();
+        if (liText) {
+          lines.push(tag === "ol" ? `${idx}. ${liText}` : `• ${liText}`);
+          idx += 1;
+        }
+      });
+      lines.push("");
+      return "";
+    }
+
+    if (tag === "tr") {
+      const cells = Array.from(node.children)
+        .map((c) => walk(c).replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+      if (cells.length) lines.push(cells.join(" | "));
+      return "";
+    }
+
+    if (["p", "div", "h1", "h2", "h3", "h4", "blockquote"].includes(tag)) {
+      const hasBlockChild = Array.from(node.children).some((c) =>
+        ["p", "div", "ol", "ul", "table", "h1", "h2", "h3", "blockquote"].includes(
+          c.tagName.toLowerCase()
+        )
+      );
+      if (hasBlockChild) {
+        Array.from(node.childNodes).forEach((ch) => {
+          const t = walk(ch);
+          if (t && t.trim()) lines.push(t.trim());
+        });
+        return "";
+      }
+      const txt = Array.from(node.childNodes).map((ch) => walk(ch)).join("").trim();
+      if (txt) {
+        lines.push(["h1", "h2", "h3"].includes(tag) ? `*${txt}*` : txt);
+      }
+      return "";
+    }
+
+    if (tag === "table" || tag === "tbody" || tag === "thead") {
+      Array.from(node.children).forEach((ch) => walk(ch));
+      lines.push("");
+      return "";
+    }
+
+    const inner = Array.from(node.childNodes).map((ch) => walk(ch, listCtx)).join("");
+    if (tag === "strong" || tag === "b") {
+      const trimmed = inner.trim();
+      return trimmed ? `*${trimmed}*` : inner;
+    }
+    return inner;
+  };
+
+  Array.from(container.childNodes).forEach((ch) => {
+    const t = walk(ch);
+    if (t && t.trim()) lines.push(t.trim());
+  });
+
+  return lines
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+};
+
 export default function BandharanPage({ lang = "en", onBack }) {
   const [store, setStore] = useState(DEFAULT_BANDHARAN_DATA);
   const [loading, setLoading] = useState(true);
@@ -315,10 +396,37 @@ export default function BandharanPage({ lang = "en", onBack }) {
   const handleWhatsAppShare = (sec) => {
     if (!sec) return;
     const shareUrl = getBandharanShareUrl(sec.id);
+    const vibhagName = getVibhagTitle(sec.vibhagId);
     const title = sec.titleGu || sec.titleEn || "Bandharan Rule";
     const ruleLabel = sec.ruleNo ? `નિયમ ક્રમાંક ${sec.ruleNo} — ` : "";
-    const text = `*બંધારણ — સામાજિક નિયમ પુસ્તિકા*\n${ruleLabel}${title}\n\nRead full rule:\n${shareUrl}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+    const bodyText = htmlToWhatsAppText(sec.contentHtml || "");
+
+    const header = [
+      `*મુંબઈ મેઘવાળ – વણકર જ્ઞાતિ બંધારણ*`,
+      vibhagName ? `_${vibhagName}_` : "",
+      `*${ruleLabel}${title}*`
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const footer = `\n\nRead online:\n${shareUrl}`;
+
+    // Keep encoded wa.me URL safely within browser/WhatsApp URL length limits (~7500 encoded chars)
+    let finalBody = bodyText;
+    const maxEncodedLen = 7200;
+    const buildMsg = (b) => `${header}${b ? `\n\n${b}` : ""}${footer}`;
+    let fullText = buildMsg(finalBody);
+
+    if (encodeURIComponent(fullText).length > maxEncodedLen && finalBody.length > 100) {
+      let cut = finalBody.length;
+      while (cut > 100 && encodeURIComponent(buildMsg(`${finalBody.slice(0, cut)}...`)).length > maxEncodedLen) {
+        cut -= 80;
+      }
+      finalBody = `${finalBody.slice(0, Math.max(100, cut)).trim()}...`;
+      fullText = buildMsg(finalBody);
+    }
+
+    window.open(`https://wa.me/?text=${encodeURIComponent(fullText)}`, "_blank", "noopener,noreferrer");
   };
 
   const handleCopyLink = async (sec) => {
