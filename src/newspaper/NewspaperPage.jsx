@@ -59,6 +59,8 @@ export default function NewspaperPage({ lang = "en", onBack }) {
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState("reader"); // 'reader' | 'admin'
   const [selectedEditionId, setSelectedEditionId] = useState("");
+  const [loadedPdfUrl, setLoadedPdfUrl] = useState("");
+  const [pdfSwitching, setPdfSwitching] = useState(false);
   const [editionsPanelOpen, setEditionsPanelOpen] = useState(() => !getEditionIdFromUrl());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileEditionDropOpen, setMobileEditionDropOpen] = useState(false);
@@ -248,10 +250,34 @@ export default function NewspaperPage({ lang = "en", onBack }) {
     );
   }, [publishedEditions, mobileEditionSearch]);
 
-  // Automatically track edition opens (non-blocking, de-duplicated per visitor/edition)
+  // Debounce heavy Google Drive PDF iframe switching so rapid Prev/Next taps on mobile Safari never stack iframes or hang
+  const targetPdfUrl = activeEdition?.pdfUrl ? getPdfPreviewUrl(activeEdition.pdfUrl) : "";
+  useEffect(() => {
+    if (viewMode !== "reader" || !targetPdfUrl) {
+      setLoadedPdfUrl("");
+      setPdfSwitching(false);
+      return;
+    }
+    if (loadedPdfUrl === targetPdfUrl) {
+      setPdfSwitching(false);
+      return;
+    }
+    setPdfSwitching(true);
+    const delay = loadedPdfUrl ? 320 : 0;
+    const timer = setTimeout(() => {
+      setLoadedPdfUrl(targetPdfUrl);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [viewMode, targetPdfUrl]);
+
+  // Automatically track edition opens after reader settles on an edition for 1.5s (prevents request storms on rapid Prev/Next)
   useEffect(() => {
     if (viewMode !== "reader" || loading || !activeEdition?.id) return;
-    trackEditionOpen(activeEdition, { lang });
+    const edToTrack = activeEdition;
+    const timer = setTimeout(() => {
+      trackEditionOpen(edToTrack, { lang });
+    }, 1500);
+    return () => clearTimeout(timer);
   }, [viewMode, loading, activeEdition?.id]);
 
   const handleSelectEdition = (edition) => {
@@ -1186,6 +1212,7 @@ export default function NewspaperPage({ lang = "en", onBack }) {
                 <div
                   ref={viewerWrapRef}
                   className={`mp-pdf-frame-wrap${isFullscreen ? " is-fullscreen" : ""}`}
+                  style={{ position: "relative" }}
                 >
                   {isFullscreen && (
                     <div className="mp-fullscreen-bar">
@@ -1201,14 +1228,40 @@ export default function NewspaperPage({ lang = "en", onBack }) {
                       </button>
                     </div>
                   )}
-                  <iframe
-                    key={activeEdition.id}
-                    src={getPdfPreviewUrl(activeEdition.pdfUrl)}
-                    title={getEditionTitle(activeEdition)}
-                    className="mp-pdf-iframe"
-                    allow="autoplay; fullscreen"
-                    allowFullScreen
-                  />
+                  {pdfSwitching && (
+                    <div
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        zIndex: 5,
+                        background: "rgba(255, 251, 244, 0.88)",
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 8,
+                        color: "#102a36",
+                        fontWeight: 700,
+                        fontSize: "0.95rem",
+                        pointerEvents: "none"
+                      }}
+                    >
+                      <span>📰 {getEditionTitle(activeEdition)}</span>
+                      <span style={{ fontSize: "0.82rem", color: "#c2410c" }}>
+                        {lang === "en" ? "Loading edition..." : "અંક લોડ થઈ રહ્યો છે..."}
+                      </span>
+                    </div>
+                  )}
+                  {loadedPdfUrl && (
+                    <iframe
+                      src={loadedPdfUrl}
+                      title={getEditionTitle(activeEdition)}
+                      className="mp-pdf-iframe"
+                      allow="autoplay; fullscreen"
+                      allowFullScreen
+                      onLoad={() => setPdfSwitching(false)}
+                    />
+                  )}
                 </div>
               </>
             ) : (

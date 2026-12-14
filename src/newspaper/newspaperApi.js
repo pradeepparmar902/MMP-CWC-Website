@@ -820,8 +820,10 @@ export const loadNewspaperViews = async (idToken = "") => {
   return [];
 };
 
+let _trackingInFlight = false;
+
 export const trackEditionOpen = async (edition, { lang = "en" } = {}) => {
-  if (!edition?.id || typeof window === "undefined") return;
+  if (!edition?.id || typeof window === "undefined" || _trackingInFlight) return;
 
   const visitorId = getOrCreateVisitorId();
   const dedupKey = `mp_tracked_${visitorId}_${edition.id}`;
@@ -833,6 +835,7 @@ export const trackEditionOpen = async (edition, { lang = "en" } = {}) => {
     sessionStorage.setItem(dedupKey, String(Date.now()));
   } catch {}
 
+  _trackingInFlight = true;
   try {
     await ensureNewspaperConfigLoaded();
     const identity = readKnownReaderIdentity();
@@ -892,6 +895,8 @@ export const trackEditionOpen = async (edition, { lang = "en" } = {}) => {
     });
   } catch {
     // Analytics must never interrupt newspaper reading
+  } finally {
+    _trackingInFlight = false;
   }
 };
 
