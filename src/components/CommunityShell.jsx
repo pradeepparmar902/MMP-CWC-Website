@@ -2,6 +2,14 @@ import { useEffect, useState } from 'react'
 import { getEnabledPortalModules, navigateToPortal } from '../config/portalModules'
 import './CommunityShell.css'
 
+const isDirectNewspaperEditionUrl = () => {
+  if (typeof window === 'undefined') return false
+  const sp = new URLSearchParams(window.location.search)
+  if (sp.get('edition')) return true
+  const hash = window.location.hash || ''
+  return hash.includes('edition=')
+}
+
 export default function CommunityShell({
   activePortalId,
   lang,
@@ -17,9 +25,16 @@ export default function CommunityShell({
 
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === 'undefined') return false
+    if (activePortalId === 'newspaper' && isDirectNewspaperEditionUrl()) return true
     return window.localStorage?.getItem('community_sidebar_collapsed') === 'true'
   })
   const [mobileOpen, setMobileOpen] = useState(false)
+
+  useEffect(() => {
+    if (activePortalId === 'newspaper' && isDirectNewspaperEditionUrl()) {
+      setCollapsed(true)
+    }
+  }, [activePortalId])
 
   useEffect(() => {
     if (typeof window !== 'undefined') {

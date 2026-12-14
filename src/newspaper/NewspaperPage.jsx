@@ -57,6 +57,7 @@ export default function NewspaperPage({ lang = "en", onBack }) {
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState("reader"); // 'reader' | 'admin'
   const [selectedEditionId, setSelectedEditionId] = useState("");
+  const [editionsPanelOpen, setEditionsPanelOpen] = useState(() => !getEditionIdFromUrl());
   const [search, setSearch] = useState("");
   const [selectedYear, setSelectedYear] = useState("all");
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -633,6 +634,23 @@ export default function NewspaperPage({ lang = "en", onBack }) {
         </div>
 
         <div className="mp-topbar-actions">
+          {viewMode === "reader" && (
+            <button
+              type="button"
+              className="mp-btn mp-btn-ghost"
+              onClick={() => setEditionsPanelOpen((prev) => !prev)}
+              title={editionsPanelOpen ? "Hide Editions List" : "Show Editions List"}
+            >
+              {editionsPanelOpen
+                ? lang === "en"
+                  ? "« Hide Editions"
+                  : "« યાદી છુપાવો"
+                : lang === "en"
+                  ? "📚 Editions List »"
+                  : "📚 અંકોની યાદી »"}
+            </button>
+          )}
+
           <button
             type="button"
             className={`mp-btn ${viewMode === "admin" ? "mp-btn-accent" : "mp-btn-ghost"}`}
@@ -663,13 +681,25 @@ export default function NewspaperPage({ lang = "en", onBack }) {
 
       {/* READER VIEW: Left Edition-Wise Submenu + Right PDF Content Area */}
       {viewMode === "reader" && (
-        <div className="mp-reader-shell">
-          {/* Left Submenu: Edition-wise List */}
+        <div className={`mp-reader-shell${editionsPanelOpen ? "" : " is-editions-collapsed"}`}>
+          {/* Left Submenu: Edition-wise List (collapsible for distraction-free reading) */}
+          {editionsPanelOpen && (
           <aside className="mp-edition-panel" aria-label="Meghu Pushp Editions">
             <div className="mp-edition-panel-head">
               <div className="mp-edition-panel-title">
                 <span>{lang === "en" ? "Editions List" : "અંકોની યાદી"}</span>
-                <span className="mp-count-pill">{filteredEditions.length}</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span className="mp-count-pill">{filteredEditions.length}</span>
+                  <button
+                    type="button"
+                    className="mp-panel-collapse-btn"
+                    onClick={() => setEditionsPanelOpen(false)}
+                    title={lang === "en" ? "Collapse Editions List" : "યાદી બંધ કરો"}
+                    aria-label="Collapse Editions List"
+                  >
+                    «
+                  </button>
+                </div>
               </div>
 
               <input
@@ -755,6 +785,7 @@ export default function NewspaperPage({ lang = "en", onBack }) {
               )}
             </div>
           </aside>
+          )}
 
           {/* Right / Main Area: Selected Edition PDF Viewer */}
           <main className="mp-viewer-area">
@@ -765,7 +796,7 @@ export default function NewspaperPage({ lang = "en", onBack }) {
             ) : activeEdition ? (
               <>
                 <div className="mp-viewer-card">
-                  <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ minWidth: 220, flex: 1 }}>
                     <h2 className="mp-viewer-title">{getEditionTitle(activeEdition)}</h2>
                     <div className="mp-viewer-meta">
                       <span>📅 {formatEditionDate(activeEdition.date, lang)}</span>
