@@ -61,6 +61,7 @@ export default function NewspaperPage({ lang = "en", onBack }) {
   const [selectedEditionId, setSelectedEditionId] = useState("");
   const [editionsPanelOpen, setEditionsPanelOpen] = useState(() => !getEditionIdFromUrl());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedYear, setSelectedYear] = useState("all");
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -956,9 +957,26 @@ export default function NewspaperPage({ lang = "en", onBack }) {
                     <div className="mp-viewer-meta">
                       <span>📅 {formatEditionDate(activeEdition.date, lang)}</span>
                       {activeEdition.editionNo && <span>• {activeEdition.editionNo}</span>}
+                      {activeEdition.summary && (
+                        <button
+                          type="button"
+                          className="mp-summary-toggle-btn"
+                          onClick={() => setShowSummary((prev) => !prev)}
+                        >
+                          {showSummary
+                            ? lang === "en"
+                              ? "▲ Hide Highlights"
+                              : "▲ મુખ્ય સમાચાર છુપાવો"
+                            : lang === "en"
+                              ? "📋 Show Highlights ▾"
+                              : "📋 મુખ્ય સમાચાર જુઓ ▾"}
+                        </button>
+                      )}
                     </div>
-                    {activeEdition.summary && (
-                      <p className="mp-viewer-summary">{activeEdition.summary}</p>
+                    {activeEdition.summary && showSummary && (
+                      <p className="mp-viewer-summary">
+                        {String(activeEdition.summary).replace(/\*{1,2}/g, "")}
+                      </p>
                     )}
                   </div>
 

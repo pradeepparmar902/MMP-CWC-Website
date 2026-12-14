@@ -399,10 +399,34 @@
 }
 
 .mp-viewer-summary {
-  margin: 6px 0 0;
-  font-size: 0.88rem;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  background: #fffdf9;
+  border: 1px solid #efe4d4;
+  border-radius: 10px;
+  font-size: 0.86rem;
   color: #334155;
-  line-height: 1.45;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.mp-summary-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #fdba74;
+  background: #fff4ec;
+  color: #c2410c;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.mp-summary-toggle-btn:hover {
+  background: #ffedd5;
 }
 
 .mp-viewer-actions {
