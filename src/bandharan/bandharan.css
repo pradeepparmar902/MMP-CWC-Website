@@ -121,7 +121,7 @@
   border: 1px solid #f5dfe4;
   border-radius: 10px;
   background: #fffcfa;
-  overflow: hidden;
+  flex-shrink: 0;
 }
 
 .bd-vibhag-header {

@@ -914,12 +914,23 @@ export default function BandharanPage({ lang = "en", onBack }) {
                       <button
                         type="button"
                         className="bd-vibhag-header"
-                        onClick={() =>
-                          setExpandedVibhags((prev) => ({ ...prev, [v.id]: !isExp }))
-                        }
+                        onClick={() => {
+                          const viewingThisVibhag = activeSection?.vibhagId === v.id;
+                          if (itemsInVibhag.length > 0 && !viewingThisVibhag) {
+                            setExpandedVibhags((prev) => ({ ...prev, [v.id]: true }));
+                            handleSelectSection(itemsInVibhag[0]);
+                          } else {
+                            setExpandedVibhags((prev) => ({ ...prev, [v.id]: !isExp }));
+                          }
+                        }}
                       >
                         <span>{lang === "gu" ? v.titleGu : v.titleEn || v.titleGu}</span>
-                        <span className="bd-vibhag-count">{itemsInVibhag.length}</span>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
+                          <span className="bd-vibhag-count">{itemsInVibhag.length}</span>
+                          <span style={{ fontSize: "0.7rem", color: "#9b1c31" }}>
+                            {isExp ? "▾" : "▸"}
+                          </span>
+                        </span>
                       </button>
 
                       {isExp && (
