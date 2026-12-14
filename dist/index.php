@@ -250,6 +250,18 @@ if (is_array($cfg)) {
         }
     }
 
+    // Dynamic Open Graph override for Bandharan section links (?page=bandharan&section=...)
+    $reqSection = trim((string)($_GET['section'] ?? ''));
+    if ($reqPage === 'bandharan') {
+        $ogTitle = 'મુંબઈ મેઘવાળ – વણકર જ્ઞાતિ બંધારણ — Social Rule Book';
+        $title = $ogTitle;
+        $ogDesc = 'Read official community Bandharan rules, chapters, and social guidelines online.';
+        $desc = $ogDesc;
+        if ($origin) {
+            $canonical = $origin . '/?page=bandharan' . ($reqSection !== '' ? '&section=' . rawurlencode($reqSection) : '');
+        }
+    }
+
     if ($title !== '') {
         $html = preg_replace('#<title>.*?</title>#is', '<title>' . $esc($title) . '</title>', $html, 1);
     }

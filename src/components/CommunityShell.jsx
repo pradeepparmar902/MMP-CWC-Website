@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import { getEnabledPortalModules, navigateToPortal } from '../config/portalModules'
 import './CommunityShell.css'
 
-const isDirectNewspaperEditionUrl = () => {
+const isDirectReaderDeepLink = () => {
   if (typeof window === 'undefined') return false
   const sp = new URLSearchParams(window.location.search)
-  if (sp.get('edition')) return true
+  if (sp.get('edition') || sp.get('section')) return true
   const hash = window.location.hash || ''
-  return hash.includes('edition=')
+  return hash.includes('edition=') || hash.includes('section=')
 }
 
 export default function CommunityShell({
@@ -25,13 +25,13 @@ export default function CommunityShell({
 
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === 'undefined') return false
-    if (activePortalId === 'newspaper' && isDirectNewspaperEditionUrl()) return true
+    if ((activePortalId === 'newspaper' || activePortalId === 'bandharan') && isDirectReaderDeepLink()) return true
     return window.localStorage?.getItem('community_sidebar_collapsed') === 'true'
   })
   const [mobileOpen, setMobileOpen] = useState(false)
 
   useEffect(() => {
-    if (activePortalId === 'newspaper' && isDirectNewspaperEditionUrl()) {
+    if ((activePortalId === 'newspaper' || activePortalId === 'bandharan') && isDirectReaderDeepLink()) {
       setCollapsed(true)
     }
   }, [activePortalId])
