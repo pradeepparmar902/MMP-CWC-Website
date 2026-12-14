@@ -429,6 +429,88 @@
   background: #ffedd5;
 }
 
+/* Compact Scrollable Edition Picker Box (Reader Tracker) */
+.mp-ed-picker-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 240px;
+  max-width: 440px;
+}
+
+.mp-ed-picker-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid #d6c7b2;
+  background: #fffdf9;
+  color: #102a36;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mp-ed-picker-trigger:hover {
+  border-color: #f97316;
+  background: #fff8f1;
+}
+
+.mp-ed-picker-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-ed-picker-box {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: #fff;
+  border: 1px solid #d6c7b2;
+  border-radius: 12px;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16);
+  padding: 10px;
+  z-index: 650;
+}
+
+.mp-ed-picker-scroll {
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mp-ed-picker-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #1e293b;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.mp-ed-picker-item:hover {
+  background: #fff8f1;
+  border-color: #fed7aa;
+}
+
+.mp-ed-picker-item.is-active {
+  background: #fff4ec;
+  border-color: #f97316;
+  color: #c2410c;
+}
+
 .mp-viewer-actions {
   display: flex;
   flex-wrap: wrap;

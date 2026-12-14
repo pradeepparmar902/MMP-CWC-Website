@@ -23,6 +23,8 @@ export default function ReaderAnalyticsPanel({ adminAuth, editions = [] }) {
   const [views, setViews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editionFilter, setEditionFilter] = useState("all");
+  const [editionPickerOpen, setEditionPickerOpen] = useState(false);
+  const [editionPickerSearch, setEditionPickerSearch] = useState("");
   const [deviceFilter, setDeviceFilter] = useState("all");
   const [rangeFilter, setRangeFilter] = useState("all"); // 'all' | 'today' | '7d' | '30d'
   const [search, setSearch] = useState("");
@@ -187,31 +189,112 @@ export default function ReaderAnalyticsPanel({ adminAuth, editions = [] }) {
     };
   }, [filteredViews]);
 
+  const selectedEditionRow = useMemo(
+    () => editionWiseAnalysis.find((e) => e.id === editionFilter) || null,
+    [editionWiseAnalysis, editionFilter]
+  );
+
+  const pickerEditions = useMemo(() => {
+    const q = editionPickerSearch.trim().toLowerCase();
+    if (!q) return editionWiseAnalysis;
+    return editionWiseAnalysis.filter(
+      (ed) =>
+        String(ed.subject || "").toLowerCase().includes(q) ||
+        String(ed.date || "").toLowerCase().includes(q)
+    );
+  }, [editionWiseAnalysis, editionPickerSearch]);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {/* Top Quick Edition Selector Pills (updates all KPIs, Locations & Log below) */}
-      <div className="pi-toolbar" style={{ padding: "10px 14px" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-          <span style={{ fontSize: "0.78rem", fontWeight: 700, color: "#475569", marginRight: 4 }}>
-            📰 Edition View:
+      {/* Compact Searchable & Scrollable Edition Selector Box (scales cleanly to 100+ editions) */}
+      <div className="pi-toolbar" style={{ padding: "10px 14px", position: "relative" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, width: "100%" }}>
+          <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "#102a36" }}>
+            📰 Edition Analysis:
           </span>
-          <button
-            type="button"
-            className={`mp-year-chip${editionFilter === "all" ? " is-active" : ""}`}
-            onClick={() => setEditionFilter("all")}
-          >
-            All Editions ({baseViews.length})
-          </button>
-          {editionWiseAnalysis.map((ed) => (
+
+          <div className="mp-ed-picker-wrap">
             <button
-              key={ed.id}
               type="button"
-              className={`mp-year-chip${editionFilter === ed.id ? " is-active" : ""}`}
-              onClick={() => setEditionFilter(ed.id)}
+              className="mp-ed-picker-trigger"
+              onClick={() => setEditionPickerOpen((prev) => !prev)}
             >
-              {ed.subject} ({ed.totalOpens})
+              <span className="mp-ed-picker-label">
+                {selectedEditionRow
+                  ? `${selectedEditionRow.subject} (${selectedEditionRow.totalOpens})`
+                  : `All Editions (${baseViews.length} opens)`}
+              </span>
+              <span>{editionPickerOpen ? "▲" : "▼"}</span>
             </button>
-          ))}
+
+            {editionPickerOpen && (
+              <div className="mp-ed-picker-box">
+                <input
+                  type="text"
+                  className="mp-search-input"
+                  style={{ marginBottom: 8 }}
+                  value={editionPickerSearch}
+                  onChange={(e) => setEditionPickerSearch(e.target.value)}
+                  placeholder="Search edition by title or date..."
+                  autoFocus
+                />
+                <div className="mp-ed-picker-scroll">
+                  <button
+                    type="button"
+                    className={`mp-ed-picker-item${editionFilter === "all" ? " is-active" : ""}`}
+                    onClick={() => {
+                      setEditionFilter("all");
+                      setEditionPickerOpen(false);
+                      setEditionPickerSearch("");
+                    }}
+                  >
+                    <span>All Editions</span>
+                    <span className="mp-count-pill">{baseViews.length}</span>
+                  </button>
+
+                  {pickerEditions.map((ed) => (
+                    <button
+                      key={ed.id}
+                      type="button"
+                      className={`mp-ed-picker-item${editionFilter === ed.id ? " is-active" : ""}`}
+                      onClick={() => {
+                        setEditionFilter(ed.id);
+                        setEditionPickerOpen(false);
+                        setEditionPickerSearch("");
+                      }}
+                    >
+                      <div style={{ minWidth: 0, textAlign: "left" }}>
+                        <div style={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {ed.subject}
+                        </div>
+                        {ed.date && (
+                          <div style={{ fontSize: "0.72rem", color: "#64748b" }}>{ed.date}</div>
+                        )}
+                      </div>
+                      <span className="mp-count-pill">{ed.totalOpens}</span>
+                    </button>
+                  ))}
+
+                  {pickerEditions.length === 0 && (
+                    <div style={{ padding: "10px 8px", fontSize: "0.8rem", color: "#64748b" }}>
+                      No matching edition found.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {editionFilter !== "all" && (
+            <button
+              type="button"
+              className="mp-btn mp-btn-outline"
+              style={{ padding: "6px 10px", fontSize: "0.78rem" }}
+              onClick={() => setEditionFilter("all")}
+            >
+              ✕ Show All Editions
+            </button>
+          )}
         </div>
       </div>
 
