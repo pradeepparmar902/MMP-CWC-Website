@@ -411,22 +411,26 @@ export default function BandharanPage({ lang = "en", onBack }) {
 
     const footer = `\n\nRead online:\n${shareUrl}`;
 
-    // Keep encoded wa.me URL safely within browser/WhatsApp URL length limits (~7500 encoded chars)
+    // Gujarati UTF-8 characters encode to 9 URL chars each; allow up to 30,000 encoded chars (~3,500 Gujarati chars)
     let finalBody = bodyText;
-    const maxEncodedLen = 7200;
+    const maxEncodedLen = 30000;
     const buildMsg = (b) => `${header}${b ? `\n\n${b}` : ""}${footer}`;
     let fullText = buildMsg(finalBody);
 
-    if (encodeURIComponent(fullText).length > maxEncodedLen && finalBody.length > 100) {
+    if (encodeURIComponent(fullText).length > maxEncodedLen && finalBody.length > 200) {
       let cut = finalBody.length;
-      while (cut > 100 && encodeURIComponent(buildMsg(`${finalBody.slice(0, cut)}...`)).length > maxEncodedLen) {
-        cut -= 80;
+      while (cut > 200 && encodeURIComponent(buildMsg(`${finalBody.slice(0, cut)}...`)).length > maxEncodedLen) {
+        cut -= 150;
       }
-      finalBody = `${finalBody.slice(0, Math.max(100, cut)).trim()}...`;
+      finalBody = `${finalBody.slice(0, Math.max(200, cut)).trim()}...`;
       fullText = buildMsg(finalBody);
     }
 
-    window.open(`https://wa.me/?text=${encodeURIComponent(fullText)}`, "_blank", "noopener,noreferrer");
+    window.open(
+      `https://api.whatsapp.com/send?text=${encodeURIComponent(fullText)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
   };
 
   const handleCopyLink = async (sec) => {
