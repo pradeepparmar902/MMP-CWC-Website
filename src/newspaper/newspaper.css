@@ -1524,18 +1524,100 @@
 
   .mp-edition-panel {
     position: static;
-    max-height: 300px;
+    max-height: 280px;
     border-right: none;
     border-bottom: 1px solid #e7dccb;
   }
 
+  /* Compact top bar on mobile so maximum screen goes to reading the newspaper */
+  .mp-topbar {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .mp-topbar-left {
+    gap: 8px;
+  }
+
+  .mp-topbar-icon {
+    width: 30px;
+    height: 30px;
+    font-size: 1rem;
+    border-radius: 8px;
+  }
+
+  .mp-topbar-title {
+    font-size: 0.94rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mp-topbar-sub {
+    display: none;
+  }
+
+  .mp-topbar-actions {
+    gap: 5px;
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .mp-topbar-actions .mp-btn {
+    padding: 5px 9px;
+    font-size: 0.74rem;
+    border-radius: 7px;
+  }
+
+  /* Edge-to-edge mobile reader area */
   .mp-viewer-area {
-    padding: 14px 12px 86px;
+    padding: 6px 6px 14px;
+    gap: 6px;
+  }
+
+  .mp-viewer-card {
+    padding: 8px 10px;
+    gap: 6px;
+    border-radius: 10px;
+  }
+
+  .mp-viewer-title {
+    font-size: 0.92rem;
+    line-height: 1.25;
+  }
+
+  .mp-viewer-meta {
+    margin-top: 2px;
+    font-size: 0.74rem;
+    gap: 6px;
+  }
+
+  .mp-viewer-summary {
+    display: none;
+  }
+
+  .mp-viewer-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .mp-viewer-actions .mp-btn {
+    justify-content: center;
+    padding: 6px 4px;
+    font-size: 0.72rem;
+    border-radius: 7px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .mp-pdf-frame-wrap,
   .mp-pdf-iframe {
-    min-height: 68vh;
+    min-height: calc(100svh - 165px);
+    height: calc(100svh - 165px);
+    border-radius: 10px;
   }
 
   .mp-form-grid {

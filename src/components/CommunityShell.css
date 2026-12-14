@@ -282,20 +282,20 @@
   .cs-mobile-fab {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     position: fixed;
-    left: 14px;
-    bottom: 18px;
+    left: 10px;
+    bottom: 10px;
     z-index: 900;
-    background: linear-gradient(135deg, #102a36, #164e63);
+    background: rgba(16, 42, 54, 0.9);
     color: #fff;
     border: 1px solid rgba(253, 186, 116, 0.55);
     border-radius: 999px;
-    padding: 10px 16px;
-    font-size: 0.84rem;
+    padding: 7px 12px;
+    font-size: 0.76rem;
     font-weight: 700;
     cursor: pointer;
-    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.28);
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.25);
   }
 
   .cs-mobile-fab:active {
