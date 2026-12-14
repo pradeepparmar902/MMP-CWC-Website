@@ -61,6 +61,8 @@ export default function NewspaperPage({ lang = "en", onBack }) {
   const [selectedEditionId, setSelectedEditionId] = useState("");
   const [editionsPanelOpen, setEditionsPanelOpen] = useState(() => !getEditionIdFromUrl());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileEditionDropOpen, setMobileEditionDropOpen] = useState(false);
+  const [mobileEditionSearch, setMobileEditionSearch] = useState("");
   const [showSummary, setShowSummary] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedYear, setSelectedYear] = useState("all");
@@ -217,6 +219,30 @@ export default function NewspaperPage({ lang = "en", onBack }) {
       null
     );
   }, [filteredEditions, publishedEditions, selectedEditionId]);
+
+  const activeEditionIndex = useMemo(() => {
+    if (!activeEdition) return -1;
+    return publishedEditions.findIndex((e) => e.id === activeEdition.id);
+  }, [publishedEditions, activeEdition]);
+
+  // Note: publishedEditions is ordered newest/top (index 0) -> older (higher index)
+  const newerEdition = activeEditionIndex > 0 ? publishedEditions[activeEditionIndex - 1] : null;
+  const olderEdition =
+    activeEditionIndex >= 0 && activeEditionIndex < publishedEditions.length - 1
+      ? publishedEditions[activeEditionIndex + 1]
+      : null;
+
+  const mobilePickerEditions = useMemo(() => {
+    const q = mobileEditionSearch.trim().toLowerCase();
+    if (!q) return publishedEditions;
+    return publishedEditions.filter(
+      (ed) =>
+        String(ed.subject || "").toLowerCase().includes(q) ||
+        String(ed.subjectGu || "").toLowerCase().includes(q) ||
+        String(ed.date || "").toLowerCase().includes(q) ||
+        String(ed.editionNo || "").toLowerCase().includes(q)
+    );
+  }, [publishedEditions, mobileEditionSearch]);
 
   // Automatically track edition opens (non-blocking, de-duplicated per visitor/edition)
   useEffect(() => {
@@ -652,62 +678,186 @@ export default function NewspaperPage({ lang = "en", onBack }) {
 
   return (
     <div className={`mp-page${viewMode === "reader" ? " is-reader-mode" : ""}`}>
-      {/* Slim Native-Style Single Mobile Reader Bar (shown only on mobile in Reader View) */}
+      {/* Slim Native-Style Mobile Reader Header (Row 1: Edition Dropdown + Share/Download/Menu | Row 2: Prev / Next Edition) */}
       {viewMode === "reader" && (
         <div className="mp-mobile-slimbar">
-          <button
-            type="button"
-            className="mp-slim-icon-btn"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              setEditionsPanelOpen((prev) => !prev);
-            }}
-            title={lang === "en" ? "Editions List" : "અંકોની યાદી"}
-            aria-label="Toggle Editions List"
-          >
-            📚
-          </button>
+          <div className="mp-slim-row1">
+            {/* Clickable Edition Name -> opens full scrollable Editions dropdown */}
+            <button
+              type="button"
+              className={`mp-slim-edition-btn${mobileEditionDropOpen ? " is-open" : ""}`}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setMobileEditionDropOpen((prev) => !prev);
+              }}
+              title={activeEdition ? getEditionTitle(activeEdition) : "Select Edition"}
+            >
+              <span className="mp-slim-edition-text">
+                {activeEdition
+                  ? getEditionTitle(activeEdition)
+                  : lang === "en"
+                    ? "Select Meghu Pushp Edition"
+                    : "મેઘુ પુષ્પ અંક પસંદ કરો"}
+              </span>
+              <span className="mp-slim-caret">{mobileEditionDropOpen ? "▲" : "▾"}</span>
+            </button>
 
-          <div className="mp-slim-title" title={activeEdition ? getEditionTitle(activeEdition) : "Meghu Pushp"}>
-            {activeEdition
-              ? getEditionTitle(activeEdition)
-              : lang === "en"
-                ? "Meghu Pushp"
-                : "મેઘુ પુષ્પ"}
+            <div className="mp-slim-actions">
+              {activeEdition && (
+                <>
+                  {/* Crisp WhatsApp Share Button */}
+                  <button
+                    type="button"
+                    className="mp-slim-wa-btn"
+                    onClick={() => {
+                      setMobileEditionDropOpen(false);
+                      setMobileMenuOpen(false);
+                      handleWhatsAppShare(activeEdition);
+                    }}
+                    title="Share on WhatsApp"
+                    aria-label="Share on WhatsApp"
+                  >
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.86 9.86 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2zm5.8 14.08c-.24.68-1.42 1.3-1.97 1.38-.51.07-1.15.1-1.86-.12-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.29-5.06-4.49-.15-.2-1.21-1.61-1.21-3.07 0-1.46.76-2.18 1.03-2.48.27-.3.59-.37.79-.37.2 0 .4 0 .57.01.18.01.43-.07.67.51.24.59.84 2.04.91 2.19.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.39-.44.52-.15.15-.3.31-.13.61.17.3.77 1.27 1.66 2.06 1.14 1.01 2.1 1.33 2.4 1.48.3.15.47.12.64-.07.17-.2.74-.86.94-1.16.2-.3.4-.25.67-.15.27.1 1.73.82 2.03.97.3.15.5.22.57.35.08.12.08.72-.17 1.4z" />
+                    </svg>
+                    <span>{lang === "en" ? "Share" : "શેર"}</span>
+                  </button>
+
+                  {/* Crisp Download PDF Icon */}
+                  <a
+                    href={getPdfDownloadUrl(activeEdition.pdfUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mp-slim-icon-btn"
+                    title="Download PDF"
+                    aria-label="Download PDF"
+                  >
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="7 10 12 15 17 10" />
+                      <line x1="12" y1="15" x2="12" y2="3" />
+                    </svg>
+                  </a>
+                </>
+              )}
+              <button
+                type="button"
+                className="mp-slim-icon-btn"
+                onClick={() => {
+                  setMobileEditionDropOpen(false);
+                  setMobileMenuOpen((prev) => !prev);
+                }}
+                title="More options"
+                aria-label="More options"
+              >
+                {mobileMenuOpen ? "✕" : "⋮"}
+              </button>
+            </div>
           </div>
 
-          <div className="mp-slim-actions">
-            {activeEdition && (
-              <>
+          {/* Row 2: Ultra-compact Previous / Next Edition Strip */}
+          {publishedEditions.length > 1 && activeEdition && (
+            <div className="mp-slim-row2">
+              <button
+                type="button"
+                className="mp-slim-nav-btn"
+                disabled={!olderEdition}
+                onClick={() => olderEdition && handleSelectEdition(olderEdition)}
+              >
+                ‹ {lang === "en" ? "Prev Edition" : "અગાઉનો અંક"}
+              </button>
+
+              <button
+                type="button"
+                className="mp-slim-nav-center"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setMobileEditionDropOpen((prev) => !prev);
+                }}
+              >
+                {activeEditionIndex >= 0
+                  ? `${activeEditionIndex + 1} / ${publishedEditions.length} • ${formatEditionDate(activeEdition.date, lang)}`
+                  : formatEditionDate(activeEdition.date, lang)}
+              </button>
+
+              <button
+                type="button"
+                className="mp-slim-nav-btn"
+                disabled={!newerEdition}
+                onClick={() => newerEdition && handleSelectEdition(newerEdition)}
+              >
+                {lang === "en" ? "Next Edition" : "આગળનો અંક"} ›
+              </button>
+            </div>
+          )}
+
+          {/* Scrollable Edition Dropdown Overlay when Edition Name is tapped */}
+          {mobileEditionDropOpen && (
+            <div className="mp-slim-editions-drop">
+              <div className="mp-slim-editions-drop-head">
+                <input
+                  type="text"
+                  className="mp-search-input"
+                  value={mobileEditionSearch}
+                  onChange={(e) => setMobileEditionSearch(e.target.value)}
+                  placeholder={
+                    lang === "en" ? "Search Meghu Pushp edition..." : "અંક શોધો..."
+                  }
+                />
                 <button
                   type="button"
                   className="mp-slim-icon-btn"
-                  onClick={() => handleWhatsAppShare(activeEdition)}
-                  title="Share on WhatsApp"
+                  onClick={() => setMobileEditionDropOpen(false)}
+                  aria-label="Close editions dropdown"
                 >
-                  💬
+                  ✕
                 </button>
-                <a
-                  href={getPdfDownloadUrl(activeEdition.pdfUrl)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mp-slim-icon-btn"
-                  title="Download PDF"
-                >
-                  ⬇
-                </a>
-              </>
-            )}
-            <button
-              type="button"
-              className="mp-slim-icon-btn"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              title="More options"
-              aria-label="More options"
-            >
-              {mobileMenuOpen ? "✕" : "⋮"}
-            </button>
-          </div>
+              </div>
+              <div className="mp-slim-editions-scroll">
+                {mobilePickerEditions.map((ed, idx) => {
+                  const isCur = activeEdition?.id === ed.id;
+                  return (
+                    <button
+                      key={ed.id}
+                      type="button"
+                      className={`mp-slim-ed-option${isCur ? " is-active" : ""}`}
+                      onClick={() => {
+                        handleSelectEdition(ed);
+                        setMobileEditionDropOpen(false);
+                        setMobileEditionSearch("");
+                      }}
+                    >
+                      {ed.thumbnailUrl && (
+                        <img
+                          src={ed.thumbnailUrl}
+                          alt={getEditionTitle(ed)}
+                          className="mp-slim-ed-thumb"
+                          loading="lazy"
+                        />
+                      )}
+                      <div className="mp-slim-ed-info">
+                        <div className="mp-slim-ed-name">{getEditionTitle(ed)}</div>
+                        <div className="mp-slim-ed-meta">
+                          <span>📅 {formatEditionDate(ed.date, lang)}</span>
+                          {idx === 0 && !mobileEditionSearch.trim() && (
+                            <span className="mp-edition-latest">
+                              {lang === "en" ? "LATEST" : "નવું"}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {isCur && <span style={{ color: "#c2410c", fontWeight: 800 }}>✓</span>}
+                    </button>
+                  );
+                })}
+                {mobilePickerEditions.length === 0 && (
+                  <div style={{ padding: 14, fontSize: "0.84rem", color: "#64748b", textAlign: "center" }}>
+                    {lang === "en" ? "No matching edition found." : "કોઈ અંક મળ્યો નથી."}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {mobileMenuOpen && (
             <div className="mp-slim-dropdown">
