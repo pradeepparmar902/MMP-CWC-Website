@@ -427,6 +427,88 @@ export const uploadNewspaperPdf = async (file, editionMeta = {}) => {
   };
 };
 
+const formatThumbnailForWhatsApp = (file, editionMeta = {}) =>
+  new Promise((resolve) => {
+    if (typeof document === "undefined" || typeof Image === "undefined") {
+      resolve(file);
+      return;
+    }
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const W = 1200;
+        const H = 630;
+        const canvas = document.createElement("canvas");
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          URL.revokeObjectURL(objUrl);
+          resolve(file);
+          return;
+        }
+
+        // Clean warm-white editorial card background
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle top & bottom brand bars
+        ctx.fillStyle = "#102A36";
+        ctx.fillRect(0, 0, W, 14);
+        ctx.fillStyle = "#C2410C";
+        ctx.fillRect(0, H - 56, W, 56);
+
+        // Fit uploaded image cleanly inside the 1200x540 safe area without cropping or stretching
+        const padX = 24;
+        const padTop = 26;
+        const availW = W - padX * 2;
+        const availH = H - 56 - padTop - 14;
+        const scale = Math.min(availW / img.naturalWidth, availH / img.naturalHeight);
+        const drawW = Math.round(img.naturalWidth * scale);
+        const drawH = Math.round(img.naturalHeight * scale);
+        const drawX = Math.round((W - drawW) / 2);
+        const drawY = Math.round(padTop + (availH - drawH) / 2);
+
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, drawX, drawY, drawW, drawH);
+
+        // Bottom caption bar
+        const title = String(editionMeta.subject || "Meghu Pushp").trim().slice(0, 65);
+        const dateStr = editionMeta.date ? formatEditionDate(editionMeta.date, "en") : "";
+        const footerText = dateStr ? `MEGHU PUSHP  •  ${title}  (${dateStr})` : `MEGHU PUSHP  •  ${title}`;
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "700 24px 'Segoe UI', Arial, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(footerText, W / 2, H - 28, W - 48);
+
+        canvas.toBlob(
+          (blob) => {
+            URL.revokeObjectURL(objUrl);
+            if (!blob) {
+              resolve(file);
+              return;
+            }
+            const formatted = new File([blob], "thumbnail_1200x630.jpg", { type: "image/jpeg" });
+            resolve(formatted);
+          },
+          "image/jpeg",
+          0.92
+        );
+      } catch {
+        URL.revokeObjectURL(objUrl);
+        resolve(file);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      resolve(file);
+    };
+    img.src = objUrl;
+  });
+
 export const uploadNewspaperThumbnail = async (file, editionMeta = {}) => {
   await ensureNewspaperConfigLoaded();
   if (!file) throw new Error("Please select a thumbnail image.");
@@ -443,22 +525,23 @@ export const uploadNewspaperThumbnail = async (file, editionMeta = {}) => {
     throw new Error("Thumbnail image is too large (max 8 MB).");
   }
 
-  const extMatch = String(file.name || "").match(/\.(png|jpe?g|webp|gif)$/i);
-  const ext = extMatch ? extMatch[1].toLowerCase() : "jpg";
+  // Auto-frame into crisp 1200x630 HD JPEG so WhatsApp always renders a full-width large banner card
+  const readyFile = await formatThumbnailForWhatsApp(file, editionMeta);
+
   const datePart = (editionMeta.date || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, "");
   const slugPart = String(editionMeta.subject || "edition")
     .replace(/[^a-zA-Z0-9_-]+/g, "_")
     .replace(/^_+|_+$/g, "")
     .slice(0, 40);
-  const customFileName = `MeghuPushp_Thumb_${datePart}_${slugPart || "Edition"}.${ext}`;
+  const customFileName = `MeghuPushp_Thumb_${datePart}_${slugPart || "Edition"}.jpg`;
 
   const storageInfo = getNewspaperStorageInfo();
 
   if (storageInfo.hasGDriveUrl) {
-    const uploadedUrl = await uploadFileToGoogleDrive(file, "newspaper", customFileName);
+    const uploadedUrl = await uploadFileToGoogleDrive(readyFile, "newspaper", customFileName);
     const fileId = extractGoogleDriveFileId(uploadedUrl) || "";
     const thumbUrl = fileId
-      ? `https://drive.google.com/thumbnail?id=${fileId}&sz=w1200`
+      ? `https://lh3.googleusercontent.com/d/${fileId}=s1600`
       : uploadedUrl;
     return {
       thumbnailUrl: thumbUrl,
@@ -469,7 +552,7 @@ export const uploadNewspaperThumbnail = async (file, editionMeta = {}) => {
     };
   }
 
-  const fallbackUrl = await uploadMediaBySection(file, "newspaper", customFileName);
+  const fallbackUrl = await uploadMediaBySection(readyFile, "newspaper", customFileName);
   return {
     thumbnailUrl: fallbackUrl,
     thumbnailFileId: extractGoogleDriveFileId(fallbackUrl) || "",

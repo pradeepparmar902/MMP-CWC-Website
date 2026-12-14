@@ -142,6 +142,7 @@ if (is_array($cfg)) {
     }
 
     // Dynamic Open Graph override for Meghu Pushp newspaper edition links (?page=newspaper&edition=...)
+    $isNewspaperShare = false;
     $reqPage = strtolower(trim((string)($_GET['page'] ?? '')));
     $reqEdition = trim((string)($_GET['edition'] ?? ''));
     if ($reqPage === 'newspaper') {
@@ -236,12 +237,13 @@ if (is_array($cfg)) {
                     $canonical = $origin . '/?page=newspaper' . (!empty($matchedEd['id']) ? '&edition=' . rawurlencode($matchedEd['id']) : '');
                 }
                 if ($edThumb !== '' && preg_match('#^https?://#i', $edThumb)) {
-                    // Use direct Googleusercontent CDN URL for Google Drive images so WhatsApp loads the preview thumbnail immediately with zero redirects
+                    // Use direct high-res Googleusercontent CDN URL so WhatsApp renders a crisp full-width banner
                     if (preg_match('#(?:id=|/d/)([a-zA-Z0-9_-]{15,})#', $edThumb, $gm) && stripos($edThumb, 'google') !== false) {
-                        $logoUrl = 'https://lh3.googleusercontent.com/d/' . $gm[1] . '=w1200';
+                        $logoUrl = 'https://lh3.googleusercontent.com/d/' . $gm[1] . '=s1600';
                     } else {
                         $logoUrl = $edThumb;
                     }
+                    $isNewspaperShare = true;
                 }
             }
         }
@@ -276,7 +278,14 @@ if (is_array($cfg)) {
     if ($logoUrl !== '') {
         $html = $replaceMeta($html, 'property', 'og:image', $logoUrl);
         $html = $replaceMeta($html, 'property', 'og:image:secure_url', $logoUrl);
-        $html = $replaceMeta($html, 'property', 'og:image:alt', ($orgName ?: 'Site') . ' Logo');
+        $html = $replaceMeta($html, 'property', 'og:image:alt', $isNewspaperShare ? $ogTitle : (($orgName ?: 'Site') . ' Logo'));
+        if ($isNewspaperShare) {
+            $html = $replaceMeta($html, 'property', 'og:type', 'article');
+            $html = $replaceMeta($html, 'property', 'og:image:type', 'image/jpeg');
+            $html = $replaceMeta($html, 'property', 'og:image:width', '1200');
+            $html = $replaceMeta($html, 'property', 'og:image:height', '630');
+            $html = $replaceMeta($html, 'name', 'twitter:card', 'summary_large_image');
+        }
         $html = $replaceMeta($html, 'name', 'thumbnail', $logoUrl);
         $html = $replaceMeta($html, 'name', 'msapplication-TileImage', $logoUrl);
         $html = $replaceMeta($html, 'name', 'twitter:image', $logoUrl);
