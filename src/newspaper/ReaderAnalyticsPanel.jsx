@@ -38,12 +38,12 @@ export default function ReaderAnalyticsPanel({ adminAuth, editions = [] }) {
     fetchViews();
   }, [adminAuth?.idToken]);
 
-  const filteredViews = useMemo(() => {
+  // Base views filtered by device, date range, and search (used to build the Edition-Wise Comparison table)
+  const baseViews = useMemo(() => {
     const now = Date.now();
     const q = search.trim().toLowerCase();
 
     return views.filter((v) => {
-      if (editionFilter !== "all" && v.editionId !== editionFilter) return false;
       if (deviceFilter !== "all" && v.deviceType !== deviceFilter) return false;
 
       if (rangeFilter !== "all" && v.openedAt) {
@@ -73,7 +73,78 @@ export default function ReaderAnalyticsPanel({ adminAuth, editions = [] }) {
         String(v.visitorId || "").toLowerCase().includes(q)
       );
     });
-  }, [views, editionFilter, deviceFilter, rangeFilter, search]);
+  }, [views, deviceFilter, rangeFilter, search]);
+
+  const filteredViews = useMemo(() => {
+    if (editionFilter === "all") return baseViews;
+    return baseViews.filter((v) => v.editionId === editionFilter);
+  }, [baseViews, editionFilter]);
+
+  // Complete Edition-Wise Performance Analysis (same metrics broken down per edition)
+  const editionWiseAnalysis = useMemo(() => {
+    const map = new Map();
+
+    // Seed with all existing editions so even 0-view editions appear in comparison
+    editions.forEach((ed) => {
+      map.set(ed.id, {
+        id: ed.id,
+        subject: ed.subject || "Untitled Edition",
+        date: ed.date || "",
+        views: []
+      });
+    });
+
+    baseViews.forEach((v) => {
+      const id = v.editionId || v.editionSubject || "unknown";
+      if (!map.has(id)) {
+        map.set(id, {
+          id,
+          subject: v.editionSubject || "Edition",
+          date: v.editionDate || "",
+          views: []
+        });
+      }
+      map.get(id).views.push(v);
+    });
+
+    return Array.from(map.values())
+      .map((bucket) => {
+        const list = bucket.views;
+        const uniqueSet = new Set();
+        let identifiedCount = 0;
+        let mobileCount = 0;
+        const cityMap = new Map();
+        let lastOpenedAt = "";
+
+        list.forEach((v) => {
+          const uKey = (v.mobile || v.email || v.visitorId || v.id || "").toLowerCase();
+          if (uKey) uniqueSet.add(uKey);
+          if (v.mobile || v.email) identifiedCount += 1;
+          if (v.deviceType === "Mobile") mobileCount += 1;
+          const loc = v.city || v.location || "";
+          if (loc) cityMap.set(loc, (cityMap.get(loc) || 0) + 1);
+          if (v.openedAt && (!lastOpenedAt || v.openedAt > lastOpenedAt)) {
+            lastOpenedAt = v.openedAt;
+          }
+        });
+
+        const topLocEntry = Array.from(cityMap.entries()).sort((a, b) => b[1] - a[1])[0];
+        const mobilePct = list.length > 0 ? Math.round((mobileCount / list.length) * 100) : 0;
+
+        return {
+          id: bucket.id,
+          subject: bucket.subject,
+          date: bucket.date,
+          totalOpens: list.length,
+          uniqueReaders: uniqueSet.size,
+          identifiedCount,
+          mobilePct,
+          topLocation: topLocEntry ? `${topLocEntry[0]} (${topLocEntry[1]})` : "—",
+          lastOpenedAt
+        };
+      })
+      .sort((a, b) => b.totalOpens - a.totalOpens);
+  }, [editions, baseViews]);
 
   const stats = useMemo(() => {
     const uniqueKeys = new Set();
@@ -118,6 +189,32 @@ export default function ReaderAnalyticsPanel({ adminAuth, editions = [] }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {/* Top Quick Edition Selector Pills (updates all KPIs, Locations & Log below) */}
+      <div className="pi-toolbar" style={{ padding: "10px 14px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+          <span style={{ fontSize: "0.78rem", fontWeight: 700, color: "#475569", marginRight: 4 }}>
+            📰 Edition View:
+          </span>
+          <button
+            type="button"
+            className={`mp-year-chip${editionFilter === "all" ? " is-active" : ""}`}
+            onClick={() => setEditionFilter("all")}
+          >
+            All Editions ({baseViews.length})
+          </button>
+          {editionWiseAnalysis.map((ed) => (
+            <button
+              key={ed.id}
+              type="button"
+              className={`mp-year-chip${editionFilter === ed.id ? " is-active" : ""}`}
+              onClick={() => setEditionFilter(ed.id)}
+            >
+              {ed.subject} ({ed.totalOpens})
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* KPI Cards */}
       <div className="mp-nd-stats">
         <div className="mp-nd-stat">
@@ -138,53 +235,123 @@ export default function ReaderAnalyticsPanel({ adminAuth, editions = [] }) {
         </div>
       </div>
 
-      {/* Edition Breakdown & Top Locations */}
-      {(stats.editionBreakdown.length > 0 || stats.topLocations.length > 0) && (
-        <div className="mp-form-grid">
-          <section className="mp-card" style={{ padding: "16px 18px" }}>
-            <h2 style={{ fontSize: "0.96rem", marginBottom: 10 }}>📰 Opens by Edition</h2>
-            <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-              {stats.editionBreakdown.map(([edName, cnt]) => (
-                <div
-                  key={edName}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    fontSize: "0.84rem",
-                    paddingBottom: 6,
-                    borderBottom: "1px dashed #efe4d4"
-                  }}
-                >
-                  <span style={{ fontWeight: 600, color: "#102a36" }}>{edName}</span>
-                  <span className="mp-count-pill">{cnt}</span>
-                </div>
-              ))}
-            </div>
-          </section>
+      {/* Full Edition-Wise Performance Analysis Table */}
+      {editionWiseAnalysis.length > 0 && (
+        <section className="mp-card" style={{ padding: "16px 18px" }}>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              marginBottom: 12
+            }}
+          >
+            <h2 style={{ fontSize: "0.98rem", margin: 0 }}>
+              📈 Edition-Wise Analysis ({editionWiseAnalysis.length})
+            </h2>
+            {editionFilter !== "all" && (
+              <button
+                type="button"
+                className="mp-btn mp-btn-outline"
+                style={{ padding: "4px 10px", fontSize: "0.76rem" }}
+                onClick={() => setEditionFilter("all")}
+              >
+                Show All Editions
+              </button>
+            )}
+          </div>
 
-          <section className="mp-card" style={{ padding: "16px 18px" }}>
-            <h2 style={{ fontSize: "0.96rem", marginBottom: 10 }}>📍 Top Reader Locations</h2>
-            <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-              {stats.topLocations.map(([loc, cnt]) => (
-                <div
-                  key={loc}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    fontSize: "0.84rem",
-                    paddingBottom: 6,
-                    borderBottom: "1px dashed #efe4d4"
-                  }}
-                >
-                  <span style={{ fontWeight: 600, color: "#102a36" }}>{loc}</span>
-                  <span className="mp-count-pill">{cnt}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
+          <div className="mp-admin-table-wrap">
+            <table className="mp-admin-table">
+              <thead>
+                <tr>
+                  <th>Edition</th>
+                  <th>Total Opens</th>
+                  <th>Unique Readers</th>
+                  <th>Mobile / Email</th>
+                  <th>Mobile %</th>
+                  <th>Top Location</th>
+                  <th>Last Opened</th>
+                  <th>Focus</th>
+                </tr>
+              </thead>
+              <tbody>
+                {editionWiseAnalysis.map((row) => {
+                  const isFocused = editionFilter === row.id;
+                  return (
+                    <tr
+                      key={row.id}
+                      style={isFocused ? { background: "#fff4ec" } : undefined}
+                    >
+                      <td>
+                        <strong>{row.subject}</strong>
+                        {row.date && (
+                          <div style={{ fontSize: "0.74rem", color: "#64748b" }}>{row.date}</div>
+                        )}
+                      </td>
+                      <td>
+                        <span className="mp-count-pill">{row.totalOpens}</span>
+                      </td>
+                      <td>
+                        <strong>{row.uniqueReaders}</strong>
+                      </td>
+                      <td>{row.identifiedCount}</td>
+                      <td>{row.mobilePct}%</td>
+                      <td style={{ fontSize: "0.8rem" }}>{row.topLocation}</td>
+                      <td style={{ fontSize: "0.78rem", whiteSpace: "nowrap", color: "#64748b" }}>
+                        {row.lastOpenedAt ? formatViewTimestamp(row.lastOpenedAt) : "—"}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className={`mp-btn ${isFocused ? "mp-btn-accent" : "mp-btn-outline"}`}
+                          style={{ padding: "4px 10px", fontSize: "0.74rem" }}
+                          onClick={() => setEditionFilter(isFocused ? "all" : row.id)}
+                        >
+                          {isFocused ? "✓ Selected" : "Filter"}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Top Locations Card */}
+      {stats.topLocations.length > 0 && (
+        <section className="mp-card" style={{ padding: "16px 18px" }}>
+          <h2 style={{ fontSize: "0.96rem", marginBottom: 10 }}>
+            📍 Top Reader Locations{" "}
+            {editionFilter !== "all"
+              ? `(${editionWiseAnalysis.find((e) => e.id === editionFilter)?.subject || "Selected Edition"})`
+              : "(All Editions)"}
+          </h2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+            {stats.topLocations.map(([loc, cnt]) => (
+              <div
+                key={loc}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  fontSize: "0.84rem",
+                  padding: "8px 12px",
+                  borderRadius: 9,
+                  background: "#fffdf9",
+                  border: "1px solid #efe4d4"
+                }}
+              >
+                <span style={{ fontWeight: 600, color: "#102a36" }}>{loc}</span>
+                <span className="mp-count-pill">{cnt}</span>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Detailed Reader Log Table */}
@@ -218,8 +385,8 @@ export default function ReaderAnalyticsPanel({ adminAuth, editions = [] }) {
             <button
               type="button"
               className="mp-btn mp-btn-accent"
-              disabled={filteredViews.length === 0}
-              onClick={() => exportNewspaperViewsExcel(filteredViews)}
+              disabled={filteredViews.length === 0 && editionWiseAnalysis.length === 0}
+              onClick={() => exportNewspaperViewsExcel(filteredViews, editionWiseAnalysis)}
             >
               📥 Export Excel (.xlsx)
             </button>

@@ -895,7 +895,35 @@ export const trackEditionOpen = async (edition, { lang = "en" } = {}) => {
   }
 };
 
-export const exportNewspaperViewsExcel = (views = []) => {
+export const exportNewspaperViewsExcel = (views = [], editionSummaryRows = []) => {
+  const wb = XLSX.utils.book_new();
+
+  if (Array.isArray(editionSummaryRows) && editionSummaryRows.length > 0) {
+    const sumSheet = XLSX.utils.json_to_sheet(
+      editionSummaryRows.map((row, idx) => ({
+        "Sr No": idx + 1,
+        "Edition": row.subject || "",
+        "Edition Date": row.date || "",
+        "Total Opens": row.totalOpens || 0,
+        "Unique Readers": row.uniqueReaders || 0,
+        "With Mobile / Email": row.identifiedCount || 0,
+        "Mobile Readers %": `${row.mobilePct || 0}%`,
+        "Top Location": row.topLocation || "—",
+        "Last Opened": row.lastOpenedAt
+          ? new Date(row.lastOpenedAt).toLocaleString("en-IN", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: true
+            })
+          : "—"
+      }))
+    );
+    XLSX.utils.book_append_sheet(wb, sumSheet, "Edition-Wise Summary");
+  }
+
   const rows = views.map((v, idx) => ({
     "Sr No": idx + 1,
     "Opened Date & Time": v.openedAt
@@ -927,7 +955,6 @@ export const exportNewspaperViewsExcel = (views = []) => {
   }));
 
   const ws = XLSX.utils.json_to_sheet(rows);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Reader Tracker");
+  XLSX.utils.book_append_sheet(wb, ws, "Reader Activity Log");
   XLSX.writeFile(wb, `MeghuPushp_Reader_Tracker_${new Date().toISOString().slice(0, 10)}.xlsx`);
 };
