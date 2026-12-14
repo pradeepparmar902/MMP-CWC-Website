@@ -1276,7 +1276,7 @@ export const getCollectionSectionKey = (collection) => {
   if (c === "donations") return "donations";
   if (c === "volunteers" || c === "contacts") return "volunteers";
   if (c === "matrimony") return "matrimony";
-  if (c === "newspaper") return "newspaper";
+  if (c === "newspaper" || c === "newspaper_views") return "newspaper";
   return "registrations";
 };
 
@@ -1369,6 +1369,42 @@ export const fbSaveNewspaperStore = async (payloadData, idToken = "", forceProvi
   if (idToken) headers["Authorization"] = `Bearer ${idToken}`;
   const res = await storageDbFetch(
     "newspaper/main",
+    {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({
+        fields: {
+          data: { stringValue: JSON.stringify(payloadData) },
+          updatedAt: { timestampValue: payloadData?.updatedAt || new Date().toISOString() }
+        }
+      })
+    },
+    forceProvider
+  );
+  return res.ok;
+};
+
+export const fbFetchNewspaperViews = async (idToken = "", forceProvider = null) => {
+  try {
+    const headers = {};
+    if (idToken) headers["Authorization"] = `Bearer ${idToken}`;
+    const res = await storageDbFetch(`newspaper_views/main?t=${Date.now()}`, { headers, cache: "no-store" }, forceProvider);
+    if (!res.ok) return null;
+    const doc = await res.json();
+    const raw = doc?.fields?.data?.stringValue || (typeof doc?.data === "string" ? doc.data : null);
+    if (raw) return JSON.parse(raw);
+    if (doc && Array.isArray(doc.views)) return doc;
+    return null;
+  } catch (e) {
+    return null;
+  }
+};
+
+export const fbSaveNewspaperViews = async (payloadData, idToken = "", forceProvider = null) => {
+  const headers = { "Content-Type": "application/json" };
+  if (idToken) headers["Authorization"] = `Bearer ${idToken}`;
+  const res = await storageDbFetch(
+    "newspaper_views/main",
     {
       method: "PATCH",
       headers,

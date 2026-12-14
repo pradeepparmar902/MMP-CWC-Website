@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./newspaper.css";
 import NewsDeskPanel from "./NewsDeskPanel";
+import ReaderAnalyticsPanel from "./ReaderAnalyticsPanel";
 import {
   canPublishFinalEdition,
   DEFAULT_NEWSPAPER_DATA,
@@ -18,6 +19,7 @@ import {
   saveNewspaperData,
   signInNewspaperAdmin,
   signOutNewspaperAdmin,
+  trackEditionOpen,
   translateEnglishToGujarati,
   uploadNewspaperPdf,
   uploadNewspaperThumbnail
@@ -214,6 +216,12 @@ export default function NewspaperPage({ lang = "en", onBack }) {
       null
     );
   }, [filteredEditions, publishedEditions, selectedEditionId]);
+
+  // Automatically track edition opens (non-blocking, de-duplicated per visitor/edition)
+  useEffect(() => {
+    if (viewMode !== "reader" || loading || !activeEdition?.id) return;
+    trackEditionOpen(activeEdition, { lang });
+  }, [viewMode, loading, activeEdition?.id]);
 
   const handleSelectEdition = (edition) => {
     setSelectedEditionId(edition.id);
@@ -1109,6 +1117,13 @@ export default function NewspaperPage({ lang = "en", onBack }) {
                 📤 Final Editions — PDF Upload ({(store.editions || []).length})
               </button>
             )}
+            <button
+              type="button"
+              className={`mp-subtab${adminTab === "tracker" ? " is-active" : ""}`}
+              onClick={() => setAdminTab("tracker")}
+            >
+              📊 Reader Tracker
+            </button>
             {isMasterAdmin && (
               <button
                 type="button"
@@ -1127,6 +1142,14 @@ export default function NewspaperPage({ lang = "en", onBack }) {
               adminAuth={adminAuth}
               userRole={userRole}
               onSaveStore={handleSaveFullStore}
+              editions={store.editions || []}
+            />
+          )}
+
+          {/* TAB: READER TRACKER (Admin, Editor & Assistant Editor) */}
+          {adminTab === "tracker" && (
+            <ReaderAnalyticsPanel
+              adminAuth={adminAuth}
               editions={store.editions || []}
             />
           )}

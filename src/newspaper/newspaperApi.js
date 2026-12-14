@@ -1,8 +1,11 @@
+import * as XLSX from "xlsx";
 import {
   callGoogleDriveScript,
   extractGoogleDriveFileId,
   fbFetchNewspaperStore,
+  fbFetchNewspaperViews,
   fbSaveNewspaperStore,
+  fbSaveNewspaperViews,
   getStorageConfig,
   uploadFileToGoogleDrive,
   uploadMediaBySection
@@ -633,4 +636,298 @@ export const translateEnglishToGujarati = async (text) => {
     ? data[0].map((chunk) => chunk?.[0] || "").join("")
     : "";
   return translated.trim();
+};
+
+/* =========================================================================
+   READER ANALYTICS & EDITION VIEW TRACKER
+   ========================================================================= */
+
+const LOCAL_VIEWS_KEY = "community_newspaper_views_v1";
+const VISITOR_ID_KEY = "community_visitor_uid_v1";
+const GEO_CACHE_KEY = "community_geo_cache_v1";
+const RECENT_VIEW_DEDUP_MS = 60 * 1000;
+const MAX_STORED_VIEWS = 2000;
+
+const getOrCreateVisitorId = () => {
+  try {
+    let uid = localStorage.getItem(VISITOR_ID_KEY);
+    if (!uid) {
+      uid = `V-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      localStorage.setItem(VISITOR_ID_KEY, uid);
+    }
+    return uid;
+  } catch {
+    return `V-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+  }
+};
+
+const readKnownReaderIdentity = () => {
+  let name = "";
+  let mobile = "";
+  let email = "";
+  let memberType = "Guest";
+
+  try {
+    const rawPublic =
+      localStorage.getItem("trustPublicProfile") || localStorage.getItem("globalProfile");
+    if (rawPublic) {
+      const p = JSON.parse(rawPublic);
+      if (p && typeof p === "object") {
+        name = String(p.name || p["Full Name"] || p.displayName || "").trim();
+        mobile = String(p.mobile || p["Mobile Number"] || p.phone || "").trim();
+        email = String(p.email || p["Email"] || "").trim();
+        if (name || mobile || email) memberType = "Member";
+      }
+    }
+  } catch {}
+
+  if (!email) {
+    const adm = getStoredAdminAuth();
+    if (adm?.email) {
+      email = String(adm.email).trim();
+      if (!name) name = email.split("@")[0];
+      memberType = "Editorial / Admin";
+    }
+  }
+
+  return { name, mobile, email, memberType };
+};
+
+const detectDeviceAndBrowser = () => {
+  if (typeof navigator === "undefined") {
+    return { deviceType: "Unknown", os: "Unknown", browser: "Unknown", screen: "" };
+  }
+  const ua = navigator.userAgent || "";
+  const isTablet = /iPad|Tablet|PlayBook/i.test(ua) || (/(Android)/i.test(ua) && !/Mobile/i.test(ua));
+  const isMobile = !isTablet && /Mobi|Android|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+  const deviceType = isMobile ? "Mobile" : isTablet ? "Tablet" : "Desktop";
+
+  let os = "Other";
+  if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
+  else if (/Android/i.test(ua)) os = "Android";
+  else if (/Windows/i.test(ua)) os = "Windows";
+  else if (/Mac OS X/i.test(ua)) os = "macOS";
+  else if (/Linux/i.test(ua)) os = "Linux";
+
+  let browser = "Browser";
+  if (/WhatsApp/i.test(ua)) browser = "WhatsApp In-App";
+  else if (/Edg/i.test(ua)) browser = "Edge";
+  else if (/CriOS|Chrome/i.test(ua) && !/OPR/i.test(ua)) browser = "Chrome";
+  else if (/Safari/i.test(ua) && !/Chrome|CriOS/i.test(ua)) browser = "Safari";
+  else if (/Firefox|FxiOS/i.test(ua)) browser = "Firefox";
+
+  const screen =
+    typeof window !== "undefined" && window.screen
+      ? `${window.screen.width}x${window.screen.height}`
+      : "";
+
+  return { deviceType, os, browser, screen };
+};
+
+const fetchApproximateGeo = async () => {
+  const tz =
+    typeof Intl !== "undefined"
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone || ""
+      : "";
+
+  try {
+    const cached = sessionStorage.getItem(GEO_CACHE_KEY);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (parsed && typeof parsed === "object") return parsed;
+    }
+  } catch {}
+
+  const fallback = { city: "", region: "", country: "", ip: "", isp: "", timezone: tz };
+
+  // Fast, free HTTPS Geo-IP lookup (never blocks or throws)
+  try {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
+    const res = await fetch("https://ipwho.is/", {
+      signal: ctrl?.signal,
+      cache: "no-store"
+    });
+    if (timer) clearTimeout(timer);
+    if (res.ok) {
+      const g = await res.json();
+      if (g && g.success !== false) {
+        const result = {
+          city: String(g.city || "").trim(),
+          region: String(g.region || "").trim(),
+          country: String(g.country || "").trim(),
+          ip: String(g.ip || "").trim(),
+          isp: String(g.connection?.isp || g.connection?.org || "").trim(),
+          timezone: String(g.timezone?.id || tz).trim()
+        };
+        try {
+          sessionStorage.setItem(GEO_CACHE_KEY, JSON.stringify(result));
+        } catch {}
+        return result;
+      }
+    }
+  } catch {}
+
+  try {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
+    const res = await fetch("https://ipapi.co/json/", {
+      signal: ctrl?.signal,
+      cache: "no-store"
+    });
+    if (timer) clearTimeout(timer);
+    if (res.ok) {
+      const g = await res.json();
+      if (g && !g.error) {
+        const result = {
+          city: String(g.city || "").trim(),
+          region: String(g.region || "").trim(),
+          country: String(g.country_name || g.country || "").trim(),
+          ip: String(g.ip || "").trim(),
+          isp: String(g.org || "").trim(),
+          timezone: String(g.timezone || tz).trim()
+        };
+        try {
+          sessionStorage.setItem(GEO_CACHE_KEY, JSON.stringify(result));
+        } catch {}
+        return result;
+      }
+    }
+  } catch {}
+
+  return fallback;
+};
+
+export const loadNewspaperViews = async (idToken = "") => {
+  await ensureNewspaperConfigLoaded();
+  try {
+    const remote = await fbFetchNewspaperViews(idToken);
+    if (remote && Array.isArray(remote.views)) {
+      try {
+        localStorage.setItem(LOCAL_VIEWS_KEY, JSON.stringify(remote.views));
+      } catch {}
+      return remote.views;
+    }
+  } catch {}
+
+  try {
+    const localRaw = localStorage.getItem(LOCAL_VIEWS_KEY);
+    if (localRaw) {
+      const parsed = JSON.parse(localRaw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return [];
+};
+
+export const trackEditionOpen = async (edition, { lang = "en" } = {}) => {
+  if (!edition?.id || typeof window === "undefined") return;
+
+  const visitorId = getOrCreateVisitorId();
+  const dedupKey = `mp_tracked_${visitorId}_${edition.id}`;
+  try {
+    const lastTs = Number(sessionStorage.getItem(dedupKey) || 0);
+    if (lastTs && Date.now() - lastTs < RECENT_VIEW_DEDUP_MS) {
+      return;
+    }
+    sessionStorage.setItem(dedupKey, String(Date.now()));
+  } catch {}
+
+  try {
+    await ensureNewspaperConfigLoaded();
+    const identity = readKnownReaderIdentity();
+    const device = detectDeviceAndBrowser();
+    const geo = await fetchApproximateGeo();
+
+    const params = new URLSearchParams(window.location.search);
+    const cameFromDirectLink = Boolean(params.get("edition"));
+    const ref = document.referrer || "";
+    const source = /whatsapp|wa\.me/i.test(ref) || device.browser === "WhatsApp In-App"
+      ? "WhatsApp"
+      : cameFromDirectLink
+        ? "Shared Link (WhatsApp / Direct)"
+        : ref
+          ? ref.replace(/^https?:\/\//i, "").split("/")[0]
+          : "Portal Browse";
+
+    const locationLabel =
+      [geo.city, geo.region, geo.country].filter(Boolean).join(", ") ||
+      geo.timezone ||
+      "Unknown";
+
+    const viewEvent = {
+      id: `vw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      editionId: edition.id,
+      editionSubject: edition.subject || "Meghu Pushp Edition",
+      editionDate: edition.date || "",
+      openedAt: new Date().toISOString(),
+      visitorId,
+      memberType: identity.memberType,
+      readerName: identity.name || "Guest Reader",
+      mobile: identity.mobile || "",
+      email: identity.email || "",
+      location: locationLabel,
+      city: geo.city || "",
+      region: geo.region || "",
+      country: geo.country || "",
+      ip: geo.ip || "",
+      isp: geo.isp || "",
+      timezone: geo.timezone || "",
+      deviceType: device.deviceType,
+      os: device.os,
+      browser: device.browser,
+      screen: device.screen,
+      lang: lang === "gu" ? "GU" : "EN",
+      source
+    };
+
+    const existing = await loadNewspaperViews();
+    const nextViews = [viewEvent, ...existing].slice(0, MAX_STORED_VIEWS);
+    try {
+      localStorage.setItem(LOCAL_VIEWS_KEY, JSON.stringify(nextViews));
+    } catch {}
+    await fbSaveNewspaperViews({
+      views: nextViews,
+      updatedAt: new Date().toISOString()
+    });
+  } catch {
+    // Analytics must never interrupt newspaper reading
+  }
+};
+
+export const exportNewspaperViewsExcel = (views = []) => {
+  const rows = views.map((v, idx) => ({
+    "Sr No": idx + 1,
+    "Opened Date & Time": v.openedAt
+      ? new Date(v.openedAt).toLocaleString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true
+        })
+      : "",
+    "Edition": v.editionSubject || "",
+    "Reader Name": v.readerName || "Guest Reader",
+    "Reader Type": v.memberType || "Guest",
+    "Mobile Number": v.mobile || "",
+    "Email ID": v.email || "",
+    "Visitor ID": v.visitorId || "",
+    "Location": v.location || "",
+    "City": v.city || "",
+    "State / Region": v.region || "",
+    "Country": v.country || "",
+    "IP Address": v.ip || "",
+    "Device": v.deviceType || "",
+    "OS": v.os || "",
+    "Browser": v.browser || "",
+    "Source": v.source || "",
+    "Language": v.lang || "EN"
+  }));
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Reader Tracker");
+  XLSX.writeFile(wb, `MeghuPushp_Reader_Tracker_${new Date().toISOString().slice(0, 10)}.xlsx`);
 };
