@@ -449,40 +449,67 @@ const formatThumbnailForWhatsApp = (file, editionMeta = {}) =>
           return;
         }
 
-        // Clean warm-white editorial card background
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(0, 0, W, H);
-
-        // Subtle top & bottom brand bars
-        ctx.fillStyle = "#102A36";
-        ctx.fillRect(0, 0, W, 14);
-        ctx.fillStyle = "#C2410C";
-        ctx.fillRect(0, H - 56, W, 56);
-
-        // Fit uploaded image cleanly inside the 1200x540 safe area without cropping or stretching
-        const padX = 24;
-        const padTop = 26;
-        const availW = W - padX * 2;
-        const availH = H - 56 - padTop - 14;
-        const scale = Math.min(availW / img.naturalWidth, availH / img.naturalHeight);
-        const drawW = Math.round(img.naturalWidth * scale);
-        const drawH = Math.round(img.naturalHeight * scale);
-        const drawX = Math.round((W - drawW) / 2);
-        const drawY = Math.round(padTop + (availH - drawH) / 2);
-
+        const ratio = img.naturalWidth / Math.max(1, img.naturalHeight);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(img, drawX, drawY, drawW, drawH);
 
-        // Bottom caption bar
-        const title = String(editionMeta.subject || "Meghu Pushp").trim().slice(0, 65);
-        const dateStr = editionMeta.date ? formatEditionDate(editionMeta.date, "en") : "";
-        const footerText = dateStr ? `MEGHU PUSHP  •  ${title}  (${dateStr})` : `MEGHU PUSHP  •  ${title}`;
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = "700 24px 'Segoe UI', Arial, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(footerText, W / 2, H - 28, W - 48);
+        if (ratio > 2.3) {
+          // Wide masthead banner (like Meghu Pushp header): design a rich full-bleed editorial card with zero empty white gaps
+          const grad = ctx.createLinearGradient(0, 0, 0, H);
+          grad.addColorStop(0, "#102A36");
+          grad.addColorStop(1, "#164E63");
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, W, H);
+
+          // Place the masthead edge-to-edge across the top half on a crisp white strip
+          const drawW = W;
+          const drawH = Math.min(360, Math.round(W / ratio));
+          const drawY = 34;
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fillRect(0, drawY - 8, W, drawH + 16);
+          ctx.drawImage(img, 0, drawY, drawW, drawH);
+
+          // Clean editorial info block filling the bottom half
+          const title = String(editionMeta.subject || "Meghu Pushp — Digital Edition").trim().slice(0, 58);
+          const dateStr = editionMeta.date ? formatEditionDate(editionMeta.date, "en") : "";
+          const infoStartY = drawY + drawH + 58;
+
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = "700 40px 'Segoe UI', Arial, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(title, W / 2, infoStartY, W - 80);
+
+          if (dateStr) {
+            ctx.fillStyle = "#FED7AA";
+            ctx.font = "600 26px 'Segoe UI', Arial, sans-serif";
+            ctx.fillText(dateStr, W / 2, infoStartY + 48, W - 80);
+          }
+
+          // Call-to-action pill
+          const pillW = 420;
+          const pillH = 54;
+          const pillX = (W - pillW) / 2;
+          const pillY = H - 78;
+          ctx.fillStyle = "#EA580C";
+          ctx.beginPath();
+          ctx.roundRect(pillX, pillY, pillW, pillH, 27);
+          ctx.fill();
+
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = "700 24px 'Segoe UI', Arial, sans-serif";
+          ctx.fillText("TAP TO READ FULL EDITION", W / 2, pillY + pillH / 2 + 1);
+        } else {
+          // Standard cover / front-page image: fill the 1200x630 card cleanly (cover crop)
+          ctx.fillStyle = "#102A36";
+          ctx.fillRect(0, 0, W, H);
+          const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+          const drawW = Math.round(img.naturalWidth * scale);
+          const drawH = Math.round(img.naturalHeight * scale);
+          const drawX = Math.round((W - drawW) / 2);
+          const drawY = Math.round((H - drawH) / 2);
+          ctx.drawImage(img, drawX, drawY, drawW, drawH);
+        }
 
         canvas.toBlob(
           (blob) => {
@@ -495,7 +522,7 @@ const formatThumbnailForWhatsApp = (file, editionMeta = {}) =>
             resolve(formatted);
           },
           "image/jpeg",
-          0.92
+          0.86
         );
       } catch {
         URL.revokeObjectURL(objUrl);
