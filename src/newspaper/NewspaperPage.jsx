@@ -225,13 +225,16 @@ export default function NewspaperPage({ lang = "en", onBack }) {
     return publishedEditions.findIndex((e) => e.id === activeEdition.id);
   }, [publishedEditions, activeEdition]);
 
-  // List order: index 0 is 1/N (latest/top), index 1 is 2/N, etc.
-  // "Prev Edition" moves 2/3 -> 1/3 (index - 1), "Next Edition" moves 1/3 -> 2/3 (index + 1)
-  const prevEdition = activeEditionIndex > 0 ? publishedEditions[activeEditionIndex - 1] : null;
-  const nextEdition =
+  // Chronological edition numbering: latest (index 0) is N/N (e.g., 11/11), oldest is 1/N.
+  // "Prev Edition" goes to older edition (11/11 -> 10/11, index + 1).
+  // "Next Edition" goes to newer edition (10/11 -> 11/11, index - 1).
+  const chronologicalNumber =
+    activeEditionIndex >= 0 ? publishedEditions.length - activeEditionIndex : 0;
+  const prevEdition =
     activeEditionIndex >= 0 && activeEditionIndex < publishedEditions.length - 1
       ? publishedEditions[activeEditionIndex + 1]
       : null;
+  const nextEdition = activeEditionIndex > 0 ? publishedEditions[activeEditionIndex - 1] : null;
 
   const mobilePickerEditions = useMemo(() => {
     const q = mobileEditionSearch.trim().toLowerCase();
@@ -781,8 +784,8 @@ export default function NewspaperPage({ lang = "en", onBack }) {
                   setMobileEditionDropOpen((prev) => !prev);
                 }}
               >
-                {activeEditionIndex >= 0
-                  ? `${activeEditionIndex + 1} / ${publishedEditions.length} • ${formatEditionDate(activeEdition.date, lang)}`
+                {chronologicalNumber > 0
+                  ? `${chronologicalNumber} / ${publishedEditions.length} • ${formatEditionDate(activeEdition.date, lang)}`
                   : formatEditionDate(activeEdition.date, lang)}
               </button>
 
