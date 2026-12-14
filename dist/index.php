@@ -226,10 +226,11 @@ if (is_array($cfg)) {
                 $edSummary = trim((string)($matchedEd['summary'] ?? ''));
                 $edThumb = trim((string)($matchedEd['thumbnailUrl'] ?? ''));
 
+                $cleanSummary = trim(preg_replace('/\*{1,2}/', '', $edSummary));
                 $ogTitle = 'Meghu Pushp — ' . $edSub . ($edDate !== '' ? ' (' . $edDate . ')' : '');
                 $title = $ogTitle;
-                $ogDesc = $edSummary !== ''
-                    ? $edSummary
+                $ogDesc = $cleanSummary !== ''
+                    ? $cleanSummary
                     : ('Tap to read ' . $edSub . ($edIssue !== '' ? ' • ' . $edIssue : '') . ' online.');
                 $desc = $ogDesc;
 

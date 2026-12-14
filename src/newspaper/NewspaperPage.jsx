@@ -560,7 +560,32 @@ export default function NewspaperPage({ lang = "en", onBack }) {
     if (!ed) return;
     const shareUrl = getEditionShareUrl(ed.id);
     const title = lang === "gu" && ed.subjectGu ? ed.subjectGu : ed.subject;
-    const text = `*Meghu Pushp* (${formatEditionDate(ed.date, lang)})\n${title}\n\nRead full edition:\n${shareUrl}`;
+    const issuePart = ed.editionNo ? ` • ${ed.editionNo}` : "";
+    const datePart = formatEditionDate(ed.date, lang);
+
+    // Format summary for WhatsApp (convert markdown **bold** -> WhatsApp *bold*, include up to 12 points cleanly)
+    const rawSummary = String(ed.summary || "").trim();
+    let formattedSummary = "";
+    if (rawSummary) {
+      const lines = rawSummary
+        .split(/\r?\n/)
+        .map((l) => l.replace(/\*\*(.*?)\*\*/g, "*$1*").trim())
+        .filter(Boolean);
+      const maxLines = 14;
+      formattedSummary =
+        lines.length > maxLines
+          ? `${lines.slice(0, maxLines).join("\n")}\n...`
+          : lines.join("\n");
+    }
+
+    const parts = [
+      `*Meghu Pushp* (${datePart}${issuePart})`,
+      title,
+      formattedSummary ? `\n${formattedSummary}` : "",
+      `\nRead full edition:\n${shareUrl}`
+    ].filter(Boolean);
+
+    const text = parts.join("\n");
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
   };
 
