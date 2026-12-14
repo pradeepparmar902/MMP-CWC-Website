@@ -352,6 +352,19 @@
   color: #4c0519;
 }
 
+/* Preserve Quill Paragraph Indents & Text Alignment on Frontend Webpage */
+.bd-webpage-body .ql-align-center { text-align: center; }
+.bd-webpage-body .ql-align-right { text-align: right; }
+.bd-webpage-body .ql-align-justify { text-align: justify; }
+.bd-webpage-body .ql-indent-1 { padding-left: 2.2em; }
+.bd-webpage-body .ql-indent-2 { padding-left: 4.4em; }
+.bd-webpage-body .ql-indent-3 { padding-left: 6.6em; }
+.bd-webpage-body .ql-indent-4 { padding-left: 8.8em; }
+.bd-webpage-body .ql-indent-5 { padding-left: 11em; }
+.bd-webpage-body .ql-indent-6 { padding-left: 13.2em; }
+.bd-webpage-body .ql-indent-7 { padding-left: 15.4em; }
+.bd-webpage-body .ql-indent-8 { padding-left: 17.6em; }
+
 /* Heritage Samagri / Highlight / Rule Callout Boxes */
 .bd-box-samagri {
   margin: 18px 0;
@@ -460,6 +473,114 @@
   overflow-y: auto;
   font-size: 1rem;
   font-family: 'Noto Sans Gujarati', system-ui, sans-serif;
+}
+
+/* MS Word-Style Horizontal Draggable Paragraph Indent Ruler */
+.bd-word-ruler-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #cbd5e1;
+  user-select: none;
+}
+
+.bd-ruler-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #881337;
+  background: #fce7ec;
+  border: 1px solid #f3c6d0;
+  border-radius: 6px;
+  padding: 2px 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bd-ruler-track {
+  position: relative;
+  flex: 1;
+  height: 26px;
+  background:
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(12.5% - 1px),
+      #cbd5e1 calc(12.5% - 1px),
+      #cbd5e1 12.5%
+    ),
+    #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  cursor: ew-resize;
+  margin: 0 8px;
+}
+
+.bd-ruler-tick {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.bd-ruler-handle {
+  position: absolute;
+  bottom: -2px;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 18px;
+  background: #9b1c31;
+  color: #ffffff;
+  border-radius: 4px 4px 10px 10px;
+  font-size: 0.7rem;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(136, 19, 55, 0.35);
+  cursor: grab;
+  transition: left 0.06s ease, transform 0.1s ease;
+}
+
+.bd-ruler-handle.is-dragging {
+  cursor: grabbing;
+  background: #ea580c;
+  transform: translateX(-50%) scale(1.14);
+}
+
+.bd-ruler-nudges {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.bd-ruler-nudge-btn {
+  width: 26px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #102a36;
+  font-size: 0.85rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.bd-ruler-nudge-btn:hover:not(:disabled) {
+  background: #fce7ec;
+  border-color: #9b1c31;
+  color: #881337;
+}
+
+.bd-ruler-nudge-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 /* Mobile Native-Style 2-Row Reader Bar (hidden on desktop) */

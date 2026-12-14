@@ -30,10 +30,13 @@ const QUILL_MODULES = {
     ["bold", "italic", "underline", "strike"],
     [{ color: [] }, { background: [] }],
     [{ list: "ordered" }, { list: "bullet" }],
+    [{ indent: "-1" }, { indent: "+1" }],
     [{ align: [] }],
     ["blockquote", "link", "clean"]
   ]
 };
+
+const MAX_INDENT_LEVEL = 8;
 
 const EMPTY_SECTION = {
   id: "",
@@ -117,6 +120,60 @@ export default function BandharanPage({ lang = "en", onBack }) {
 
   const docInputRef = useRef(null);
   const imgInputRef = useRef(null);
+  const quillRef = useRef(null);
+  const rulerRef = useRef(null);
+  const lastSelectionRef = useRef(null);
+  const [activeIndent, setActiveIndent] = useState(0);
+  const [draggingRuler, setDraggingRuler] = useState(false);
+
+  const applyParagraphIndent = (level) => {
+    const clamped = Math.max(0, Math.min(MAX_INDENT_LEVEL, Math.round(level)));
+    setActiveIndent(clamped);
+    const editor = quillRef.current?.getEditor?.();
+    if (!editor) return;
+    const range = editor.getSelection() || lastSelectionRef.current || { index: 0, length: 0 };
+    if (range) {
+      editor.setSelection(range.index, range.length, "silent");
+      editor.format("indent", clamped === 0 ? false : clamped, "user");
+    }
+  };
+
+  const syncIndentFromSelection = (range) => {
+    if (range) lastSelectionRef.current = range;
+    const editor = quillRef.current?.getEditor?.();
+    if (!editor || !range) return;
+    const fmt = editor.getFormat(range);
+    setActiveIndent(Number(fmt?.indent) || 0);
+  };
+
+  const updateIndentFromPointerX = (clientX) => {
+    const el = rulerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const relX = Math.max(0, Math.min(rect.width, clientX - rect.left));
+    const ratio = relX / Math.max(1, rect.width);
+    const level = Math.round(ratio * MAX_INDENT_LEVEL);
+    applyParagraphIndent(level);
+  };
+
+  useEffect(() => {
+    if (!draggingRuler) return;
+    const onMove = (e) => {
+      const cx = e.touches ? e.touches[0]?.clientX : e.clientX;
+      if (typeof cx === "number") updateIndentFromPointerX(cx);
+    };
+    const onUp = () => setDraggingRuler(false);
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    window.addEventListener("touchmove", onMove, { passive: true });
+    window.addEventListener("touchend", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onUp);
+    };
+  }, [draggingRuler]);
 
   const isAdmin = Boolean(adminAuth?.email && hasBandharanAdminAccess(adminAuth.email));
 
@@ -1259,14 +1316,87 @@ export default function BandharanPage({ lang = "en", onBack }) {
                     </div>
                   </div>
 
-                  {/* Rich Webpage Content Editor */}
+                  {/* Rich Webpage Content Editor with MS Word-Style Draggable Paragraph Indent Ruler */}
                   <div className="mp-field is-full">
-                    <label>Webpage Content (Format, Bold, Underline, Highlight, Lists, Boxes)</label>
+                    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                      <label style={{ margin: 0 }}>
+                        Webpage Content (Format, Bold, Underline, Highlight, Lists, Boxes)
+                      </label>
+                      <span style={{ fontSize: "0.75rem", color: "#64748b", fontWeight: 600 }}>
+                        📏 Drag ruler slider (▼) left ↔ right to shift selected paragraph(s)
+                      </span>
+                    </div>
                     <div className="bd-quill-wrap">
+                      {/* MS Word-Style Interactive Horizontal Ruler */}
+                      <div className="bd-word-ruler-bar">
+                        <span className="bd-ruler-badge" title="Current Paragraph Indent Level">
+                          Indent: {activeIndent}
+                        </span>
+                        <div
+                          ref={rulerRef}
+                          className="bd-ruler-track"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setDraggingRuler(true);
+                            updateIndentFromPointerX(e.clientX);
+                          }}
+                          onTouchStart={(e) => {
+                            setDraggingRuler(true);
+                            if (e.touches?.[0]) updateIndentFromPointerX(e.touches[0].clientX);
+                          }}
+                          title="Click or drag left/right to move paragraph indent like MS Word"
+                        >
+                          {Array.from({ length: MAX_INDENT_LEVEL + 1 }).map((_, lvl) => (
+                            <span
+                              key={lvl}
+                              className="bd-ruler-tick"
+                              style={{ left: `${(lvl / MAX_INDENT_LEVEL) * 100}%` }}
+                            >
+                              {lvl}
+                            </span>
+                          ))}
+                          <div
+                            className={`bd-ruler-handle${draggingRuler ? " is-dragging" : ""}`}
+                            style={{ left: `${(activeIndent / MAX_INDENT_LEVEL) * 100}%` }}
+                            title="Drag left or right to push paragraph"
+                          >
+                            ▼
+                          </div>
+                        </div>
+                        <div className="bd-ruler-nudges">
+                          <button
+                            type="button"
+                            className="bd-ruler-nudge-btn"
+                            disabled={activeIndent <= 0}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              applyParagraphIndent(activeIndent - 1);
+                            }}
+                            title="Push Paragraph Left"
+                          >
+                            ⇤
+                          </button>
+                          <button
+                            type="button"
+                            className="bd-ruler-nudge-btn"
+                            disabled={activeIndent >= MAX_INDENT_LEVEL}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              applyParagraphIndent(activeIndent + 1);
+                            }}
+                            title="Push Paragraph Right"
+                          >
+                            ⇥
+                          </button>
+                        </div>
+                      </div>
+
                       <ReactQuill
+                        ref={quillRef}
                         theme="snow"
                         value={form.contentHtml}
                         onChange={(val) => setForm((p) => ({ ...p, contentHtml: val }))}
+                        onChangeSelection={(range) => syncIndentFromSelection(range)}
                         modules={QUILL_MODULES}
                         placeholder="Upload a Word (.docx) / Text (.txt) file above, or type/paste your Bandharan rule clauses here and format with bold, underline, highlighter, or boxes..."
                       />
