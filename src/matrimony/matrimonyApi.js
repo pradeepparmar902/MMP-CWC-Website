@@ -1769,3 +1769,30 @@ export const shareOrSendProposedMatchesPdf = async (
   window.open(url, "_blank", "noopener,noreferrer");
   return { ok: true, mode: "download-and-wa", fileName, hasPhone: Boolean(phone) };
 };
+
+const _matrimonyTranslateCache = new Map();
+
+export const translateMatrimonyText = async (text, targetLang = "gu", sourceLang = "auto") => {
+  const clean = String(text || "").trim();
+  if (!clean) return "";
+  const sl = sourceLang === "gu" ? "gu" : sourceLang === "en" ? "en" : "auto";
+  const tl = targetLang === "en" ? "en" : "gu";
+  const cacheKey = `${sl}|${tl}|${clean}`;
+  if (_matrimonyTranslateCache.has(cacheKey)) {
+    return _matrimonyTranslateCache.get(cacheKey);
+  }
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(
+    clean
+  )}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Translation service unavailable.");
+  const data = await res.json();
+  const translated = Array.isArray(data?.[0])
+    ? data[0].map((seg) => (Array.isArray(seg) ? seg[0] || "" : "")).join("").trim()
+    : "";
+  if (translated) {
+    if (_matrimonyTranslateCache.size > 400) _matrimonyTranslateCache.clear();
+    _matrimonyTranslateCache.set(cacheKey, translated);
+  }
+  return translated;
+};

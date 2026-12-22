@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./matrimony.css";
 import { MATRIMONY_TRANSLATIONS } from "./translations";
 import MultiSelectFilter from "./MultiSelectFilter";
@@ -34,6 +34,7 @@ import {
   shareOrSendProposedMatchesPdf,
   signInMatrimonyAdmin,
   signOutMatrimonyAdmin,
+  translateMatrimonyText,
   uploadMatrimonyPhoto
 } from "./matrimonyApi";
 
@@ -601,6 +602,59 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   const [formViewMode, setFormViewMode] = useState("single"); // "single" | "split" | "labels"
   const [bilingualLabelsDraft, setBilingualLabelsDraft] = useState(null);
   const [bilingualLabelsSavedMsg, setBilingualLabelsSavedMsg] = useState("");
+  const [autoTranslateEnabled, setAutoTranslateEnabled] = useState(true);
+  const [translatingFields, setTranslatingFields] = useState({});
+  const autoTranslateTimersRef = useRef({});
+  const autoTranslateSeqRef = useRef({});
+
+  const scheduleAutoTranslate = (timerKey, sourceText, direction, applyResult) => {
+    if (!autoTranslateEnabled) return;
+    if (autoTranslateTimersRef.current[timerKey]) {
+      clearTimeout(autoTranslateTimersRef.current[timerKey]);
+    }
+    const trimmed = String(sourceText || "").trim();
+    if (!trimmed) {
+      applyResult("");
+      setTranslatingFields((prev) => {
+        if (!prev[timerKey]) return prev;
+        const next = { ...prev };
+        delete next[timerKey];
+        return next;
+      });
+      return;
+    }
+    const nextSeq = (autoTranslateSeqRef.current[timerKey] || 0) + 1;
+    autoTranslateSeqRef.current[timerKey] = nextSeq;
+    setTranslatingFields((prev) => ({ ...prev, [timerKey]: true }));
+
+    autoTranslateTimersRef.current[timerKey] = setTimeout(async () => {
+      try {
+        const targetLang = direction === "enToGu" ? "gu" : "en";
+        const sourceLang = direction === "enToGu" ? "en" : "gu";
+        const translated = await translateMatrimonyText(trimmed, targetLang, sourceLang);
+        if (autoTranslateSeqRef.current[timerKey] === nextSeq && translated) {
+          applyResult(translated);
+        }
+      } catch {
+        // Silent fallback if offline
+      } finally {
+        if (autoTranslateSeqRef.current[timerKey] === nextSeq) {
+          setTranslatingFields((prev) => {
+            const next = { ...prev };
+            delete next[timerKey];
+            return next;
+          });
+        }
+      }
+    }, 450);
+  };
+
+  useEffect(() => {
+    const timers = autoTranslateTimersRef.current;
+    return () => {
+      Object.values(timers).forEach((id) => clearTimeout(id));
+    };
+  }, []);
   const [matchGender, setMatchGender] = useState("Opposite");
   const [matchAgeBuckets, setMatchAgeBuckets] = useState([]);
   const [matchMinAge, setMatchMinAge] = useState("");
@@ -5900,6 +5954,14 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             </div>
                           </div>
                           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                            <button
+                              type="button"
+                              className={`mat-btn mat-btn-sm ${autoTranslateEnabled ? "mat-btn-success" : "mat-btn-outline"}`}
+                              style={{ padding: "4px 10px", fontSize: "0.74rem" }}
+                              onClick={() => setAutoTranslateEnabled((p) => !p)}
+                            >
+                              {autoTranslateEnabled ? "⚡ Auto-Translate: ON" : "⏸️ Auto-Translate: OFF"}
+                            </button>
                             {bilingualLabelsSavedMsg && (
                               <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "#15803D" }}>
                                 {bilingualLabelsSavedMsg}
@@ -5952,30 +6014,58 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     className="mat-input"
                                     style={{ padding: "6px 9px", fontSize: "0.82rem" }}
                                     value={row.labelEn}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
+                                      const nextVal = e.target.value;
                                       setBilingualLabelsDraft((prev) => ({
                                         ...prev,
                                         builtIn: {
                                           ...prev.builtIn,
-                                          [key]: { ...row, labelEn: e.target.value }
+                                          [key]: { ...prev.builtIn[key], labelEn: nextVal }
                                         }
-                                      }))
-                                    }
+                                      }));
+                                      scheduleAutoTranslate(`lbl_bi_${key}`, nextVal, "enToGu", (guOut) => {
+                                        setBilingualLabelsDraft((prev) =>
+                                          prev
+                                            ? {
+                                                ...prev,
+                                                builtIn: {
+                                                  ...prev.builtIn,
+                                                  [key]: { ...prev.builtIn[key], labelGu: guOut }
+                                                }
+                                              }
+                                            : prev
+                                        );
+                                      });
+                                    }}
                                   />
                                   <input
                                     className="mat-input"
                                     style={{ padding: "6px 9px", fontSize: "0.82rem", borderColor: "#FCD34D" }}
                                     value={row.labelGu}
                                     placeholder="ગુજરાતી લેબલ..."
-                                    onChange={(e) =>
+                                    onChange={(e) => {
+                                      const nextVal = e.target.value;
                                       setBilingualLabelsDraft((prev) => ({
                                         ...prev,
                                         builtIn: {
                                           ...prev.builtIn,
-                                          [key]: { ...row, labelGu: e.target.value }
+                                          [key]: { ...prev.builtIn[key], labelGu: nextVal }
                                         }
-                                      }))
-                                    }
+                                      }));
+                                      scheduleAutoTranslate(`lbl_bi_${key}`, nextVal, "guToEn", (enOut) => {
+                                        setBilingualLabelsDraft((prev) =>
+                                          prev
+                                            ? {
+                                                ...prev,
+                                                builtIn: {
+                                                  ...prev.builtIn,
+                                                  [key]: { ...prev.builtIn[key], labelEn: enOut }
+                                                }
+                                              }
+                                            : prev
+                                        );
+                                      });
+                                    }}
                                   />
                                 </div>
                                 {Array.isArray(row.subFields) &&
@@ -6048,28 +6138,54 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   className="mat-input"
                                   style={{ padding: "6px 9px", fontSize: "0.82rem" }}
                                   value={cf.labelEn}
-                                  onChange={(e) =>
+                                  onChange={(e) => {
+                                    const nextVal = e.target.value;
                                     setBilingualLabelsDraft((prev) => ({
                                       ...prev,
                                       custom: prev.custom.map((item, i) =>
-                                        i === cIdx ? { ...item, labelEn: e.target.value } : item
+                                        i === cIdx ? { ...item, labelEn: nextVal } : item
                                       )
-                                    }))
-                                  }
+                                    }));
+                                    scheduleAutoTranslate(`lbl_cf_${cf.id}`, nextVal, "enToGu", (guOut) => {
+                                      setBilingualLabelsDraft((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              custom: prev.custom.map((item, i) =>
+                                                i === cIdx ? { ...item, labelGu: guOut } : item
+                                              )
+                                            }
+                                          : prev
+                                      );
+                                    });
+                                  }}
                                 />
                                 <input
                                   className="mat-input"
                                   style={{ padding: "6px 9px", fontSize: "0.82rem", borderColor: "#FCD34D" }}
                                   value={cf.labelGu}
                                   placeholder="ગુજરાતી લેબલ..."
-                                  onChange={(e) =>
+                                  onChange={(e) => {
+                                    const nextVal = e.target.value;
                                     setBilingualLabelsDraft((prev) => ({
                                       ...prev,
                                       custom: prev.custom.map((item, i) =>
-                                        i === cIdx ? { ...item, labelGu: e.target.value } : item
+                                        i === cIdx ? { ...item, labelGu: nextVal } : item
                                       )
-                                    }))
-                                  }
+                                    }));
+                                    scheduleAutoTranslate(`lbl_cf_${cf.id}`, nextVal, "guToEn", (enOut) => {
+                                      setBilingualLabelsDraft((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              custom: prev.custom.map((item, i) =>
+                                                i === cIdx ? { ...item, labelEn: enOut } : item
+                                              )
+                                            }
+                                          : prev
+                                      );
+                                    });
+                                  }}
                                 />
                               </div>
                               {Array.isArray(cf.subFields) &&
@@ -6142,28 +6258,54 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                 className="mat-input"
                                 style={{ padding: "6px 9px", fontSize: "0.82rem" }}
                                 value={sec.titleEn}
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                  const nextVal = e.target.value;
                                   setBilingualLabelsDraft((prev) => ({
                                     ...prev,
                                     sections: prev.sections.map((item, i) =>
-                                      i === sIdx ? { ...item, titleEn: e.target.value } : item
+                                      i === sIdx ? { ...item, titleEn: nextVal } : item
                                     )
-                                  }))
-                                }
+                                  }));
+                                  scheduleAutoTranslate(`lbl_sec_${sec.id}`, nextVal, "enToGu", (guOut) => {
+                                    setBilingualLabelsDraft((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            sections: prev.sections.map((item, i) =>
+                                              i === sIdx ? { ...item, titleGu: guOut } : item
+                                            )
+                                          }
+                                        : prev
+                                    );
+                                  });
+                                }}
                               />
                               <input
                                 className="mat-input"
                                 style={{ padding: "6px 9px", fontSize: "0.82rem", borderColor: "#FCD34D" }}
                                 value={sec.titleGu}
                                 placeholder="વિભાગનું ગુજરાતી નામ..."
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                  const nextVal = e.target.value;
                                   setBilingualLabelsDraft((prev) => ({
                                     ...prev,
                                     sections: prev.sections.map((item, i) =>
-                                      i === sIdx ? { ...item, titleGu: e.target.value } : item
+                                      i === sIdx ? { ...item, titleGu: nextVal } : item
                                     )
-                                  }))
-                                }
+                                  }));
+                                  scheduleAutoTranslate(`lbl_sec_${sec.id}`, nextVal, "guToEn", (enOut) => {
+                                    setBilingualLabelsDraft((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            sections: prev.sections.map((item, i) =>
+                                              i === sIdx ? { ...item, titleEn: enOut } : item
+                                            )
+                                          }
+                                        : prev
+                                    );
+                                  });
+                                }}
                               />
                             </div>
                           ))}
@@ -6191,8 +6333,62 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             guFields: { ...(prev.guFields || {}), [k]: v }
                           }));
                         const guVal = (k) => form.guFields?.[k] || "";
+                        const handleEnTextChange = (fieldKey, val) => {
+                          setForm((prev) => ({ ...prev, [fieldKey]: val }));
+                          scheduleAutoTranslate(`split_${fieldKey}`, val, "enToGu", (guOut) => {
+                            setForm((prev) => ({
+                              ...prev,
+                              guFields: { ...(prev.guFields || {}), [fieldKey]: guOut }
+                            }));
+                          });
+                        };
+                        const handleGuTextChange = (fieldKey, val) => {
+                          setGuField(fieldKey, val);
+                          scheduleAutoTranslate(`split_${fieldKey}`, val, "guToEn", (enOut) => {
+                            setForm((prev) => ({ ...prev, [fieldKey]: enOut }));
+                          });
+                        };
+                        const isAnyTranslating = Object.keys(translatingFields).some((k) =>
+                          k.startsWith("split_")
+                        );
 
                         return (
+                          <>
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              flexWrap: "wrap",
+                              gap: 8,
+                              padding: "8px 12px",
+                              marginBottom: 12,
+                              borderRadius: 10,
+                              background: autoTranslateEnabled ? "#F0FDF4" : "#F8FAFC",
+                              border: `1px solid ${autoTranslateEnabled ? "#86EFAC" : "#CBD5E1"}`
+                            }}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                              <button
+                                type="button"
+                                className={`mat-btn mat-btn-sm ${autoTranslateEnabled ? "mat-btn-success" : "mat-btn-outline"}`}
+                                style={{ padding: "4px 10px", fontSize: "0.76rem" }}
+                                onClick={() => setAutoTranslateEnabled((p) => !p)}
+                              >
+                                {autoTranslateEnabled ? "⚡ Live Auto-Translate: ON (EN ⇄ ગુજરાતી)" : "⏸️ Live Auto-Translate: OFF"}
+                              </button>
+                              <span style={{ fontSize: "0.76rem", color: "#475569" }}>
+                                {autoTranslateEnabled
+                                  ? "Type in English (Left) → auto-converts to ગુજરાતી (Right), and vice versa."
+                                  : "Manual mode — edit Left and Right independently."}
+                              </span>
+                            </div>
+                            {isAnyTranslating && (
+                              <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#0369A1" }}>
+                                ⏳ Translating...
+                              </span>
+                            )}
+                          </div>
                           <div className="mat-bilingual-split" style={{ marginBottom: 16 }}>
                             {/* LEFT PANEL: ENGLISH */}
                             <div className="mat-bilingual-pane en">
@@ -6206,12 +6402,15 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                 </div>
                                 <div className="mat-bilingual-subgrid">
                                   <div className="mat-field">
-                                    <label className="mat-label">{getBuiltInLabel("fullName", enT.lblFullName, "en")}</label>
+                                    <label className="mat-label">
+                                      {getBuiltInLabel("fullName", enT.lblFullName, "en")}
+                                      {translatingFields.split_fullName ? " ⏳" : ""}
+                                    </label>
                                     <input
                                       className="mat-input"
                                       required
                                       value={form.fullName}
-                                      onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                                      onChange={(e) => handleEnTextChange("fullName", e.target.value)}
                                       placeholder={enT.phFullName}
                                     />
                                   </div>
@@ -6303,11 +6502,14 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     />
                                   </div>
                                   <div className="mat-field">
-                                    <label className="mat-label">{getBuiltInLabel("mosal", enT.lblMosal, "en")}</label>
+                                    <label className="mat-label">
+                                      {getBuiltInLabel("mosal", enT.lblMosal, "en")}
+                                      {translatingFields.split_mosal ? " ⏳" : ""}
+                                    </label>
                                     <input
                                       className="mat-input"
                                       value={form.mosal}
-                                      onChange={(e) => setForm({ ...form, mosal: e.target.value })}
+                                      onChange={(e) => handleEnTextChange("mosal", e.target.value)}
                                       placeholder={enT.phMosal}
                                     />
                                   </div>
@@ -6362,11 +6564,14 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     />
                                   </div>
                                   <div className="mat-field">
-                                    <label className="mat-label">{getBuiltInLabel("company", enT.lblCompany, "en")}</label>
+                                    <label className="mat-label">
+                                      {getBuiltInLabel("company", enT.lblCompany, "en")}
+                                      {translatingFields.split_company ? " ⏳" : ""}
+                                    </label>
                                     <input
                                       className="mat-input"
                                       value={form.company}
-                                      onChange={(e) => setForm({ ...form, company: e.target.value })}
+                                      onChange={(e) => handleEnTextChange("company", e.target.value)}
                                       placeholder={enT.phCompany}
                                     />
                                   </div>
@@ -6388,29 +6593,38 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                 </div>
                                 <div className="mat-bilingual-subgrid">
                                   <div className="mat-field">
-                                    <label className="mat-label">{getBuiltInLabel("fatherName", enT.lblFatherName, "en")}</label>
+                                    <label className="mat-label">
+                                      {getBuiltInLabel("fatherName", enT.lblFatherName, "en")}
+                                      {translatingFields.split_fatherName ? " ⏳" : ""}
+                                    </label>
                                     <input
                                       className="mat-input"
                                       value={form.fatherName}
-                                      onChange={(e) => setForm({ ...form, fatherName: e.target.value })}
+                                      onChange={(e) => handleEnTextChange("fatherName", e.target.value)}
                                       placeholder={enT.phFatherName}
                                     />
                                   </div>
                                   <div className="mat-field">
-                                    <label className="mat-label">{getBuiltInLabel("motherName", enT.lblMotherName, "en")}</label>
+                                    <label className="mat-label">
+                                      {getBuiltInLabel("motherName", enT.lblMotherName, "en")}
+                                      {translatingFields.split_motherName ? " ⏳" : ""}
+                                    </label>
                                     <input
                                       className="mat-input"
                                       value={form.motherName}
-                                      onChange={(e) => setForm({ ...form, motherName: e.target.value })}
+                                      onChange={(e) => handleEnTextChange("motherName", e.target.value)}
                                       placeholder={enT.phMotherName}
                                     />
                                   </div>
                                   <div className="mat-field">
-                                    <label className="mat-label">{getBuiltInLabel("siblings", enT.lblSiblings, "en")}</label>
+                                    <label className="mat-label">
+                                      {getBuiltInLabel("siblings", enT.lblSiblings, "en")}
+                                      {translatingFields.split_siblings ? " ⏳" : ""}
+                                    </label>
                                     <input
                                       className="mat-input"
                                       value={form.siblings}
-                                      onChange={(e) => setForm({ ...form, siblings: e.target.value })}
+                                      onChange={(e) => handleEnTextChange("siblings", e.target.value)}
                                       placeholder={enT.phSiblings}
                                     />
                                   </div>
@@ -6448,12 +6662,15 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   </div>
                                 </div>
                                 <div className="mat-field">
-                                  <label className="mat-label">{enT.lblNotes}</label>
+                                  <label className="mat-label">
+                                    {enT.lblNotes}
+                                    {translatingFields.split_notes ? " ⏳" : ""}
+                                  </label>
                                   <textarea
                                     rows={2}
                                     className="mat-textarea"
                                     value={form.notes}
-                                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                                    onChange={(e) => handleEnTextChange("notes", e.target.value)}
                                     placeholder={enT.phNotes}
                                   />
                                 </div>
@@ -6472,11 +6689,14 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                 </div>
                                 <div className="mat-bilingual-subgrid">
                                   <div className="mat-field">
-                                    <label className="mat-label">{getBuiltInLabel("fullName", guT.lblFullName, "gu")}</label>
+                                    <label className="mat-label">
+                                      {getBuiltInLabel("fullName", guT.lblFullName, "gu")}
+                                      {translatingFields.split_fullName ? " ⏳" : ""}
+                                    </label>
                                     <input
                                       className="mat-input"
                                       value={guVal("fullName")}
-                                      onChange={(e) => setGuField("fullName", e.target.value)}
+                                      onChange={(e) => handleGuTextChange("fullName", e.target.value)}
                                       placeholder={guT.phFullName}
                                     />
                                   </div>
@@ -6566,11 +6786,14 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     />
                                   </div>
                                   <div className="mat-field">
-                                    <label className="mat-label">{getBuiltInLabel("mosal", guT.lblMosal, "gu")}</label>
+                                    <label className="mat-label">
+                                      {getBuiltInLabel("mosal", guT.lblMosal, "gu")}
+                                      {translatingFields.split_mosal ? " ⏳" : ""}
+                                    </label>
                                     <input
                                       className="mat-input"
                                       value={guVal("mosal")}
-                                      onChange={(e) => setGuField("mosal", e.target.value)}
+                                      onChange={(e) => handleGuTextChange("mosal", e.target.value)}
                                       placeholder={guT.phMosal}
                                     />
                                   </div>
@@ -6625,11 +6848,14 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     />
                                   </div>
                                   <div className="mat-field">
-                                    <label className="mat-label">{getBuiltInLabel("company", guT.lblCompany, "gu")}</label>
+                                    <label className="mat-label">
+                                      {getBuiltInLabel("company", guT.lblCompany, "gu")}
+                                      {translatingFields.split_company ? " ⏳" : ""}
+                                    </label>
                                     <input
                                       className="mat-input"
                                       value={guVal("company")}
-                                      onChange={(e) => setGuField("company", e.target.value)}
+                                      onChange={(e) => handleGuTextChange("company", e.target.value)}
                                       placeholder={guT.phCompany}
                                     />
                                   </div>
@@ -6651,29 +6877,38 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                 </div>
                                 <div className="mat-bilingual-subgrid">
                                   <div className="mat-field">
-                                    <label className="mat-label">{getBuiltInLabel("fatherName", guT.lblFatherName, "gu")}</label>
+                                    <label className="mat-label">
+                                      {getBuiltInLabel("fatherName", guT.lblFatherName, "gu")}
+                                      {translatingFields.split_fatherName ? " ⏳" : ""}
+                                    </label>
                                     <input
                                       className="mat-input"
                                       value={guVal("fatherName")}
-                                      onChange={(e) => setGuField("fatherName", e.target.value)}
+                                      onChange={(e) => handleGuTextChange("fatherName", e.target.value)}
                                       placeholder={guT.phFatherName}
                                     />
                                   </div>
                                   <div className="mat-field">
-                                    <label className="mat-label">{getBuiltInLabel("motherName", guT.lblMotherName, "gu")}</label>
+                                    <label className="mat-label">
+                                      {getBuiltInLabel("motherName", guT.lblMotherName, "gu")}
+                                      {translatingFields.split_motherName ? " ⏳" : ""}
+                                    </label>
                                     <input
                                       className="mat-input"
                                       value={guVal("motherName")}
-                                      onChange={(e) => setGuField("motherName", e.target.value)}
+                                      onChange={(e) => handleGuTextChange("motherName", e.target.value)}
                                       placeholder={guT.phMotherName}
                                     />
                                   </div>
                                   <div className="mat-field">
-                                    <label className="mat-label">{getBuiltInLabel("siblings", guT.lblSiblings, "gu")}</label>
+                                    <label className="mat-label">
+                                      {getBuiltInLabel("siblings", guT.lblSiblings, "gu")}
+                                      {translatingFields.split_siblings ? " ⏳" : ""}
+                                    </label>
                                     <input
                                       className="mat-input"
                                       value={guVal("siblings")}
-                                      onChange={(e) => setGuField("siblings", e.target.value)}
+                                      onChange={(e) => handleGuTextChange("siblings", e.target.value)}
                                       placeholder={guT.phSiblings}
                                     />
                                   </div>
@@ -6710,18 +6945,22 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   </div>
                                 </div>
                                 <div className="mat-field">
-                                  <label className="mat-label">{guT.lblNotes}</label>
+                                  <label className="mat-label">
+                                    {guT.lblNotes}
+                                    {translatingFields.split_notes ? " ⏳" : ""}
+                                  </label>
                                   <textarea
                                     rows={2}
                                     className="mat-textarea"
                                     value={guVal("notes")}
-                                    onChange={(e) => setGuField("notes", e.target.value)}
+                                    onChange={(e) => handleGuTextChange("notes", e.target.value)}
                                     placeholder={guT.phNotes}
                                   />
                                 </div>
                               </div>
                             </div>
                           </div>
+                          </>
                         );
                       })()
                     ) : (
