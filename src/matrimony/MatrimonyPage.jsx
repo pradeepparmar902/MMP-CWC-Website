@@ -93,7 +93,8 @@ const EMPTY_FORM = {
   email: "",
   notes: "",
   paymentUtr: "",
-  customFields: {}
+  customFields: {},
+  guFields: {}
 };
 
 const GU_OPTION_LABELS = {
@@ -597,6 +598,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   const [closedFeedback, setClosedFeedback] = useState("");
   const [menuReorderOpen, setMenuReorderOpen] = useState(false);
   const [menuOrderDraft, setMenuOrderDraft] = useState([]);
+  const [formViewMode, setFormViewMode] = useState("single"); // "single" | "split" | "labels"
+  const [bilingualLabelsDraft, setBilingualLabelsDraft] = useState(null);
+  const [bilingualLabelsSavedMsg, setBilingualLabelsSavedMsg] = useState("");
   const [matchGender, setMatchGender] = useState("Opposite");
   const [matchAgeBuckets, setMatchAgeBuckets] = useState([]);
   const [matchMinAge, setMatchMinAge] = useState("");
@@ -1980,7 +1984,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     setForm({
       ...EMPTY_FORM,
       ...profile,
-      customFields: { ...(profile.customFields || {}) }
+      customFields: { ...(profile.customFields || {}) },
+      guFields: { ...(profile.guFields || {}) }
     });
     setEditingProfileId(profile.profileId);
     setEditingReturnTab(activeTab === "register" ? "adminProfiles" : activeTab);
@@ -2451,16 +2456,138 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   // ── FORM FIELD EDIT / HIDE / REORDER HELPERS (Admin Drag & Drop + Inline Edit/Delete) ──
   const activeFieldConfig = reorderMode ? fieldConfigDraft : store.formFieldConfig || {};
 
-  const getBuiltInLabel = (fieldKey, fallbackLabel) => {
+  const getBuiltInLabel = (fieldKey, fallbackLabel, overrideLang = null) => {
+    const activeL = overrideLang || lang;
     const cfg = activeFieldConfig?.[fieldKey];
     if (cfg) {
-      if (lang === "gu") {
+      if (activeL === "gu") {
         if (cfg.labelGu && String(cfg.labelGu).trim()) return cfg.labelGu;
         return fallbackLabel;
       }
       if (cfg.labelEn && String(cfg.labelEn).trim()) return cfg.labelEn;
     }
     return fallbackLabel;
+  };
+
+  const BUILTIN_LABEL_KEYS = [
+    { key: "fullName", tKey: "lblFullName" },
+    { key: "surname", tKey: "lblSurname" },
+    { key: "gender", tKey: "lblGender" },
+    { key: "dob", tKey: "lblDob" },
+    { key: "height", tKey: "lblHeight" },
+    { key: "maritalStatus", tKey: "lblMarital" },
+    { key: "diet", tKey: "lblDiet" },
+    { key: "photo", tKey: "lblPhoto" },
+    { key: "nativeVillage", tKey: "lblNativeVillage" },
+    { key: "mosal", tKey: "lblMosal" },
+    { key: "gotra", tKey: "lblGotra" },
+    { key: "city", tKey: "lblCity" },
+    { key: "isNri", tKey: "lblNri" },
+    { key: "education", tKey: "lblEducation" },
+    { key: "occupation", tKey: "lblOccupation" },
+    { key: "company", tKey: "lblCompany" },
+    { key: "income", tKey: "lblIncome" },
+    { key: "fatherName", tKey: "lblFatherName" },
+    { key: "motherName", tKey: "lblMotherName" },
+    { key: "siblings", tKey: "lblSiblings" },
+    { key: "managedBy", tKey: "lblManagedBy" },
+    { key: "mobile", tKey: "lblMobile" },
+    { key: "email", tKey: "lblEmail" }
+  ];
+
+  const handleOpenBilingualLabels = () => {
+    const enT = MATRIMONY_TRANSLATIONS.en;
+    const guT = MATRIMONY_TRANSLATIONS.gu;
+    const curCfg = store.formFieldConfig || {};
+    const builtIn = {};
+    BUILTIN_LABEL_KEYS.forEach(({ key, tKey }) => {
+      const c = curCfg[key] || {};
+      builtIn[key] = {
+        labelEn: c.labelEn || enT[tKey] || key,
+        labelGu: c.labelGu || guT[tKey] || "",
+        subFields:
+          c.type === "composite" && Array.isArray(c.subFields)
+            ? normalizeCompositeSubFields(c.subFields)
+            : null
+      };
+    });
+    const custom = (store.customFields || []).map((cf) => ({
+      id: cf.id,
+      labelEn: cf.labelEn || "",
+      labelGu: cf.labelGu || "",
+      subFields:
+        cf.type === "composite" && Array.isArray(cf.subFields)
+          ? normalizeCompositeSubFields(cf.subFields)
+          : null
+    }));
+    const sections = (store.customSections || []).map((s) => ({
+      id: s.id,
+      titleEn: stripLeadingSectionNumber(s.titleEn || ""),
+      titleGu: stripLeadingSectionNumber(s.titleGu || "")
+    }));
+    setBilingualLabelsDraft({ builtIn, custom, sections });
+    setBilingualLabelsSavedMsg("");
+    setFormViewMode("labels");
+  };
+
+  const handleSaveBilingualLabels = async () => {
+    if (!bilingualLabelsDraft) return;
+    const nextFieldConfig = { ...(store.formFieldConfig || {}) };
+    Object.entries(bilingualLabelsDraft.builtIn || {}).forEach(([key, entry]) => {
+      const prev = nextFieldConfig[key] || {};
+      const next = {
+        ...prev,
+        labelEn: String(entry.labelEn || "").trim(),
+        labelGu: String(entry.labelGu || "").trim()
+      };
+      if (Array.isArray(entry.subFields) && prev.type === "composite") {
+        next.subFields = entry.subFields.map((sf) => ({
+          ...sf,
+          label: String(sf.label || "").trim(),
+          labelGu: String(sf.labelGu || "").trim()
+        }));
+      }
+      nextFieldConfig[key] = next;
+    });
+
+    const customById = new Map((bilingualLabelsDraft.custom || []).map((c) => [c.id, c]));
+    const nextCustomFields = (store.customFields || []).map((cf) => {
+      const ed = customById.get(cf.id);
+      if (!ed) return cf;
+      const next = {
+        ...cf,
+        labelEn: String(ed.labelEn || "").trim() || cf.labelEn,
+        labelGu: String(ed.labelGu || "").trim()
+      };
+      if (Array.isArray(ed.subFields) && cf.type === "composite") {
+        next.subFields = ed.subFields.map((sf) => ({
+          ...sf,
+          label: String(sf.label || "").trim(),
+          labelGu: String(sf.labelGu || "").trim()
+        }));
+      }
+      return next;
+    });
+
+    const secById = new Map((bilingualLabelsDraft.sections || []).map((s) => [s.id, s]));
+    const nextCustomSections = (store.customSections || []).map((s) => {
+      const ed = secById.get(s.id);
+      if (!ed) return s;
+      return {
+        ...s,
+        titleEn: String(ed.titleEn || "").trim() || s.titleEn,
+        titleGu: String(ed.titleGu || "").trim()
+      };
+    });
+
+    await persistStore({
+      ...store,
+      formFieldConfig: nextFieldConfig,
+      customFields: nextCustomFields,
+      customSections: nextCustomSections
+    });
+    setBilingualLabelsSavedMsg("✅ Saved all English & Gujarati labels!");
+    setTimeout(() => setBilingualLabelsSavedMsg(""), 4000);
   };
 
   const isSurnameSyncedFromComposite = useMemo(() => {
@@ -5475,7 +5602,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                         <div
                           role="group"
-                          aria-label="Form Language"
+                          aria-label="Form Language Mode"
                           style={{
                             display: "inline-flex",
                             border: "1px solid #CBD5E1",
@@ -5486,34 +5613,76 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                         >
                           <button
                             type="button"
-                            onClick={() => handleSetLang("en")}
+                            onClick={() => {
+                              setFormViewMode("single");
+                              handleSetLang("en");
+                            }}
                             style={{
                               border: "none",
                               padding: "4px 10px",
                               fontSize: "0.75rem",
                               fontWeight: 700,
                               cursor: "pointer",
-                              background: lang === "en" ? "#0D4B5E" : "transparent",
-                              color: lang === "en" ? "#FFFFFF" : "#334155"
+                              background: formViewMode === "single" && lang === "en" ? "#0D4B5E" : "transparent",
+                              color: formViewMode === "single" && lang === "en" ? "#FFFFFF" : "#334155"
                             }}
                           >
                             English
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleSetLang("gu")}
+                            onClick={() => {
+                              setFormViewMode("single");
+                              handleSetLang("gu");
+                            }}
                             style={{
                               border: "none",
                               padding: "4px 10px",
                               fontSize: "0.75rem",
                               fontWeight: 700,
                               cursor: "pointer",
-                              background: lang === "gu" ? "#0D4B5E" : "transparent",
-                              color: lang === "gu" ? "#FFFFFF" : "#334155"
+                              background: formViewMode === "single" && lang === "gu" ? "#0D4B5E" : "transparent",
+                              color: formViewMode === "single" && lang === "gu" ? "#FFFFFF" : "#334155"
                             }}
                           >
                             ગુજરાતી
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setFormViewMode("split")}
+                            title="Show Left (English) and Right (Gujarati) side-by-side"
+                            style={{
+                              border: "none",
+                              borderLeft: "1px solid #CBD5E1",
+                              padding: "4px 10px",
+                              fontSize: "0.75rem",
+                              fontWeight: 700,
+                              cursor: "pointer",
+                              background: formViewMode === "split" ? "#0369A1" : "transparent",
+                              color: formViewMode === "split" ? "#FFFFFF" : "#0369A1"
+                            }}
+                          >
+                            ⇄ EN | ગુજરાતી
+                          </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={handleOpenBilingualLabels}
+                              title="Edit all English (Left) and Gujarati (Right) form labels side-by-side"
+                              style={{
+                                border: "none",
+                                borderLeft: "1px solid #CBD5E1",
+                                padding: "4px 10px",
+                                fontSize: "0.75rem",
+                                fontWeight: 700,
+                                cursor: "pointer",
+                                background: formViewMode === "labels" ? "#D97706" : "transparent",
+                                color: formViewMode === "labels" ? "#FFFFFF" : "#B45309"
+                              }}
+                            >
+                              🏷️ Edit Labels
+                            </button>
+                          )}
                         </div>
                         {orderSavedMsg && (
                           <span style={{ fontSize: "0.78rem", color: "#15803D", fontWeight: 700 }}>
@@ -5701,8 +5870,863 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                       </div>
                     )}
 
-                    {/* Unified Built-In Field Nodes Map (enables cross-section drag & drop for ALL fields!) */}
-                    {(() => {
+                    {/* MODE A: ADMIN SIDE-BY-SIDE ENGLISH (LEFT) & GUJARATI (RIGHT) LABELS EDITOR */}
+                    {isAdmin && formViewMode === "labels" && bilingualLabelsDraft ? (
+                      <div
+                        style={{
+                          background: "#F8FAFC",
+                          border: "2px solid #F59E0B",
+                          borderRadius: 12,
+                          padding: 16,
+                          marginBottom: 16
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            flexWrap: "wrap",
+                            gap: 10,
+                            marginBottom: 12
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontWeight: 800, color: "#0D4B5E", fontSize: "1rem" }}>
+                              🏷️ Side-by-Side Form Labels — Left: English | Right: ગુજરાતી
+                            </div>
+                            <div style={{ fontSize: "0.78rem", color: "#475569" }}>
+                              Update both English and Gujarati labels for every field and section at the same time, then click Save.
+                            </div>
+                          </div>
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                            {bilingualLabelsSavedMsg && (
+                              <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "#15803D" }}>
+                                {bilingualLabelsSavedMsg}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-success mat-btn-sm"
+                              disabled={saving}
+                              onClick={handleSaveBilingualLabels}
+                            >
+                              💾 Save All EN &amp; ગુજરાતી Labels
+                            </button>
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-outline mat-btn-sm"
+                              onClick={() => setFormViewMode("single")}
+                            >
+                              ← Back to Form
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Column Headers */}
+                        <div
+                          className="mat-bilingual-label-row"
+                          style={{
+                            background: "#0D4B5E",
+                            color: "#FFFFFF",
+                            fontWeight: 800,
+                            fontSize: "0.8rem",
+                            marginBottom: 8
+                          }}
+                        >
+                          <span>Field / Section</span>
+                          <span>🇬🇧 Left — English Label</span>
+                          <span>🇮🇳 Right — ગુજરાતી લેબલ</span>
+                        </div>
+
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                          {BUILTIN_LABEL_KEYS.map(({ key }) => {
+                            const row = bilingualLabelsDraft.builtIn?.[key] || { labelEn: "", labelGu: "" };
+                            return (
+                              <React.Fragment key={key}>
+                                <div className="mat-bilingual-label-row">
+                                  <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "#334155" }}>
+                                    {key}
+                                  </span>
+                                  <input
+                                    className="mat-input"
+                                    style={{ padding: "6px 9px", fontSize: "0.82rem" }}
+                                    value={row.labelEn}
+                                    onChange={(e) =>
+                                      setBilingualLabelsDraft((prev) => ({
+                                        ...prev,
+                                        builtIn: {
+                                          ...prev.builtIn,
+                                          [key]: { ...row, labelEn: e.target.value }
+                                        }
+                                      }))
+                                    }
+                                  />
+                                  <input
+                                    className="mat-input"
+                                    style={{ padding: "6px 9px", fontSize: "0.82rem", borderColor: "#FCD34D" }}
+                                    value={row.labelGu}
+                                    placeholder="ગુજરાતી લેબલ..."
+                                    onChange={(e) =>
+                                      setBilingualLabelsDraft((prev) => ({
+                                        ...prev,
+                                        builtIn: {
+                                          ...prev.builtIn,
+                                          [key]: { ...row, labelGu: e.target.value }
+                                        }
+                                      }))
+                                    }
+                                  />
+                                </div>
+                                {Array.isArray(row.subFields) &&
+                                  row.subFields.map((sf, sIdx) => (
+                                    <div
+                                      key={`${key}_sub_${sIdx}`}
+                                      className="mat-bilingual-label-row"
+                                      style={{ background: "#F0F9FF", marginLeft: 16 }}
+                                    >
+                                      <span style={{ fontSize: "0.73rem", fontWeight: 600, color: "#0369A1" }}>
+                                        ↳ Sub-Field #{sIdx + 1}
+                                      </span>
+                                      <input
+                                        className="mat-input"
+                                        style={{ padding: "5px 8px", fontSize: "0.8rem" }}
+                                        value={sf.label || ""}
+                                        onChange={(e) =>
+                                          setBilingualLabelsDraft((prev) => {
+                                            const nextSubs = row.subFields.map((x, i) =>
+                                              i === sIdx ? { ...x, label: e.target.value } : x
+                                            );
+                                            return {
+                                              ...prev,
+                                              builtIn: {
+                                                ...prev.builtIn,
+                                                [key]: { ...row, subFields: nextSubs }
+                                              }
+                                            };
+                                          })
+                                        }
+                                      />
+                                      <input
+                                        className="mat-input"
+                                        style={{ padding: "5px 8px", fontSize: "0.8rem", borderColor: "#FCD34D" }}
+                                        value={sf.labelGu || ""}
+                                        placeholder="ગુજરાતી સબ-ફીલ્ડ..."
+                                        onChange={(e) =>
+                                          setBilingualLabelsDraft((prev) => {
+                                            const nextSubs = row.subFields.map((x, i) =>
+                                              i === sIdx ? { ...x, labelGu: e.target.value } : x
+                                            );
+                                            return {
+                                              ...prev,
+                                              builtIn: {
+                                                ...prev.builtIn,
+                                                [key]: { ...row, subFields: nextSubs }
+                                              }
+                                            };
+                                          })
+                                        }
+                                      />
+                                    </div>
+                                  ))}
+                              </React.Fragment>
+                            );
+                          })}
+
+                          {(bilingualLabelsDraft.custom || []).length > 0 && (
+                            <div style={{ fontWeight: 800, fontSize: "0.82rem", color: "#0D4B5E", marginTop: 10 }}>
+                              Custom Fields ({bilingualLabelsDraft.custom.length})
+                            </div>
+                          )}
+                          {(bilingualLabelsDraft.custom || []).map((cf, cIdx) => (
+                            <React.Fragment key={cf.id}>
+                              <div className="mat-bilingual-label-row">
+                                <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "#0D4B5E" }}>
+                                  ✨ {cf.labelEn || cf.id}
+                                </span>
+                                <input
+                                  className="mat-input"
+                                  style={{ padding: "6px 9px", fontSize: "0.82rem" }}
+                                  value={cf.labelEn}
+                                  onChange={(e) =>
+                                    setBilingualLabelsDraft((prev) => ({
+                                      ...prev,
+                                      custom: prev.custom.map((item, i) =>
+                                        i === cIdx ? { ...item, labelEn: e.target.value } : item
+                                      )
+                                    }))
+                                  }
+                                />
+                                <input
+                                  className="mat-input"
+                                  style={{ padding: "6px 9px", fontSize: "0.82rem", borderColor: "#FCD34D" }}
+                                  value={cf.labelGu}
+                                  placeholder="ગુજરાતી લેબલ..."
+                                  onChange={(e) =>
+                                    setBilingualLabelsDraft((prev) => ({
+                                      ...prev,
+                                      custom: prev.custom.map((item, i) =>
+                                        i === cIdx ? { ...item, labelGu: e.target.value } : item
+                                      )
+                                    }))
+                                  }
+                                />
+                              </div>
+                              {Array.isArray(cf.subFields) &&
+                                cf.subFields.map((sf, sIdx) => (
+                                  <div
+                                    key={`${cf.id}_sub_${sIdx}`}
+                                    className="mat-bilingual-label-row"
+                                    style={{ background: "#F0F9FF", marginLeft: 16 }}
+                                  >
+                                    <span style={{ fontSize: "0.73rem", fontWeight: 600, color: "#0369A1" }}>
+                                      ↳ Sub-Field #{sIdx + 1}
+                                    </span>
+                                    <input
+                                      className="mat-input"
+                                      style={{ padding: "5px 8px", fontSize: "0.8rem" }}
+                                      value={sf.label || ""}
+                                      onChange={(e) =>
+                                        setBilingualLabelsDraft((prev) => ({
+                                          ...prev,
+                                          custom: prev.custom.map((item, i) =>
+                                            i === cIdx
+                                              ? {
+                                                  ...item,
+                                                  subFields: item.subFields.map((x, j) =>
+                                                    j === sIdx ? { ...x, label: e.target.value } : x
+                                                  )
+                                                }
+                                              : item
+                                          )
+                                        }))
+                                      }
+                                    />
+                                    <input
+                                      className="mat-input"
+                                      style={{ padding: "5px 8px", fontSize: "0.8rem", borderColor: "#FCD34D" }}
+                                      value={sf.labelGu || ""}
+                                      placeholder="ગુજરાતી સબ-ફીલ્ડ..."
+                                      onChange={(e) =>
+                                        setBilingualLabelsDraft((prev) => ({
+                                          ...prev,
+                                          custom: prev.custom.map((item, i) =>
+                                            i === cIdx
+                                              ? {
+                                                  ...item,
+                                                  subFields: item.subFields.map((x, j) =>
+                                                    j === sIdx ? { ...x, labelGu: e.target.value } : x
+                                                  )
+                                                }
+                                              : item
+                                          )
+                                        }))
+                                      }
+                                    />
+                                  </div>
+                                ))}
+                            </React.Fragment>
+                          ))}
+
+                          {(bilingualLabelsDraft.sections || []).length > 0 && (
+                            <div style={{ fontWeight: 800, fontSize: "0.82rem", color: "#0D4B5E", marginTop: 10 }}>
+                              Custom Sections ({bilingualLabelsDraft.sections.length})
+                            </div>
+                          )}
+                          {(bilingualLabelsDraft.sections || []).map((sec, sIdx) => (
+                            <div key={sec.id} className="mat-bilingual-label-row">
+                              <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "#7C3AED" }}>
+                                📂 Section
+                              </span>
+                              <input
+                                className="mat-input"
+                                style={{ padding: "6px 9px", fontSize: "0.82rem" }}
+                                value={sec.titleEn}
+                                onChange={(e) =>
+                                  setBilingualLabelsDraft((prev) => ({
+                                    ...prev,
+                                    sections: prev.sections.map((item, i) =>
+                                      i === sIdx ? { ...item, titleEn: e.target.value } : item
+                                    )
+                                  }))
+                                }
+                              />
+                              <input
+                                className="mat-input"
+                                style={{ padding: "6px 9px", fontSize: "0.82rem", borderColor: "#FCD34D" }}
+                                value={sec.titleGu}
+                                placeholder="વિભાગનું ગુજરાતી નામ..."
+                                onChange={(e) =>
+                                  setBilingualLabelsDraft((prev) => ({
+                                    ...prev,
+                                    sections: prev.sections.map((item, i) =>
+                                      i === sIdx ? { ...item, titleGu: e.target.value } : item
+                                    )
+                                  }))
+                                }
+                              />
+                            </div>
+                          ))}
+                        </div>
+
+                        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-success"
+                            disabled={saving}
+                            onClick={handleSaveBilingualLabels}
+                          >
+                            💾 Save All EN &amp; ગુજરાતી Labels
+                          </button>
+                        </div>
+                      </div>
+                    ) : formViewMode === "split" ? (
+                      /* MODE B: SIDE-BY-SIDE BILINGUAL BIODATA INPUT (LEFT: ENGLISH | RIGHT: GUJARATI) */
+                      (() => {
+                        const enT = MATRIMONY_TRANSLATIONS.en;
+                        const guT = MATRIMONY_TRANSLATIONS.gu;
+                        const setGuField = (k, v) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            guFields: { ...(prev.guFields || {}), [k]: v }
+                          }));
+                        const guVal = (k) => form.guFields?.[k] || "";
+
+                        return (
+                          <div className="mat-bilingual-split" style={{ marginBottom: 16 }}>
+                            {/* LEFT PANEL: ENGLISH */}
+                            <div className="mat-bilingual-pane en">
+                              <div className="mat-bilingual-pane-head">
+                                <span>🇬🇧 English Biodata Form</span>
+                                <span style={{ fontSize: "0.72rem", fontWeight: 600 }}>Left Panel</span>
+                              </div>
+                              <div className="mat-bilingual-pane-body">
+                                <div style={{ fontWeight: 800, fontSize: "0.84rem", color: "#0369A1" }}>
+                                  {enT.secPersonal}
+                                </div>
+                                <div className="mat-bilingual-subgrid">
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("fullName", enT.lblFullName, "en")}</label>
+                                    <input
+                                      className="mat-input"
+                                      required
+                                      value={form.fullName}
+                                      onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                                      placeholder={enT.phFullName}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("surname", enT.lblSurname, "en")}</label>
+                                    <MasterSelectInput
+                                      required
+                                      value={form.surname}
+                                      onChange={(val) => handleMasterFieldSelect("surname", "surnames", val)}
+                                      options={activeMasterData.surnames}
+                                      placeholder={enT.surname}
+                                      allowOther={Boolean(activeFieldConfig?.surname?.allowOther)}
+                                      lang="en"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("gender", enT.lblGender, "en")}</label>
+                                    <select
+                                      className="mat-select"
+                                      value={form.gender}
+                                      onChange={(e) => setForm({ ...form, gender: e.target.value })}
+                                    >
+                                      <option value="Male">{enT.genderMale}</option>
+                                      <option value="Female">{enT.genderFemale}</option>
+                                    </select>
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("dob", enT.lblDob, "en")}</label>
+                                    <input
+                                      type="date"
+                                      className="mat-input"
+                                      required
+                                      value={form.dob}
+                                      onChange={(e) => setForm({ ...form, dob: e.target.value })}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("height", enT.lblHeight, "en")}</label>
+                                    <MasterSelectInput
+                                      value={form.height}
+                                      onChange={(val) => setForm({ ...form, height: val })}
+                                      options={activeMasterData.heights}
+                                      placeholder={enT.height}
+                                      allowOther={Boolean(activeFieldConfig?.height?.allowOther)}
+                                      lang="en"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("maritalStatus", enT.lblMarital, "en")}</label>
+                                    <MasterSelectInput
+                                      value={form.maritalStatus}
+                                      onChange={(val) => setForm({ ...form, maritalStatus: val })}
+                                      options={activeMasterData.maritalStatuses}
+                                      placeholder={enT.maritalStatus}
+                                      allowOther={Boolean(activeFieldConfig?.maritalStatus?.allowOther)}
+                                      lang="en"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("diet", enT.lblDiet, "en")}</label>
+                                    <MasterSelectInput
+                                      value={form.diet}
+                                      onChange={(val) => setForm({ ...form, diet: val })}
+                                      options={activeMasterData.diets}
+                                      placeholder={enT.lblDiet}
+                                      allowOther={Boolean(activeFieldConfig?.diet?.allowOther)}
+                                      lang="en"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("photo", enT.lblPhoto, "en")}</label>
+                                    <input type="file" accept="image/*" className="mat-input" onChange={handlePhotoUpload} />
+                                  </div>
+                                </div>
+
+                                <div style={{ fontWeight: 800, fontSize: "0.84rem", color: "#0369A1", marginTop: 4 }}>
+                                  {enT.secCommunity}
+                                </div>
+                                <div className="mat-bilingual-subgrid">
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("nativeVillage", enT.lblNativeVillage, "en")}</label>
+                                    <MasterSelectInput
+                                      value={form.nativeVillage}
+                                      onChange={(val) => handleMasterFieldSelect("nativeVillage", "nativeVillages", val)}
+                                      options={activeMasterData.nativeVillages}
+                                      placeholder={enT.nativeVillage}
+                                      allowOther={Boolean(activeFieldConfig?.nativeVillage?.allowOther)}
+                                      lang="en"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("mosal", enT.lblMosal, "en")}</label>
+                                    <input
+                                      className="mat-input"
+                                      value={form.mosal}
+                                      onChange={(e) => setForm({ ...form, mosal: e.target.value })}
+                                      placeholder={enT.phMosal}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("gotra", enT.lblGotra, "en")}</label>
+                                    <MasterSelectInput
+                                      value={form.gotra}
+                                      onChange={(val) => handleMasterFieldSelect("gotra", "gotras", val)}
+                                      options={activeMasterData.gotras}
+                                      placeholder={enT.lblGotra}
+                                      allowOther={Boolean(activeFieldConfig?.gotra?.allowOther)}
+                                      lang="en"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("city", enT.lblCity, "en")}</label>
+                                    <MasterSelectInput
+                                      value={form.city}
+                                      onChange={(val) => handleMasterFieldSelect("city", "cities", val)}
+                                      options={activeMasterData.cities}
+                                      placeholder={enT.city}
+                                      allowOther={Boolean(activeFieldConfig?.city?.allowOther)}
+                                      lang="en"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div style={{ fontWeight: 800, fontSize: "0.84rem", color: "#0369A1", marginTop: 4 }}>
+                                  {enT.secCareer}
+                                </div>
+                                <div className="mat-bilingual-subgrid">
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("education", enT.lblEducation, "en")}</label>
+                                    <MasterSelectInput
+                                      value={form.education}
+                                      onChange={(val) => handleMasterFieldSelect("education", "educations", val)}
+                                      options={activeMasterData.educations}
+                                      placeholder={enT.education}
+                                      allowOther={Boolean(activeFieldConfig?.education?.allowOther)}
+                                      lang="en"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("occupation", enT.lblOccupation, "en")}</label>
+                                    <MasterSelectInput
+                                      value={form.occupation}
+                                      onChange={(val) => handleMasterFieldSelect("occupation", "occupations", val)}
+                                      options={activeMasterData.occupations}
+                                      placeholder={enT.occupation}
+                                      allowOther={Boolean(activeFieldConfig?.occupation?.allowOther)}
+                                      lang="en"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("company", enT.lblCompany, "en")}</label>
+                                    <input
+                                      className="mat-input"
+                                      value={form.company}
+                                      onChange={(e) => setForm({ ...form, company: e.target.value })}
+                                      placeholder={enT.phCompany}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("income", enT.lblIncome, "en")}</label>
+                                    <MasterSelectInput
+                                      value={form.income}
+                                      onChange={(val) => setForm({ ...form, income: val })}
+                                      options={activeMasterData.incomes}
+                                      placeholder={enT.lblIncome}
+                                      allowOther={Boolean(activeFieldConfig?.income?.allowOther)}
+                                      lang="en"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div style={{ fontWeight: 800, fontSize: "0.84rem", color: "#0369A1", marginTop: 4 }}>
+                                  {enT.secFamily}
+                                </div>
+                                <div className="mat-bilingual-subgrid">
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("fatherName", enT.lblFatherName, "en")}</label>
+                                    <input
+                                      className="mat-input"
+                                      value={form.fatherName}
+                                      onChange={(e) => setForm({ ...form, fatherName: e.target.value })}
+                                      placeholder={enT.phFatherName}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("motherName", enT.lblMotherName, "en")}</label>
+                                    <input
+                                      className="mat-input"
+                                      value={form.motherName}
+                                      onChange={(e) => setForm({ ...form, motherName: e.target.value })}
+                                      placeholder={enT.phMotherName}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("siblings", enT.lblSiblings, "en")}</label>
+                                    <input
+                                      className="mat-input"
+                                      value={form.siblings}
+                                      onChange={(e) => setForm({ ...form, siblings: e.target.value })}
+                                      placeholder={enT.phSiblings}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("managedBy", enT.lblManagedBy, "en")}</label>
+                                    <MasterSelectInput
+                                      value={form.managedBy}
+                                      onChange={(val) => setForm({ ...form, managedBy: val })}
+                                      options={activeMasterData.managedBys}
+                                      placeholder={enT.lblManagedBy}
+                                      allowOther={Boolean(activeFieldConfig?.managedBy?.allowOther)}
+                                      lang="en"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("mobile", enT.lblMobile, "en")}</label>
+                                    <input
+                                      type="tel"
+                                      className="mat-input"
+                                      required
+                                      value={form.mobile}
+                                      onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+                                      placeholder={enT.phMobile}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("email", enT.lblEmail, "en")}</label>
+                                    <input
+                                      type="email"
+                                      className="mat-input"
+                                      value={form.email}
+                                      onChange={(e) => setForm({ ...form, email: e.target.value })}
+                                      placeholder={enT.phEmail}
+                                    />
+                                  </div>
+                                </div>
+                                <div className="mat-field">
+                                  <label className="mat-label">{enT.lblNotes}</label>
+                                  <textarea
+                                    rows={2}
+                                    className="mat-textarea"
+                                    value={form.notes}
+                                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                                    placeholder={enT.phNotes}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* RIGHT PANEL: GUJARATI */}
+                            <div className="mat-bilingual-pane gu">
+                              <div className="mat-bilingual-pane-head">
+                                <span>🇮🇳 ગુજરાતી બાયોડેટા ફોર્મ</span>
+                                <span style={{ fontSize: "0.72rem", fontWeight: 600 }}>જમણી બાજુ (ગુજરાતી)</span>
+                              </div>
+                              <div className="mat-bilingual-pane-body">
+                                <div style={{ fontWeight: 800, fontSize: "0.84rem", color: "#B45309" }}>
+                                  {guT.secPersonal}
+                                </div>
+                                <div className="mat-bilingual-subgrid">
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("fullName", guT.lblFullName, "gu")}</label>
+                                    <input
+                                      className="mat-input"
+                                      value={guVal("fullName")}
+                                      onChange={(e) => setGuField("fullName", e.target.value)}
+                                      placeholder={guT.phFullName}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("surname", guT.lblSurname, "gu")}</label>
+                                    <MasterSelectInput
+                                      value={form.surname}
+                                      onChange={(val) => handleMasterFieldSelect("surname", "surnames", val)}
+                                      options={activeMasterData.surnames}
+                                      placeholder={guT.surname}
+                                      allowOther={Boolean(activeFieldConfig?.surname?.allowOther)}
+                                      lang="gu"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("gender", guT.lblGender, "gu")}</label>
+                                    <select
+                                      className="mat-select"
+                                      value={form.gender}
+                                      onChange={(e) => setForm({ ...form, gender: e.target.value })}
+                                    >
+                                      <option value="Male">{guT.genderMale}</option>
+                                      <option value="Female">{guT.genderFemale}</option>
+                                    </select>
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("dob", guT.lblDob, "gu")}</label>
+                                    <input
+                                      type="date"
+                                      className="mat-input"
+                                      value={form.dob}
+                                      onChange={(e) => setForm({ ...form, dob: e.target.value })}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("height", guT.lblHeight, "gu")}</label>
+                                    <MasterSelectInput
+                                      value={form.height}
+                                      onChange={(val) => setForm({ ...form, height: val })}
+                                      options={activeMasterData.heights}
+                                      placeholder={guT.height}
+                                      allowOther={Boolean(activeFieldConfig?.height?.allowOther)}
+                                      lang="gu"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("maritalStatus", guT.lblMarital, "gu")}</label>
+                                    <MasterSelectInput
+                                      value={form.maritalStatus}
+                                      onChange={(val) => setForm({ ...form, maritalStatus: val })}
+                                      options={activeMasterData.maritalStatuses}
+                                      placeholder={guT.maritalStatus}
+                                      allowOther={Boolean(activeFieldConfig?.maritalStatus?.allowOther)}
+                                      lang="gu"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("diet", guT.lblDiet, "gu")}</label>
+                                    <MasterSelectInput
+                                      value={form.diet}
+                                      onChange={(val) => setForm({ ...form, diet: val })}
+                                      options={activeMasterData.diets}
+                                      placeholder={guT.lblDiet}
+                                      allowOther={Boolean(activeFieldConfig?.diet?.allowOther)}
+                                      lang="gu"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("photo", guT.lblPhoto, "gu")}</label>
+                                    <input type="file" accept="image/*" className="mat-input" onChange={handlePhotoUpload} />
+                                  </div>
+                                </div>
+
+                                <div style={{ fontWeight: 800, fontSize: "0.84rem", color: "#B45309", marginTop: 4 }}>
+                                  {guT.secCommunity}
+                                </div>
+                                <div className="mat-bilingual-subgrid">
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("nativeVillage", guT.lblNativeVillage, "gu")}</label>
+                                    <MasterSelectInput
+                                      value={form.nativeVillage}
+                                      onChange={(val) => handleMasterFieldSelect("nativeVillage", "nativeVillages", val)}
+                                      options={activeMasterData.nativeVillages}
+                                      placeholder={guT.nativeVillage}
+                                      allowOther={Boolean(activeFieldConfig?.nativeVillage?.allowOther)}
+                                      lang="gu"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("mosal", guT.lblMosal, "gu")}</label>
+                                    <input
+                                      className="mat-input"
+                                      value={guVal("mosal")}
+                                      onChange={(e) => setGuField("mosal", e.target.value)}
+                                      placeholder={guT.phMosal}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("gotra", guT.lblGotra, "gu")}</label>
+                                    <MasterSelectInput
+                                      value={form.gotra}
+                                      onChange={(val) => handleMasterFieldSelect("gotra", "gotras", val)}
+                                      options={activeMasterData.gotras}
+                                      placeholder={guT.lblGotra}
+                                      allowOther={Boolean(activeFieldConfig?.gotra?.allowOther)}
+                                      lang="gu"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("city", guT.lblCity, "gu")}</label>
+                                    <MasterSelectInput
+                                      value={form.city}
+                                      onChange={(val) => handleMasterFieldSelect("city", "cities", val)}
+                                      options={activeMasterData.cities}
+                                      placeholder={guT.city}
+                                      allowOther={Boolean(activeFieldConfig?.city?.allowOther)}
+                                      lang="gu"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div style={{ fontWeight: 800, fontSize: "0.84rem", color: "#B45309", marginTop: 4 }}>
+                                  {guT.secCareer}
+                                </div>
+                                <div className="mat-bilingual-subgrid">
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("education", guT.lblEducation, "gu")}</label>
+                                    <MasterSelectInput
+                                      value={form.education}
+                                      onChange={(val) => handleMasterFieldSelect("education", "educations", val)}
+                                      options={activeMasterData.educations}
+                                      placeholder={guT.education}
+                                      allowOther={Boolean(activeFieldConfig?.education?.allowOther)}
+                                      lang="gu"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("occupation", guT.lblOccupation, "gu")}</label>
+                                    <MasterSelectInput
+                                      value={form.occupation}
+                                      onChange={(val) => handleMasterFieldSelect("occupation", "occupations", val)}
+                                      options={activeMasterData.occupations}
+                                      placeholder={guT.occupation}
+                                      allowOther={Boolean(activeFieldConfig?.occupation?.allowOther)}
+                                      lang="gu"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("company", guT.lblCompany, "gu")}</label>
+                                    <input
+                                      className="mat-input"
+                                      value={guVal("company")}
+                                      onChange={(e) => setGuField("company", e.target.value)}
+                                      placeholder={guT.phCompany}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("income", guT.lblIncome, "gu")}</label>
+                                    <MasterSelectInput
+                                      value={form.income}
+                                      onChange={(val) => setForm({ ...form, income: val })}
+                                      options={activeMasterData.incomes}
+                                      placeholder={guT.lblIncome}
+                                      allowOther={Boolean(activeFieldConfig?.income?.allowOther)}
+                                      lang="gu"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div style={{ fontWeight: 800, fontSize: "0.84rem", color: "#B45309", marginTop: 4 }}>
+                                  {guT.secFamily}
+                                </div>
+                                <div className="mat-bilingual-subgrid">
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("fatherName", guT.lblFatherName, "gu")}</label>
+                                    <input
+                                      className="mat-input"
+                                      value={guVal("fatherName")}
+                                      onChange={(e) => setGuField("fatherName", e.target.value)}
+                                      placeholder={guT.phFatherName}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("motherName", guT.lblMotherName, "gu")}</label>
+                                    <input
+                                      className="mat-input"
+                                      value={guVal("motherName")}
+                                      onChange={(e) => setGuField("motherName", e.target.value)}
+                                      placeholder={guT.phMotherName}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("siblings", guT.lblSiblings, "gu")}</label>
+                                    <input
+                                      className="mat-input"
+                                      value={guVal("siblings")}
+                                      onChange={(e) => setGuField("siblings", e.target.value)}
+                                      placeholder={guT.phSiblings}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("managedBy", guT.lblManagedBy, "gu")}</label>
+                                    <MasterSelectInput
+                                      value={form.managedBy}
+                                      onChange={(val) => setForm({ ...form, managedBy: val })}
+                                      options={activeMasterData.managedBys}
+                                      placeholder={guT.lblManagedBy}
+                                      allowOther={Boolean(activeFieldConfig?.managedBy?.allowOther)}
+                                      lang="gu"
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("mobile", guT.lblMobile, "gu")}</label>
+                                    <input
+                                      type="tel"
+                                      className="mat-input"
+                                      value={form.mobile}
+                                      onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+                                      placeholder={guT.phMobile}
+                                    />
+                                  </div>
+                                  <div className="mat-field">
+                                    <label className="mat-label">{getBuiltInLabel("email", guT.lblEmail, "gu")}</label>
+                                    <input
+                                      type="email"
+                                      className="mat-input"
+                                      value={form.email}
+                                      onChange={(e) => setForm({ ...form, email: e.target.value })}
+                                      placeholder={guT.phEmail}
+                                    />
+                                  </div>
+                                </div>
+                                <div className="mat-field">
+                                  <label className="mat-label">{guT.lblNotes}</label>
+                                  <textarea
+                                    rows={2}
+                                    className="mat-textarea"
+                                    value={guVal("notes")}
+                                    onChange={(e) => setGuField("notes", e.target.value)}
+                                    placeholder={guT.phNotes}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()
+                    ) : (
+                    /* Unified Built-In Field Nodes Map (enables cross-section drag & drop for ALL fields!) */
+                    (() => {
                       const allBuiltInNodes = {
                         fullName: (
                           <div className="mat-field">
@@ -6181,8 +7205,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           </div>
                         </>
                       );
-                    })()}
-                    {store.settings.isPaidMode ? (
+                    })())}
+                    {formViewMode !== "labels" && (store.settings.isPaidMode ? (
                       <div
                         style={{
                           background: "#FFF7ED",
@@ -6240,9 +7264,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                       >
                         ✨ {t.freeBadge}
                       </div>
-                    )}
+                    ))}
 
-                    {formError && (
+                    {formViewMode !== "labels" && formError && (
                       <div
                         style={{
                           background: "#FEF2F2",
@@ -6260,13 +7284,15 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                       </div>
                     )}
 
-                    <button type="submit" className="mat-btn mat-btn-primary" disabled={saving}>
-                      {saving
-                        ? t.submitting
-                        : editingProfileId
-                        ? `💾 ${t.saveChanges}`
-                        : `✅ ${t.submitBiodata}`}
-                    </button>
+                    {formViewMode !== "labels" && (
+                      <button type="submit" className="mat-btn mat-btn-primary" disabled={saving}>
+                        {saving
+                          ? t.submitting
+                          : editingProfileId
+                          ? `💾 ${t.saveChanges}`
+                          : `✅ ${t.submitBiodata}`}
+                      </button>
+                    )}
                   </form>
                 )}
               </div>
