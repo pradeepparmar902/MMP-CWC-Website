@@ -96,6 +96,46 @@ const EMPTY_FORM = {
   customFields: {}
 };
 
+const GU_OPTION_LABELS = {
+  // Marital Status
+  "Never Married": "અપરિણીત",
+  "Divorced": "છૂટાછેડા લીધેલ",
+  "Widowed": "વિધુર / વિધવા",
+  "Awaiting Divorce": "છૂટાછેડા પ્રક્રિયામાં",
+  // Diet
+  "Vegetarian": "શાકાહારી",
+  "Jain": "જૈન",
+  "Eggetarian": "ઈંડાહારી",
+  "Non-Vegetarian": "માંસાહારી",
+  // Managed By
+  "Parent": "માતા-પિતા",
+  "Self": "પોતે",
+  "Sibling": "ભાઈ / બહેન",
+  "Relative": "સંબંધી"
+};
+
+const GU_SUBFIELD_LABELS = {
+  "name": "નામ",
+  "first name": "પ્રથમ નામ",
+  "middle name": "મધ્યમ નામ",
+  "father name": "પિતાનું નામ",
+  "father's name": "પિતાનું નામ",
+  "husband/father name": "પતિ / પિતાનું નામ",
+  "husband name": "પતિનું નામ",
+  "mother name": "માતાનું નામ",
+  "surname": "અટક",
+  "last name": "અટક"
+};
+
+const getSubFieldDisplayLabel = (subCfg, lang = "en") => {
+  if (lang === "gu") {
+    if (subCfg?.labelGu && String(subCfg.labelGu).trim()) return String(subCfg.labelGu).trim();
+    const key = String(subCfg?.label || "").trim().toLowerCase();
+    if (GU_SUBFIELD_LABELS[key]) return GU_SUBFIELD_LABELS[key];
+  }
+  return subCfg?.label || "";
+};
+
 // Reusable Master-Data-powered Dropdown with optional Admin-controlled "Other" free-text input
 function MasterSelectInput({
   value,
@@ -103,7 +143,9 @@ function MasterSelectInput({
   options = [],
   required = false,
   placeholder = "Select...",
-  allowOther = false
+  allowOther = false,
+  lang = "en",
+  optionLabels = null
 }) {
   const list = Array.isArray(options) ? options : [];
   const rawVal = String(value || "");
@@ -117,6 +159,14 @@ function MasterSelectInput({
   }, [allowOther, otherSelected]);
 
   const showFreeBox = allowOther && (otherSelected || (!isInList && cleanVal !== ""));
+  const tr = MATRIMONY_TRANSLATIONS[lang] || MATRIMONY_TRANSLATIONS.en;
+  const displayOption = (opt) => {
+    if (lang === "gu") {
+      if (optionLabels && optionLabels[opt]) return optionLabels[opt];
+      if (GU_OPTION_LABELS[opt]) return GU_OPTION_LABELS[opt];
+    }
+    return opt;
+  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -137,11 +187,11 @@ function MasterSelectInput({
         <option value="">-- {placeholder} --</option>
         {list.map((opt) => (
           <option key={opt} value={opt}>
-            {opt}
+            {displayOption(opt)}
           </option>
         ))}
-        {!allowOther && !isInList && cleanVal && <option value={rawVal}>{rawVal}</option>}
-        {allowOther && <option value="__OTHER__">Other</option>}
+        {!allowOther && !isInList && cleanVal && <option value={rawVal}>{displayOption(rawVal)}</option>}
+        {allowOther && <option value="__OTHER__">{tr.otherOption || "Other"}</option>}
       </select>
       {showFreeBox && (
         <div>
@@ -150,10 +200,10 @@ function MasterSelectInput({
             required={required}
             value={rawVal.replace(/\s*\*$/, "")}
             onChange={(e) => onChange(e.target.value)}
-            placeholder={`Enter other ${placeholder.toLowerCase()}...`}
+            placeholder={`${tr.phOtherPrefix || "Enter other"} ${placeholder.toLowerCase()}...`}
           />
           <div style={{ fontSize: "0.7rem", color: "#92400E", marginTop: 3, fontWeight: 600 }}>
-            * Custom &quot;Other&quot; entry will be saved with a <strong>*</strong> mark
+            {tr.otherSavedHint || '* Custom "Other" entry will be saved with a * mark'}
           </div>
         </div>
       )}
@@ -162,9 +212,9 @@ function MasterSelectInput({
 }
 
 const DEFAULT_COMPOSITE_SUBFIELDS = [
-  { label: "Name", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false, hidden: false, syncToField: "" },
-  { label: "Father Name", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false, hidden: false, syncToField: "" },
-  { label: "Surname", type: "dropdown", masterKey: "surnames", supportTableId: "", sourceColumn: "", options: [], allowOther: true, hidden: false, syncToField: "" }
+  { label: "Name", labelGu: "નામ", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false, hidden: false, syncToField: "" },
+  { label: "Father Name", labelGu: "પિતાનું નામ", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false, hidden: false, syncToField: "" },
+  { label: "Surname", labelGu: "અટક", type: "dropdown", masterKey: "surnames", supportTableId: "", sourceColumn: "", options: [], allowOther: true, hidden: false, syncToField: "" }
 ];
 
 const normalizeCompositeSubFields = (rawList) => {
@@ -175,6 +225,7 @@ const normalizeCompositeSubFields = (rawList) => {
     if (typeof item === "string") {
       return {
         label: item.trim() || `Part ${idx + 1}`,
+        labelGu: "",
         type: "text",
         masterKey: "",
         supportTableId: "",
@@ -187,6 +238,7 @@ const normalizeCompositeSubFields = (rawList) => {
     }
     return {
       label: String(item?.label || "").trim() || `Part ${idx + 1}`,
+      labelGu: String(item?.labelGu || "").trim(),
       type: item?.type === "dropdown" ? "dropdown" : "text",
       masterKey: item?.masterKey || "",
       supportTableId: item?.supportTableId || "",
@@ -208,7 +260,8 @@ function CompositeSubFieldsInput({
   separator = " ",
   autoTitleCase = true,
   required = false,
-  resolveSubFieldOptions
+  resolveSubFieldOptions,
+  lang = "en"
 }) {
   const allItems = normalizeCompositeSubFields(subFields);
   const visibleOnly = allItems.filter((it) => !it.hidden);
@@ -326,10 +379,11 @@ function CompositeSubFieldsInput({
             subCfg.type === "dropdown" && typeof resolveSubFieldOptions === "function"
               ? resolveSubFieldOptions(subCfg)
               : subCfg.options || [];
+          const subDisplayLabel = getSubFieldDisplayLabel(subCfg, lang);
           return (
             <div key={`${subCfg.label}_${idx}`} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
               <span style={{ fontSize: "0.7rem", fontWeight: 600, color: "#475569" }}>
-                {subCfg.label} {required ? "*" : ""}
+                {subDisplayLabel} {required ? "*" : ""}
               </span>
               {subCfg.type === "dropdown" ? (
                 <MasterSelectInput
@@ -337,15 +391,16 @@ function CompositeSubFieldsInput({
                   onChange={(nextVal) => handlePartChange(idx, nextVal)}
                   options={opts}
                   required={required}
-                  placeholder={subCfg.label}
+                  placeholder={subDisplayLabel}
                   allowOther={Boolean(subCfg.allowOther)}
+                  lang={lang}
                 />
               ) : (
                 <input
                   type="text"
                   className="mat-input"
                   required={required}
-                  placeholder={subCfg.label}
+                  placeholder={subDisplayLabel}
                   value={parts[idx] || ""}
                   onChange={(e) => handlePartChange(idx, e.target.value)}
                   onBlur={() => handlePartBlur(idx)}
@@ -367,21 +422,49 @@ function CompositeSubFieldsInput({
             fontWeight: 600
           }}
         >
-          ✓ Saved as: <strong>{combinedPreview}</strong>
+          ✓ {(MATRIMONY_TRANSLATIONS[lang] || MATRIMONY_TRANSLATIONS.en).savedAs || "Saved as:"}{" "}
+          <strong>{combinedPreview}</strong>
         </div>
       )}
     </div>
   );
 }
 
-export default function MatrimonyPage({ onBack }) {
+export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) {
   const [lang, setLang] = useState(() => {
+    if (propLang === "gu" || propLang === "en") return propLang;
     try {
-      return localStorage.getItem("matrimony_lang") || "en";
+      return (
+        localStorage.getItem("community_portal_lang") ||
+        localStorage.getItem("matrimony_lang") ||
+        "en"
+      );
     } catch {
       return "en";
     }
   });
+
+  useEffect(() => {
+    if (propLang === "gu" || propLang === "en") {
+      setLang(propLang);
+    }
+  }, [propLang]);
+
+  const handleSetLang = (nextLang) => {
+    const resolved = nextLang === "gu" ? "gu" : "en";
+    if (resolved === lang) return;
+    setLang(resolved);
+    try {
+      localStorage.setItem("matrimony_lang", resolved);
+      localStorage.setItem("community_portal_lang", resolved);
+    } catch {}
+    if (typeof onToggleLang === "function" && propLang !== resolved) {
+      onToggleLang();
+    }
+  };
+
+  const handleToggleLanguage = () => handleSetLang(lang === "en" ? "gu" : "en");
+
   const t = MATRIMONY_TRANSLATIONS[lang] || MATRIMONY_TRANSLATIONS.en;
 
   const [store, setStore] = useState(DEFAULT_MATRIMONY_DATA);
@@ -2136,6 +2219,7 @@ export default function MatrimonyPage({ onBack }) {
               autoTitleCase={cf.autoTitleCase !== false}
               required={Boolean(cf.required)}
               resolveSubFieldOptions={getCustomFieldOptions}
+              lang={lang}
             />
           </div>
         );
@@ -2190,6 +2274,7 @@ export default function MatrimonyPage({ onBack }) {
               required={cf.required}
               placeholder={cf.placeholder || lbl}
               allowOther={Boolean(cf.allowOther)}
+              lang={lang}
             />
             {linkedTable && secondaryCols.length > 0 && val && cf.showExtractedOnForm && (
               <div
@@ -2369,9 +2454,11 @@ export default function MatrimonyPage({ onBack }) {
   const getBuiltInLabel = (fieldKey, fallbackLabel) => {
     const cfg = activeFieldConfig?.[fieldKey];
     if (cfg) {
-      if (lang === "gu" && cfg.labelGu) return cfg.labelGu;
-      if (lang === "en" && cfg.labelEn) return cfg.labelEn;
-      if (cfg.labelEn) return cfg.labelEn;
+      if (lang === "gu") {
+        if (cfg.labelGu && String(cfg.labelGu).trim()) return cfg.labelGu;
+        return fallbackLabel;
+      }
+      if (cfg.labelEn && String(cfg.labelEn).trim()) return cfg.labelEn;
     }
     return fallbackLabel;
   };
@@ -3067,6 +3154,7 @@ export default function MatrimonyPage({ onBack }) {
           );
           return {
             label: String(sf.label || "").trim() || `Part ${idx + 1}`,
+            labelGu: String(sf.labelGu || "").trim(),
             type: isDd ? "dropdown" : "text",
             masterKey: isDd && !sf.supportTableId ? sf.masterKey || "" : "",
             supportTableId: isDd ? sf.supportTableId || "" : "",
@@ -3581,6 +3669,7 @@ export default function MatrimonyPage({ onBack }) {
             autoTitleCase={cfg.autoTitleCase !== false}
             required={req}
             resolveSubFieldOptions={getCustomFieldOptions}
+            lang={lang}
           />
         </div>
       );
@@ -4287,6 +4376,17 @@ export default function MatrimonyPage({ onBack }) {
             </div>
           </div>
 
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+            <button
+              type="button"
+              className="mat-header-menu-trigger"
+              onClick={handleToggleLanguage}
+              title={lang === "en" ? "Switch to Gujarati (ગુજરાતી)" : "Switch to English"}
+              style={{ padding: "7px 11px", fontSize: "0.8rem" }}
+            >
+              <span>🌐 {t.langToggle}</span>
+            </button>
+
           <div className="mat-header-menu-wrap">
             <button
               type="button"
@@ -4362,7 +4462,7 @@ export default function MatrimonyPage({ onBack }) {
                     type="button"
                     className="mat-header-menu-item"
                     onClick={() => {
-                      setLang((prev) => (prev === "en" ? "gu" : "en"));
+                      handleToggleLanguage();
                       setHeaderMenuOpen(false);
                     }}
                   >
@@ -4444,6 +4544,7 @@ export default function MatrimonyPage({ onBack }) {
                 </div>
               </>
             )}
+          </div>
           </div>
         </div>
       </header>
@@ -5372,6 +5473,48 @@ export default function MatrimonyPage({ onBack }) {
                         📝 {editingProfileId ? `${t.edit}: ${editingProfileId}` : t.regFormTitle}
                       </span>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                        <div
+                          role="group"
+                          aria-label="Form Language"
+                          style={{
+                            display: "inline-flex",
+                            border: "1px solid #CBD5E1",
+                            borderRadius: 8,
+                            overflow: "hidden",
+                            background: "#F8FAFC"
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleSetLang("en")}
+                            style={{
+                              border: "none",
+                              padding: "4px 10px",
+                              fontSize: "0.75rem",
+                              fontWeight: 700,
+                              cursor: "pointer",
+                              background: lang === "en" ? "#0D4B5E" : "transparent",
+                              color: lang === "en" ? "#FFFFFF" : "#334155"
+                            }}
+                          >
+                            English
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSetLang("gu")}
+                            style={{
+                              border: "none",
+                              padding: "4px 10px",
+                              fontSize: "0.75rem",
+                              fontWeight: 700,
+                              cursor: "pointer",
+                              background: lang === "gu" ? "#0D4B5E" : "transparent",
+                              color: lang === "gu" ? "#FFFFFF" : "#334155"
+                            }}
+                          >
+                            ગુજરાતી
+                          </button>
+                        </div>
                         {orderSavedMsg && (
                           <span style={{ fontSize: "0.78rem", color: "#15803D", fontWeight: 700 }}>
                             ✓ {orderSavedMsg}
@@ -5384,21 +5527,21 @@ export default function MatrimonyPage({ onBack }) {
                               className="mat-btn mat-btn-primary mat-btn-sm"
                               onClick={handleOpenAddFieldModal}
                             >
-                              + Add New Field
+                              {t.addNewField || "+ Add New Field"}
                             </button>
                             <button
                               type="button"
                               className="mat-btn mat-btn-outline mat-btn-sm"
                               onClick={handleOpenAddSectionModal}
                             >
-                              + Add Section
+                              {t.addSection || "+ Add Section"}
                             </button>
                             <button
                               type="button"
                               className="mat-btn mat-btn-teal mat-btn-sm"
                               onClick={handleToggleReorderMode}
                             >
-                              ⚙️ Edit / Reorder Fields
+                              ⚙️ {t.editReorderFields || "Edit / Reorder Fields"}
                             </button>
                           </>
                         )}
@@ -5410,7 +5553,7 @@ export default function MatrimonyPage({ onBack }) {
                               disabled={saving}
                               onClick={handleSaveFieldOrder}
                             >
-                              💾 Save Layout
+                              💾 {t.saveLayout || "Save Layout"}
                             </button>
                             <button
                               type="button"
@@ -5569,7 +5712,7 @@ export default function MatrimonyPage({ onBack }) {
                               required
                               value={form.fullName}
                               onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                              placeholder="e.g. Rohan Rameshbhai Parmar"
+                              placeholder={t.phFullName || "e.g. Rohan Rameshbhai Parmar"}
                             />
                           </div>
                         ),
@@ -5583,6 +5726,7 @@ export default function MatrimonyPage({ onBack }) {
                               options={activeMasterData.surnames}
                               placeholder={t.surname}
                               allowOther={Boolean(activeFieldConfig?.surname?.allowOther)}
+                              lang={lang}
                             />
                             {renderMasterLinkedPreview("surnames", form.surname)}
                           </div>
@@ -5627,6 +5771,7 @@ export default function MatrimonyPage({ onBack }) {
                               options={activeMasterData.heights}
                               placeholder={t.height}
                               allowOther={Boolean(activeFieldConfig?.height?.allowOther)}
+                              lang={lang}
                             />
                           </div>
                         ),
@@ -5640,6 +5785,7 @@ export default function MatrimonyPage({ onBack }) {
                               options={activeMasterData.maritalStatuses}
                               placeholder={t.maritalStatus}
                               allowOther={Boolean(activeFieldConfig?.maritalStatus?.allowOther)}
+                              lang={lang}
                             />
                           </div>
                         ),
@@ -5653,6 +5799,7 @@ export default function MatrimonyPage({ onBack }) {
                               options={activeMasterData.diets}
                               placeholder={t.lblDiet}
                               allowOther={Boolean(activeFieldConfig?.diet?.allowOther)}
+                              lang={lang}
                             />
                           </div>
                         ),
@@ -5668,7 +5815,7 @@ export default function MatrimonyPage({ onBack }) {
                                   className="mat-btn mat-btn-outline mat-btn-sm"
                                   onClick={() => setForm({ ...form, photo: "" })}
                                 >
-                                  Remove
+                                  {t.removePhoto || "Remove"}
                                 </button>
                               </div>
                             )}
@@ -5684,6 +5831,7 @@ export default function MatrimonyPage({ onBack }) {
                               options={activeMasterData.nativeVillages}
                               placeholder={t.nativeVillage}
                               allowOther={Boolean(activeFieldConfig?.nativeVillage?.allowOther)}
+                              lang={lang}
                             />
                             {renderMasterLinkedPreview("nativeVillages", form.nativeVillage)}
                           </div>
@@ -5696,6 +5844,7 @@ export default function MatrimonyPage({ onBack }) {
                               required={isBuiltInRequired("mosal", false)}
                               value={form.mosal}
                               onChange={(e) => setForm({ ...form, mosal: e.target.value })}
+                              placeholder={t.phMosal || ""}
                             />
                           </div>
                         ),
@@ -5709,6 +5858,7 @@ export default function MatrimonyPage({ onBack }) {
                               options={activeMasterData.gotras}
                               placeholder={t.lblGotra}
                               allowOther={Boolean(activeFieldConfig?.gotra?.allowOther)}
+                              lang={lang}
                             />
                             {renderMasterLinkedPreview("gotras", form.gotra)}
                           </div>
@@ -5723,6 +5873,7 @@ export default function MatrimonyPage({ onBack }) {
                               options={activeMasterData.cities}
                               placeholder={t.city}
                               allowOther={Boolean(activeFieldConfig?.city?.allowOther)}
+                              lang={lang}
                             />
                             {renderMasterLinkedPreview("cities", form.city)}
                           </div>
@@ -5749,6 +5900,7 @@ export default function MatrimonyPage({ onBack }) {
                               options={activeMasterData.educations}
                               placeholder={t.education}
                               allowOther={Boolean(activeFieldConfig?.education?.allowOther)}
+                              lang={lang}
                             />
                             {renderMasterLinkedPreview("educations", form.education)}
                           </div>
@@ -5763,6 +5915,7 @@ export default function MatrimonyPage({ onBack }) {
                               options={activeMasterData.occupations}
                               placeholder={t.occupation}
                               allowOther={Boolean(activeFieldConfig?.occupation?.allowOther)}
+                              lang={lang}
                             />
                             {renderMasterLinkedPreview("occupations", form.occupation)}
                           </div>
@@ -5775,6 +5928,7 @@ export default function MatrimonyPage({ onBack }) {
                               required={isBuiltInRequired("company", false)}
                               value={form.company}
                               onChange={(e) => setForm({ ...form, company: e.target.value })}
+                              placeholder={t.phCompany || ""}
                             />
                           </div>
                         ),
@@ -5788,6 +5942,7 @@ export default function MatrimonyPage({ onBack }) {
                               options={activeMasterData.incomes}
                               placeholder={t.lblIncome}
                               allowOther={Boolean(activeFieldConfig?.income?.allowOther)}
+                              lang={lang}
                             />
                           </div>
                         ),
@@ -5799,6 +5954,7 @@ export default function MatrimonyPage({ onBack }) {
                               required={isBuiltInRequired("fatherName", false)}
                               value={form.fatherName}
                               onChange={(e) => setForm({ ...form, fatherName: e.target.value })}
+                              placeholder={t.phFatherName || ""}
                             />
                           </div>
                         ),
@@ -5810,6 +5966,7 @@ export default function MatrimonyPage({ onBack }) {
                               required={isBuiltInRequired("motherName", false)}
                               value={form.motherName}
                               onChange={(e) => setForm({ ...form, motherName: e.target.value })}
+                              placeholder={t.phMotherName || ""}
                             />
                           </div>
                         ),
@@ -5821,7 +5978,7 @@ export default function MatrimonyPage({ onBack }) {
                               required={isBuiltInRequired("siblings", false)}
                               value={form.siblings}
                               onChange={(e) => setForm({ ...form, siblings: e.target.value })}
-                              placeholder="e.g. 1 Brother (Married), 1 Sister"
+                              placeholder={t.phSiblings || "e.g. 1 Brother (Married), 1 Sister"}
                             />
                           </div>
                         ),
@@ -5835,6 +5992,7 @@ export default function MatrimonyPage({ onBack }) {
                               options={activeMasterData.managedBys}
                               placeholder={t.lblManagedBy}
                               allowOther={Boolean(activeFieldConfig?.managedBy?.allowOther)}
+                              lang={lang}
                             />
                           </div>
                         ),
@@ -5847,7 +6005,7 @@ export default function MatrimonyPage({ onBack }) {
                               required
                               value={form.mobile}
                               onChange={(e) => setForm({ ...form, mobile: e.target.value })}
-                              placeholder="10-digit Mobile / WhatsApp"
+                              placeholder={t.phMobile || "10-digit Mobile / WhatsApp"}
                             />
                           </div>
                         ),
@@ -5860,6 +6018,7 @@ export default function MatrimonyPage({ onBack }) {
                               required={isBuiltInRequired("email", false)}
                               value={form.email}
                               onChange={(e) => setForm({ ...form, email: e.target.value })}
+                              placeholder={t.phEmail || ""}
                             />
                           </div>
                         )
@@ -5930,7 +6089,7 @@ export default function MatrimonyPage({ onBack }) {
                                         setSubmitCollapsedSections((prev) => ({ ...prev, [secId]: !prev[secId] }))
                                       }
                                     >
-                                      {isCollapsed ? "▸ Expand" : "▾ Collapse"}
+                                      {isCollapsed ? `▸ ${t.expand || "Expand"}` : `▾ ${t.collapse || "Collapse"}`}
                                     </button>
                                     {isAdmin && (
                                       <>
@@ -6012,6 +6171,7 @@ export default function MatrimonyPage({ onBack }) {
                               className="mat-textarea"
                               value={form.notes}
                               onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                              placeholder={t.phNotes || ""}
                             />
                           </div>
 
@@ -8464,14 +8624,14 @@ export default function MatrimonyPage({ onBack }) {
                               <div
                                 style={{
                                   display: "grid",
-                                  gridTemplateColumns: "minmax(120px, 1.2fr) minmax(110px, 0.9fr) auto",
+                                  gridTemplateColumns: "minmax(110px, 1fr) minmax(110px, 1fr) minmax(110px, 0.9fr) auto",
                                   gap: 8,
                                   alignItems: "end"
                                 }}
                               >
                                 <div className="mat-field">
                                   <label className="mat-label" style={{ fontSize: "0.72rem" }}>
-                                    Sub-Field #{idx + 1} Label *{" "}
+                                    Sub-Field #{idx + 1} (English) *{" "}
                                     {sf.hidden && (
                                       <span style={{ color: "#92400E", fontWeight: 700 }}>(Hidden)</span>
                                     )}
@@ -8482,6 +8642,18 @@ export default function MatrimonyPage({ onBack }) {
                                     placeholder={`e.g. ${idx === 0 ? "Name" : idx === 1 ? "Father Name" : "Surname"}`}
                                     value={sf.label}
                                     onChange={(e) => updateSubAt(idx, { label: e.target.value })}
+                                  />
+                                </div>
+                                <div className="mat-field">
+                                  <label className="mat-label" style={{ fontSize: "0.72rem" }}>
+                                    Sub-Field #{idx + 1} (ગુજરાતી)
+                                  </label>
+                                  <input
+                                    className="mat-input"
+                                    style={{ padding: "6px 8px", fontSize: "0.8rem" }}
+                                    placeholder={`દા.ત. ${idx === 0 ? "નામ" : idx === 1 ? "પિતાનું નામ" : "અટક"}`}
+                                    value={sf.labelGu || ""}
+                                    onChange={(e) => updateSubAt(idx, { labelGu: e.target.value })}
                                   />
                                 </div>
                                 <div className="mat-field">
