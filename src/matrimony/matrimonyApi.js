@@ -2062,6 +2062,32 @@ export const shareOrSendProposedMatchesPdf = async (
 
 const _matrimonyTranslateCache = new Map();
 
+const hasGujaratiChars = (str) => /[\u0A80-\u0AFF]/.test(String(str || ""));
+
+const transliterateEnToGu = async (text) => {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "";
+  try {
+    const out = await Promise.all(
+      words.map(async (w) => {
+        if (!/[a-zA-Z]/.test(w)) return w;
+        const url = `https://inputtools.google.com/request?text=${encodeURIComponent(
+          w
+        )}&itc=gu-t-i0-und&num=1&cp=0&cs=1&ie=utf-8&oe=utf-8`;
+        const res = await fetch(url);
+        if (!res.ok) return w;
+        const data = await res.json();
+        const candidate = data?.[1]?.[0]?.[1]?.[0];
+        return candidate || w;
+      })
+    );
+    const joined = out.join(" ").trim();
+    return hasGujaratiChars(joined) ? joined : "";
+  } catch {
+    return "";
+  }
+};
+
 export const translateMatrimonyText = async (text, targetLang = "gu", sourceLang = "auto") => {
   const clean = String(text || "").trim();
   if (!clean) return "";
@@ -2071,15 +2097,52 @@ export const translateMatrimonyText = async (text, targetLang = "gu", sourceLang
   if (_matrimonyTranslateCache.has(cacheKey)) {
     return _matrimonyTranslateCache.get(cacheKey);
   }
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(
-    clean
-  )}`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("Translation service unavailable.");
-  const data = await res.json();
-  const translated = Array.isArray(data?.[0])
-    ? data[0].map((seg) => (Array.isArray(seg) ? seg[0] || "" : "")).join("").trim()
-    : "";
+
+  let translated = "";
+
+  // Tier 1: Google Translate endpoint
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(
+      clean
+    )}`;
+    const res = await fetch(url);
+    if (res.ok) {
+      const data = await res.json();
+      translated = Array.isArray(data?.[0])
+        ? data[0].map((seg) => (Array.isArray(seg) ? seg[0] || "" : "")).join("").trim()
+        : "";
+    }
+  } catch {
+    // fall through to Tier 2/3
+  }
+
+  // Tier 2: For EN -> GU, if Google Translate failed OR returned untranslated English proper name (e.g. "Pradeep"),
+  // use Google Input Tools Gujarati transliteration
+  if (tl === "gu" && (!translated || !hasGujaratiChars(translated))) {
+    const translit = await transliterateEnToGu(clean);
+    if (translit) translated = translit;
+  }
+
+  // Tier 3: MyMemory free fallback API
+  if (!translated || (tl === "gu" && !hasGujaratiChars(translated))) {
+    try {
+      const mmSl = sl === "auto" ? (tl === "gu" ? "en" : "gu") : sl;
+      const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
+        clean
+      )}&langpair=${mmSl}|${tl}`;
+      const mmRes = await fetch(mmUrl);
+      if (mmRes.ok) {
+        const mmData = await mmRes.json();
+        const candidate = String(mmData?.responseData?.translatedText || "").trim();
+        if (candidate && candidate.toLowerCase() !== clean.toLowerCase()) {
+          translated = candidate;
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   if (translated) {
     if (_matrimonyTranslateCache.size > 400) _matrimonyTranslateCache.clear();
     _matrimonyTranslateCache.set(cacheKey, translated);

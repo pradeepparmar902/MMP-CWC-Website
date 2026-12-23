@@ -7085,11 +7085,69 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                 : isPrimaryBox
                                 ? "🇮🇳 ગુજરાતી (મુખ્ય ભાષા)"
                                 : "🇮🇳 ગુજરાતી (ઓટો — સુધારી શકાય)";
+                            const triggerManualTranslate = () => {
+                              const srcSide = side === "en" ? "gu" : "en";
+                              const srcVal = srcSide === "en" ? form[fieldKey] || "" : guVal(fieldKey);
+                              if (!String(srcVal).trim()) return;
+                              const dir = srcSide === "en" ? "enToGu" : "guToEn";
+                              scheduleAutoTranslate(`split_${fieldKey}`, srcVal, dir, (translated) => {
+                                if (srcSide === "en") {
+                                  setForm((prev) => ({
+                                    ...prev,
+                                    guFields: { ...(prev.guFields || {}), [fieldKey]: translated }
+                                  }));
+                                } else {
+                                  setForm((prev) => ({ ...prev, [fieldKey]: translated }));
+                                }
+                              });
+                            };
+                            const handleBlurEnsureTranslate = () => {
+                              if (!isPrimaryBox || !autoTranslateEnabled) return;
+                              const curPrimary = side === "en" ? form[fieldKey] || "" : guVal(fieldKey);
+                              const curOther = side === "en" ? guVal(fieldKey) : form[fieldKey] || "";
+                              if (String(curPrimary).trim() && !String(curOther).trim()) {
+                                const dir = side === "en" ? "enToGu" : "guToEn";
+                                scheduleAutoTranslate(`split_${fieldKey}`, curPrimary, dir, (translated) => {
+                                  if (side === "en") {
+                                    setForm((prev) => ({
+                                      ...prev,
+                                      guFields: { ...(prev.guFields || {}), [fieldKey]: translated }
+                                    }));
+                                  } else {
+                                    setForm((prev) => ({ ...prev, [fieldKey]: translated }));
+                                  }
+                                });
+                              }
+                            };
                             return (
                               <div className={`mat-bf-lang-box ${isPrimaryBox ? "primary" : "secondary"}`}>
                                 <div className={`mat-bf-lang-tag ${isPrimaryBox ? "primary" : "secondary"}`}>
                                   <span>{tagText}</span>
-                                  {!isPrimaryBox && isBusy && <span>⏳ Translating...</span>}
+                                  {!isPrimaryBox && (
+                                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                                      {isBusy ? (
+                                        <span>⏳</span>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={triggerManualTranslate}
+                                          title="Translate now"
+                                          style={{
+                                            border: "1px solid #F59E0B",
+                                            background: "#FEF3C7",
+                                            color: "#92400E",
+                                            borderRadius: 6,
+                                            padding: "1px 6px",
+                                            fontSize: "0.68rem",
+                                            fontWeight: 700,
+                                            cursor: "pointer"
+                                          }}
+                                        >
+                                          🌐 Translate
+                                        </button>
+                                      )}
+                                    </span>
+                                  )}
                                 </div>
                                 {multiline ? (
                                   <textarea
@@ -7097,6 +7155,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     className="mat-textarea"
                                     value={val}
                                     onChange={(e) => handlePairedChange(fieldKey, side, e.target.value)}
+                                    onBlur={handleBlurEnsureTranslate}
                                     placeholder={ph}
                                   />
                                 ) : (
@@ -7105,6 +7164,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     required={required && side === "en"}
                                     value={val}
                                     onChange={(e) => handlePairedChange(fieldKey, side, e.target.value)}
+                                    onBlur={handleBlurEnsureTranslate}
                                     placeholder={ph}
                                   />
                                 )}
