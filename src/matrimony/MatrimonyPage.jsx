@@ -62,7 +62,7 @@ const DEFAULT_MENU_ORDER = [
 
 const DEFAULT_SECTION_FIELD_ORDER = {
   personal: ["fullName", "surname", "gender", "dob", "height", "maritalStatus", "diet", "photo"],
-  community: ["nativeVillage", "mosal", "gotra", "city", "isNri"],
+  community: ["nativeVillage", "mosalSurname", "mosalVillage", "gotra", "city", "isNri"],
   career: ["education", "occupation", "company", "income"],
   family: ["fatherName", "motherName", "siblings", "managedBy", "mobile", "email"],
   extra: []
@@ -79,6 +79,8 @@ const EMPTY_FORM = {
   photo: "",
   nativeVillage: "",
   mosal: "",
+  mosalSurname: "",
+  mosalVillage: "",
   gotra: "",
   city: "",
   isNri: false,
@@ -1513,6 +1515,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       diet: getBuiltInLabel("diet", t.lblDiet),
       photo: getBuiltInLabel("photo", t.lblPhoto),
       nativeVillage: getBuiltInLabel("nativeVillage", t.lblNativeVillage),
+      mosalSurname: getBuiltInLabel("mosalSurname", t.lblMosalSurname),
+      mosalVillage: getBuiltInLabel("mosalVillage", t.lblMosalVillage),
       mosal: getBuiltInLabel("mosal", t.lblMosal),
       gotra: getBuiltInLabel("gotra", t.lblGotra),
       city: getBuiltInLabel("city", t.lblCity),
@@ -2045,11 +2049,41 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     }
   };
 
+  const parseLegacyMosal = (mosalStr = "") => {
+    const raw = String(mosalStr || "").trim();
+    if (!raw) return { mosalSurname: "", mosalVillage: "" };
+    const m = raw.match(/^([^(]+?)\s*\(([^)]+)\)$/);
+    if (m) return { mosalSurname: m[1].trim(), mosalVillage: m[2].trim() };
+    return { mosalSurname: raw, mosalVillage: "" };
+  };
+
+  const formatCombinedMosal = (ms = "", mv = "") => {
+    const s = String(ms || "").trim();
+    const v = String(mv || "").trim();
+    if (s && v) return `${s} (${v})`;
+    return s || v || "";
+  };
+
+  const handleMosalPartChange = (partKey, nextVal) => {
+    setForm((prev) => {
+      const nextSurname = partKey === "mosalSurname" ? nextVal : prev.mosalSurname || "";
+      const nextVillage = partKey === "mosalVillage" ? nextVal : prev.mosalVillage || "";
+      return {
+        ...prev,
+        [partKey]: nextVal,
+        mosal: formatCombinedMosal(nextSurname, nextVillage)
+      };
+    });
+  };
+
   const handleStartEditProfile = (profile) => {
     if (!isAdmin || !profile) return;
+    const parsedLegacy = parseLegacyMosal(profile.mosal);
     setForm({
       ...EMPTY_FORM,
       ...profile,
+      mosalSurname: profile.mosalSurname || parsedLegacy.mosalSurname,
+      mosalVillage: profile.mosalVillage || parsedLegacy.mosalVillage,
       customFields: { ...(profile.customFields || {}) },
       guFields: { ...(profile.guFields || {}) }
     });
@@ -2551,7 +2585,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     { key: "diet", tKey: "lblDiet" },
     { key: "photo", tKey: "lblPhoto" },
     { key: "nativeVillage", tKey: "lblNativeVillage" },
-    { key: "mosal", tKey: "lblMosal" },
+    { key: "mosalSurname", tKey: "lblMosalSurname" },
+    { key: "mosalVillage", tKey: "lblMosalVillage" },
     { key: "gotra", tKey: "lblGotra" },
     { key: "city", tKey: "lblCity" },
     { key: "isNri", tKey: "lblNri" },
@@ -2875,6 +2910,15 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       const arr = Array.isArray(sourceOrderMap?.[sec]) ? sourceOrderMap[sec] : [];
       result[sec] = [];
       for (const k of arr) {
+        if (k === "mosal") {
+          for (const mk of ["mosalSurname", "mosalVillage"]) {
+            if (validSet.has(mk) && !placed.has(mk)) {
+              result[sec].push(mk);
+              placed.add(mk);
+            }
+          }
+          continue;
+        }
         if (validSet.has(k) && !placed.has(k)) {
           result[sec].push(k);
           placed.add(k);
@@ -3121,6 +3165,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         diet: "lblDiet",
         photo: "lblPhoto",
         nativeVillage: "lblNativeVillage",
+        mosalSurname: "lblMosalSurname",
+        mosalVillage: "lblMosalVillage",
         mosal: "lblMosal",
         gotra: "lblGotra",
         city: "lblCity",
@@ -3146,6 +3192,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         diet: "dropdown",
         photo: "file",
         nativeVillage: "dropdown",
+        mosalSurname: "dropdown",
+        mosalVillage: "dropdown",
         mosal: "text",
         gotra: "dropdown",
         city: "dropdown",
@@ -3244,7 +3292,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       const BUILTIN_T_KEY = {
         fullName: "lblFullName", surname: "lblSurname", gender: "lblGender", dob: "lblDob",
         height: "lblHeight", maritalStatus: "lblMarital", diet: "lblDiet", photo: "lblPhoto",
-        nativeVillage: "lblNativeVillage", mosal: "lblMosal", gotra: "lblGotra", city: "lblCity",
+        nativeVillage: "lblNativeVillage", mosalSurname: "lblMosalSurname", mosalVillage: "lblMosalVillage", mosal: "lblMosal", gotra: "lblGotra", city: "lblCity",
         isNri: "lblNri", education: "lblEducation", occupation: "lblOccupation", company: "lblCompany",
         income: "lblIncome", fatherName: "lblFatherName", motherName: "lblMotherName",
         siblings: "lblSiblings", managedBy: "lblManagedBy", mobile: "lblMobile", email: "lblEmail"
@@ -3252,7 +3300,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       const BUILTIN_DEFAULT_TYPE = {
         fullName: "text", surname: "dropdown", gender: "dropdown", dob: "date",
         height: "dropdown", maritalStatus: "dropdown", diet: "dropdown", photo: "file",
-        nativeVillage: "dropdown", mosal: "text", gotra: "dropdown", city: "dropdown",
+        nativeVillage: "dropdown", mosalSurname: "dropdown", mosalVillage: "dropdown", mosal: "text", gotra: "dropdown", city: "dropdown",
         isNri: "checkbox", education: "dropdown", occupation: "dropdown", company: "text",
         income: "dropdown", fatherName: "text", motherName: "text", siblings: "text",
         managedBy: "dropdown", mobile: "phone", email: "email"
@@ -3752,6 +3800,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     diet: t.lblDiet,
     photo: t.lblPhoto,
     nativeVillage: t.lblNativeVillage,
+    mosalSurname: t.lblMosalSurname,
+    mosalVillage: t.lblMosalVillage,
     mosal: t.lblMosal,
     gotra: t.lblGotra,
     city: t.lblCity,
@@ -6666,6 +6716,32 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   />
                                 </div>
                                 <div className="mat-field">
+                                  <label className="mat-label">{biLabel("mosalSurname", enT.lblMosalSurname, guT.lblMosalSurname)}</label>
+                                  <MasterSelectInput
+                                    value={form.mosalSurname}
+                                    onChange={(val) => handleMosalPartChange("mosalSurname", val)}
+                                    options={activeMasterData.surnames}
+                                    placeholder={isEnPrimary ? enT.mosalSurname : guT.mosalSurname}
+                                    allowOther={Boolean(activeFieldConfig?.mosalSurname?.allowOther)}
+                                    lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("surnames")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                  />
+                                </div>
+                                <div className="mat-field">
+                                  <label className="mat-label">{biLabel("mosalVillage", enT.lblMosalVillage, guT.lblMosalVillage)}</label>
+                                  <MasterSelectInput
+                                    value={form.mosalVillage}
+                                    onChange={(val) => handleMosalPartChange("mosalVillage", val)}
+                                    options={activeMasterData.nativeVillages}
+                                    placeholder={isEnPrimary ? enT.mosalVillage : guT.mosalVillage}
+                                    allowOther={Boolean(activeFieldConfig?.mosalVillage?.allowOther)}
+                                    lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("nativeVillages")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                  />
+                                </div>
+                                <div className="mat-field">
                                   <label className="mat-label">{biLabel("gotra", enT.lblGotra, guT.lblGotra)}</label>
                                   <MasterSelectInput
                                     value={form.gotra}
@@ -6692,7 +6768,6 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   />
                                 </div>
                               </div>
-                              {renderPairedTextField("mosal", enT.lblMosal, guT.lblMosal, enT.phMosal, guT.phMosal)}
                               <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: "0.84rem", fontWeight: 600 }}>
                                 <input
                                   type="checkbox"
@@ -6940,6 +7015,36 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               optionLabels={getMasterOptionLabels("nativeVillages")}
                             />
                             {renderMasterLinkedPreview("nativeVillages", form.nativeVillage)}
+                          </div>
+                        ),
+                        mosalSurname: (
+                          <div className="mat-field">
+                            <label className="mat-label">{getBuiltInLabel("mosalSurname", t.lblMosalSurname)}</label>
+                            <MasterSelectInput
+                              required={isBuiltInRequired("mosalSurname", false)}
+                              value={form.mosalSurname}
+                              onChange={(val) => handleMosalPartChange("mosalSurname", val)}
+                              options={activeMasterData.surnames}
+                              placeholder={t.mosalSurname || t.surname}
+                              allowOther={Boolean(activeFieldConfig?.mosalSurname?.allowOther)}
+                              lang={lang}
+                              optionLabels={getMasterOptionLabels("surnames")}
+                            />
+                          </div>
+                        ),
+                        mosalVillage: (
+                          <div className="mat-field">
+                            <label className="mat-label">{getBuiltInLabel("mosalVillage", t.lblMosalVillage)}</label>
+                            <MasterSelectInput
+                              required={isBuiltInRequired("mosalVillage", false)}
+                              value={form.mosalVillage}
+                              onChange={(val) => handleMosalPartChange("mosalVillage", val)}
+                              options={activeMasterData.nativeVillages}
+                              placeholder={t.mosalVillage || t.nativeVillage}
+                              allowOther={Boolean(activeFieldConfig?.mosalVillage?.allowOther)}
+                              lang={lang}
+                              optionLabels={getMasterOptionLabels("nativeVillages")}
+                            />
                           </div>
                         ),
                         mosal: (
