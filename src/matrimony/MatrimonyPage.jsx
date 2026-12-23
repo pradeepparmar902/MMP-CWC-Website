@@ -5376,35 +5376,6 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       </header>
 
       <main className="mat-container">
-        {isSignedInWithoutMatrimonyAdmin && (
-          <div
-            style={{
-              background: "#FEF3C7",
-              color: "#92400E",
-              border: "1px solid #FCD34D",
-              borderRadius: 10,
-              padding: "10px 14px",
-              marginBottom: 12,
-              fontSize: "0.84rem",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 10,
-              flexWrap: "wrap"
-            }}
-          >
-            <span>
-              🔒 Signed in as <strong>{adminAuth?.email}</strong>, but <strong>💍 Matrimony Admin</strong> access is not enabled yet. Ask Master Admin to enable it in <strong>Main Admin Panel → Access Control</strong>.
-            </span>
-            <button
-              type="button"
-              className="mat-btn mat-btn-outline mat-btn-sm"
-              onClick={handleAdminLogout}
-            >
-              Sign Out
-            </button>
-          </div>
-        )}
         {adminEditSavedMsg && (
           <div
             style={{
