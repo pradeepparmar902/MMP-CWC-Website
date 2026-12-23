@@ -249,6 +249,7 @@ export const DEFAULT_MATRIMONY_DATA = {
   formFieldConfig: {},
   profiles: [],
   contactRequests: [],
+  matchProposals: [],
   demoCleared: false,
   updatedAt: null
 };
@@ -961,6 +962,7 @@ export const loadMatrimonyData = async (idToken = "") => {
         formFieldConfig: parsed.formFieldConfig && typeof parsed.formFieldConfig === "object" ? parsed.formFieldConfig : {},
         profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
         contactRequests: Array.isArray(parsed.contactRequests) ? parsed.contactRequests : [],
+        matchProposals: Array.isArray(parsed.matchProposals) ? parsed.matchProposals : [],
         demoCleared: Boolean(parsed.demoCleared),
         updatedAt: parsed.updatedAt || null
       };
@@ -988,6 +990,7 @@ export const loadMatrimonyData = async (idToken = "") => {
       formFieldConfig: localData.formFieldConfig && typeof localData.formFieldConfig === "object" ? localData.formFieldConfig : {},
       profiles: Array.isArray(localData.profiles) ? localData.profiles : [],
       contactRequests: Array.isArray(localData.contactRequests) ? localData.contactRequests : [],
+      matchProposals: Array.isArray(localData.matchProposals) ? localData.matchProposals : [],
       demoCleared: Boolean(localData.demoCleared),
       updatedAt: localData.updatedAt || null
     };
@@ -1009,6 +1012,7 @@ export const loadMatrimonyData = async (idToken = "") => {
     formFieldConfig: {},
     profiles: [...DUMMY_MATRIMONY_PROFILES],
     contactRequests: [...DUMMY_CONTACT_REQUESTS],
+    matchProposals: [],
     demoCleared: false,
     updatedAt: new Date().toISOString()
   };
@@ -1031,6 +1035,7 @@ export const saveMatrimonyData = async (nextData, idToken = "") => {
     formFieldConfig: nextData.formFieldConfig && typeof nextData.formFieldConfig === "object" ? nextData.formFieldConfig : {},
     profiles: Array.isArray(nextData.profiles) ? nextData.profiles : [],
     contactRequests: Array.isArray(nextData.contactRequests) ? nextData.contactRequests : [],
+    matchProposals: Array.isArray(nextData.matchProposals) ? nextData.matchProposals : [],
     demoCleared: Boolean(nextData.demoCleared),
     updatedAt: new Date().toISOString()
   };

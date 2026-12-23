@@ -3,6 +3,7 @@ import "./matrimony.css";
 import { MATRIMONY_TRANSLATIONS } from "./translations";
 import MultiSelectFilter from "./MultiSelectFilter";
 import MasterDataAndFormBuilder from "./MasterDataAndFormBuilder";
+import MatchProposalsTracker from "./MatchProposalsTracker";
 import ColumnHeaderFilter, { ActiveTableFiltersBar, useTableFilterSort } from "./ColumnHeaderFilter";
 import { UserLoginModal } from "../CharitableTrust";
 import PortalTeamView from "../components/PortalTeamView";
@@ -1759,6 +1760,80 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     setTimeout(() => setMatchShareNotice(""), 6000);
   };
 
+  const handleLogMatchProposals = async (baseProfile, profilesToLog = [], channel = "Shortlisted / Manual") => {
+    if (!isAdmin || !baseProfile?.profileId || !profilesToLog?.length) return;
+    const nowIso = new Date().toISOString();
+    const actor = getCurrentActorLabel();
+    const existing = Array.isArray(store.matchProposals) ? [...store.matchProposals] : [];
+    let addedOrUpdated = 0;
+
+    for (const target of profilesToLog) {
+      if (!target?.profileId || target.profileId === baseProfile.profileId) continue;
+      const idx = existing.findIndex(
+        (mp) => mp.toProfileId === baseProfile.profileId && mp.proposedProfileId === target.profileId
+      );
+      if (idx !== -1) {
+        existing[idx] = {
+          ...existing[idx],
+          channel,
+          informedAt: nowIso,
+          informedBy: actor
+        };
+      } else {
+        existing.unshift({
+          id: `PROP-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          toProfileId: baseProfile.profileId,
+          proposedProfileId: target.profileId,
+          channel,
+          informedAt: nowIso,
+          informedBy: actor,
+          response: "pending",
+          responseComment: "",
+          respondedAt: "",
+          updatedBy: actor
+        });
+      }
+      addedOrUpdated++;
+    }
+    if (addedOrUpdated > 0) {
+      await persistStore({
+        ...store,
+        matchProposals: existing
+      });
+    }
+  };
+
+  const handleUpdateMatchProposal = async (proposalId, patch = {}) => {
+    if (!isAdmin || !proposalId) return;
+    const nowIso = new Date().toISOString();
+    const actor = getCurrentActorLabel();
+    const existing = Array.isArray(store.matchProposals) ? store.matchProposals : [];
+    const nextProposals = existing.map((mp) =>
+      mp.id === proposalId
+        ? {
+            ...mp,
+            ...patch,
+            respondedAt: patch.response !== undefined ? nowIso : mp.respondedAt || nowIso,
+            updatedBy: actor
+          }
+        : mp
+    );
+    await persistStore({
+      ...store,
+      matchProposals: nextProposals
+    });
+  };
+
+  const handleDeleteMatchProposal = async (proposalId) => {
+    if (!isAdmin || !proposalId) return;
+    const existing = Array.isArray(store.matchProposals) ? store.matchProposals : [];
+    const nextProposals = existing.filter((mp) => mp.id !== proposalId);
+    await persistStore({
+      ...store,
+      matchProposals: nextProposals
+    });
+  };
+
   const handleSendMatchesWhatsAppText = (profilesToSend) => {
     if (!matchBaseProfile || !profilesToSend?.length) return;
     const res = openProposedMatchesWhatsAppText(
@@ -1769,10 +1844,11 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       activeMasterTables
     );
     if (res?.ok) {
+      handleLogMatchProposals(matchBaseProfile, profilesToSend, "WhatsApp Text");
       flashMatchShareNotice(
         res.hasPhone
-          ? `✅ Opened WhatsApp chat for ${matchBaseProfile.fullName} with ${profilesToSend.length} match(es) as text.`
-          : `✅ Opened WhatsApp with ${profilesToSend.length} match(es). Select ${matchBaseProfile.fullName} in WhatsApp (no mobile saved on profile).`
+          ? `✅ Opened WhatsApp chat for ${matchBaseProfile.fullName} & logged ${profilesToSend.length} proposal(s) for tracking.`
+          : `✅ Opened WhatsApp & logged ${profilesToSend.length} proposal(s). Select ${matchBaseProfile.fullName} in WhatsApp.`
       );
     }
   };
@@ -1787,11 +1863,12 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       activeMasterTables
     );
     if (res?.ok) {
+      await handleLogMatchProposals(matchBaseProfile, profilesToSend, "WhatsApp PDF");
       if (res.mode === "native-share") {
-        flashMatchShareNotice(`✅ Shared PDF (${res.fileName}) via device share sheet.`);
+        flashMatchShareNotice(`✅ Shared PDF (${res.fileName}) & logged ${profilesToSend.length} proposal(s) for tracking.`);
       } else {
         flashMatchShareNotice(
-          `📄 Downloaded "${res.fileName}" and opened WhatsApp for ${matchBaseProfile.fullName}. Attach the downloaded PDF in the chat!`
+          `📄 Downloaded "${res.fileName}", opened WhatsApp for ${matchBaseProfile.fullName}, & logged ${profilesToSend.length} proposal(s)!`
         );
       }
     }
@@ -1807,11 +1884,12 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       activeMasterTables
     );
     if (res?.ok) {
+      await handleLogMatchProposals(matchBaseProfile, profilesToSend, "WhatsApp Image");
       if (res.mode === "native-share") {
-        flashMatchShareNotice(`✅ Shared ${res.count || 1} biodata image(s) via device share sheet.`);
+        flashMatchShareNotice(`✅ Shared ${res.count || 1} biodata image(s) & logged ${profilesToSend.length} proposal(s) for tracking.`);
       } else {
         flashMatchShareNotice(
-          `🖼️ Downloaded ${res.count || 1} biodata image(s) and opened WhatsApp for ${matchBaseProfile.fullName}. Attach the image(s) in chat so the full biodata is visible!`
+          `🖼️ Downloaded ${res.count || 1} biodata image(s), opened WhatsApp for ${matchBaseProfile.fullName}, & logged ${profilesToSend.length} proposal(s)!`
         );
       }
     }
@@ -6653,6 +6731,24 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     </div>
                   )}
                 </div>
+
+                {/* Admin-Only Two-Way Matchmaking Proposals Tracker */}
+                {isAdmin && (
+                  <MatchProposalsTracker
+                    proposals={store.matchProposals || []}
+                    profiles={store.profiles || []}
+                    saving={saving}
+                    refreshing={refreshing}
+                    onRefresh={handleManualRefresh}
+                    onUpdateProposal={handleUpdateMatchProposal}
+                    onDeleteProposal={handleDeleteMatchProposal}
+                    onViewProfile={(prof) => setAdminViewProfile(prof)}
+                    onOpenMatchmakingFor={(prof) => {
+                      setMatchBaseId(prof.profileId);
+                      setActiveTab("adminMatcher");
+                    }}
+                  />
+                )}
               </>
             )}
 
@@ -9989,6 +10085,19 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           >
                             🖼️ Send Image ({checkedMatchProfiles.length})
                           </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline mat-btn-sm"
+                            style={{ flex: 1, minWidth: 105, padding: "5px 8px", fontSize: "0.74rem", justifyContent: "center", borderColor: "#7C3AED", color: "#5B21B6", background: "#F5F3FF", fontWeight: 700 }}
+                            disabled={checkedMatchProfiles.length === 0 || saving}
+                            title="Log selected match(es) as Shortlisted / Informed without opening WhatsApp"
+                            onClick={async () => {
+                              await handleLogMatchProposals(matchBaseProfile, checkedMatchProfiles, "Shortlisted / Manual");
+                              flashMatchShareNotice(`📌 Logged ${checkedMatchProfiles.length} shortlisted proposal(s) for ${matchBaseProfile.fullName} in Dashboard Tracker!`);
+                            }}
+                          >
+                            📌 Shortlist &amp; Log ({checkedMatchProfiles.length})
+                          </button>
                         </div>
                         {matchShareNotice && (
                           <div
@@ -10100,6 +10209,38 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                         ✓ Selected
                                       </span>
                                     )}
+                                    {(() => {
+                                      const existingProp = (store.matchProposals || []).find(
+                                        (mp) =>
+                                          mp.toProfileId === matchBaseProfile?.profileId &&
+                                          mp.proposedProfileId === cand.profileId
+                                      );
+                                      if (!existingProp) return null;
+                                      const resp = existingProp.response || "pending";
+                                      const stStyle =
+                                        resp === "yes"
+                                          ? { bg: "#DCFCE7", color: "#166534", txt: "✅ Yes" }
+                                          : resp === "no"
+                                          ? { bg: "#FEE2E2", color: "#991B1B", txt: "❌ No" }
+                                          : resp === "on_hold"
+                                          ? { bg: "#E0F2FE", color: "#0369A1", txt: "⏸️ Hold" }
+                                          : { bg: "#FEF3C7", color: "#92400E", txt: "📤 Sent" };
+                                      return (
+                                        <span
+                                          title={existingProp.responseComment || `Proposed via ${existingProp.channel || "Manual"}`}
+                                          style={{
+                                            fontSize: "0.65rem",
+                                            fontWeight: 700,
+                                            background: stStyle.bg,
+                                            color: stStyle.color,
+                                            padding: "1px 6px",
+                                            borderRadius: 999
+                                          }}
+                                        >
+                                          {stStyle.txt}
+                                        </span>
+                                      );
+                                    })()}
                                   </div>
                                 </div>
                               </div>
@@ -10239,6 +10380,19 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             title="Send Biodata as Image on WhatsApp (visible directly in chat)"
                           >
                             🖼️ Send Image
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline mat-btn-sm"
+                            style={{ padding: "4px 9px", fontSize: "0.74rem", borderColor: "#7C3AED", color: "#5B21B6", background: "#F5F3FF", fontWeight: 700 }}
+                            disabled={saving}
+                            onClick={async () => {
+                              await handleLogMatchProposals(matchBaseProfile, [matchSelectedProfile], "Shortlisted / Manual");
+                              flashMatchShareNotice(`📌 Logged ${matchSelectedProfile.fullName} as proposed to ${matchBaseProfile.fullName} in Dashboard Tracker!`);
+                            }}
+                            title="Log this match as Shortlisted / Informed in Proposal Tracker"
+                          >
+                            📌 Shortlist &amp; Log
                           </button>
                           <button
                             type="button"
