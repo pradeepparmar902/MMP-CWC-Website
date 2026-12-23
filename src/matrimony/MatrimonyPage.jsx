@@ -6739,7 +6739,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     profiles={store.profiles || []}
                     saving={saving}
                     refreshing={refreshing}
-                    onRefresh={handleManualRefresh}
+                    onRefresh={handleRefreshData}
                     onUpdateProposal={handleUpdateMatchProposal}
                     onDeleteProposal={handleDeleteMatchProposal}
                     onViewProfile={(prof) => setAdminViewProfile(prof)}
