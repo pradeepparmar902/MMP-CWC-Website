@@ -1644,9 +1644,11 @@ const renderBilingualBiodataToPdfDoc = async (
 ) => {
   const W = 1240;
   const H = 1754;
-  const PAD = 60;
+  const PAD = 48;
   const FONT_FAMILY = "'Noto Sans Gujarati', 'Shruti', 'Nirmala UI', 'Segoe UI', Arial, sans-serif";
-  const rows = buildBilingualProfileRows(p, customFields, supportTables, masterTables);
+  const rows = buildBilingualProfileRows(p, customFields, supportTables, masterTables).filter(
+    ([, val]) => val && String(val).trim() !== "-"
+  );
   const photoImg = p.photo ? await loadImageSafeForCanvas(p.photo) : null;
 
   const createPageCanvas = (pageNum) => {
@@ -1655,61 +1657,67 @@ const renderBilingualBiodataToPdfDoc = async (
     canvas.height = H;
     const ctx = canvas.getContext("2d");
 
-    // White page background
-    ctx.fillStyle = "#FFFFFF";
+    // Soft warm-ivory page background for dignified biodata look
+    ctx.fillStyle = "#FFFDF7";
     ctx.fillRect(0, 0, W, H);
 
-    // Top Header Banner
-    const headerH = pageNum === 1 ? 156 : 92;
-    ctx.fillStyle = "#0D4B5E";
-    ctx.fillRect(0, 0, W, headerH);
-    // Gold accent bar
-    ctx.fillStyle = "#D97706";
-    ctx.fillRect(0, headerH - 6, W, 6);
+    // Subtle outer border frame
+    ctx.strokeStyle = "#0D4B5E";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(18, 18, W - 36, H - 36);
+    ctx.strokeStyle = "#D97706";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(25, 25, W - 50, H - 50);
+
+    // Top Header Banner (Deep Royal Teal + Rich Gold bottom bar)
+    const headerH = pageNum === 1 ? 174 : 98;
+    ctx.fillStyle = "#083344";
+    ctx.fillRect(26, 26, W - 52, headerH);
+    ctx.fillStyle = "#F59E0B";
+    ctx.fillRect(26, 26 + headerH - 8, W - 52, 8);
 
     ctx.fillStyle = "#FFFFFF";
-    ctx.font = `bold ${pageNum === 1 ? 30 : 24}px ${FONT_FAMILY}`;
+    ctx.font = `bold ${pageNum === 1 ? 33 : 26}px ${FONT_FAMILY}`;
     ctx.textBaseline = "top";
-    ctx.fillText(headerTitle, PAD, pageNum === 1 ? 28 : 26);
+    ctx.fillText(headerTitle, PAD, pageNum === 1 ? 48 : 50);
 
     if (pageNum === 1) {
-      ctx.fillStyle = "#E0F2FE";
-      ctx.font = `600 20px ${FONT_FAMILY}`;
-      if (subLine1) ctx.fillText(subLine1, PAD, 74);
-      ctx.fillStyle = "#FEF3C7";
-      ctx.font = `600 18px ${FONT_FAMILY}`;
-      if (subLine2) ctx.fillText(subLine2, PAD, 108);
+      ctx.fillStyle = "#BAE6FD";
+      ctx.font = `700 22px ${FONT_FAMILY}`;
+      if (subLine1) ctx.fillText(subLine1, PAD, 98);
+      ctx.fillStyle = "#FDE68A";
+      ctx.font = `700 24px ${FONT_FAMILY}`;
+      if (subLine2) ctx.fillText(subLine2, PAD, 134);
     }
 
-    // Footer
-    ctx.fillStyle = "#64748B";
-    ctx.font = `500 16px ${FONT_FAMILY}`;
+    // Footer bar
+    ctx.fillStyle = "#334155";
+    ctx.font = `600 18px ${FONT_FAMILY}`;
     ctx.fillText(
       `Community Matrimony Portal  •  સમાજ લગ્ન પરિચય પોર્ટલ   |   ${p.profileId || ""}   (Page ${pageNum})`,
       PAD,
-      H - 42
+      H - 58
     );
 
-    return { canvas, ctx, startY: headerH + 26 };
+    return { canvas, ctx, startY: 26 + headerH + 22 };
   };
 
   let pageNum = 1;
   let { canvas, ctx, startY } = createPageCanvas(pageNum);
   let y = startY;
-  const bottomLimit = H - 72;
+  const bottomLimit = H - 82;
 
   // Draw Photo on Page 1 top-right if available
-  const photoW = 210;
-  const photoH = 245;
+  const photoW = 220;
+  const photoH = 258;
   const photoX = W - PAD - photoW;
   const photoY = startY;
   let photoBottomY = 0;
   if (photoImg) {
     try {
       ctx.save();
-      ctx.fillStyle = "#F8FAFC";
+      ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(photoX, photoY, photoW, photoH);
-      // Cover-fit image cleanly
       const scale = Math.max(photoW / photoImg.width, photoH / photoImg.height);
       const dw = photoImg.width * scale;
       const dh = photoImg.height * scale;
@@ -1727,7 +1735,7 @@ const renderBilingualBiodataToPdfDoc = async (
 
   const flushCanvasToPdf = (cvs, first) => {
     if (!first) doc.addPage();
-    const imgData = cvs.toDataURL("image/jpeg", 0.92);
+    const imgData = cvs.toDataURL("image/jpeg", 0.96);
     doc.addImage(imgData, "JPEG", 0, 0, 595.28, 841.89);
   };
 
@@ -1737,17 +1745,17 @@ const renderBilingualBiodataToPdfDoc = async (
     const [label, value] = rows[i];
     const inPhotoZone = pageNum === 1 && photoBottomY > 0 && y < photoBottomY;
     const tableW = inPhotoZone ? W - PAD * 2 - photoW - 22 : W - PAD * 2;
-    const labelW = Math.min(360, Math.round(tableW * 0.36));
+    const labelW = Math.min(395, Math.round(tableW * 0.37));
     const valW = tableW - labelW;
 
-    ctx.font = `bold 19px ${FONT_FAMILY}`;
-    const labelLines = wrapCanvasText(ctx, label, labelW - 24);
-    ctx.font = `500 19px ${FONT_FAMILY}`;
-    const valLines = wrapCanvasText(ctx, value, valW - 24);
+    ctx.font = `700 22px ${FONT_FAMILY}`;
+    const labelLines = wrapCanvasText(ctx, label, labelW - 28);
+    ctx.font = `600 23px ${FONT_FAMILY}`;
+    const valLines = wrapCanvasText(ctx, value, valW - 28);
 
-    const lineH = 26;
+    const lineH = 31;
     const maxLines = Math.max(labelLines.length, valLines.length);
-    const rowH = Math.max(46, maxLines * lineH + 18);
+    const rowH = Math.max(54, maxLines * lineH + 20);
 
     if (y + rowH > bottomLimit) {
       flushCanvasToPdf(canvas, isFirstPage && !addedFirst);
@@ -1759,33 +1767,33 @@ const renderBilingualBiodataToPdfDoc = async (
 
     const rowInPhotoZone = pageNum === 1 && photoBottomY > 0 && y < photoBottomY;
     const curTableW = rowInPhotoZone ? W - PAD * 2 - photoW - 22 : W - PAD * 2;
-    const curLabelW = Math.min(360, Math.round(curTableW * 0.36));
+    const curLabelW = Math.min(395, Math.round(curTableW * 0.37));
 
-    // Label cell background
-    ctx.fillStyle = "#FFFBF4";
+    // High-contrast label cell background (Crisp Light Teal-Blue)
+    ctx.fillStyle = "#E0F2FE";
     ctx.fillRect(PAD, y, curLabelW, rowH);
-    // Value cell background
-    ctx.fillStyle = i % 2 === 0 ? "#FFFFFF" : "#F8FAFC";
+    // High-contrast value cell background (Pure White alternating with Soft Warm Cream)
+    ctx.fillStyle = i % 2 === 0 ? "#FFFFFF" : "#FFFBEB";
     ctx.fillRect(PAD + curLabelW, y, curTableW - curLabelW, rowH);
 
-    // Borders
-    ctx.strokeStyle = "#CBD5E1";
-    ctx.lineWidth = 1.5;
+    // Clear medium-slate borders
+    ctx.strokeStyle = "#94A3B8";
+    ctx.lineWidth = 1.8;
     ctx.strokeRect(PAD, y, curLabelW, rowH);
     ctx.strokeRect(PAD + curLabelW, y, curTableW - curLabelW, rowH);
 
-    // Label text
-    ctx.fillStyle = "#0D4B5E";
-    ctx.font = `bold 19px ${FONT_FAMILY}`;
+    // Label text (Deep Navy Teal — maximum contrast on #E0F2FE)
+    ctx.fillStyle = "#083344";
+    ctx.font = `700 22px ${FONT_FAMILY}`;
     labelLines.forEach((ln, idx) => {
-      ctx.fillText(ln, PAD + 12, y + 10 + idx * lineH);
+      ctx.fillText(ln, PAD + 14, y + 11 + idx * lineH);
     });
 
-    // Value text
-    ctx.fillStyle = "#0F172A";
-    ctx.font = `500 19px ${FONT_FAMILY}`;
+    // Value text (Jet Black — maximum contrast on #FFFFFF / #FFFBEB)
+    ctx.fillStyle = "#000000";
+    ctx.font = `600 23px ${FONT_FAMILY}`;
     valLines.forEach((ln, idx) => {
-      ctx.fillText(ln, PAD + curLabelW + 12, y + 10 + idx * lineH);
+      ctx.fillText(ln, PAD + curLabelW + 14, y + 11 + idx * lineH);
     });
 
     y += rowH;
