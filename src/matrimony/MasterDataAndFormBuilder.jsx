@@ -38,6 +38,7 @@ export default function MasterDataAndFormBuilder({
   const [statusMsg, setStatusMsg] = useState("");
   const [guDraftMap, setGuDraftMap] = useState({});
   const [autoFillingGu, setAutoFillingGu] = useState("");
+  const [translatingRowKey, setTranslatingRowKey] = useState("");
 
   // Create new custom Master List / Upload new Support CSV-Excel Table modals
   const [showNewMasterBox, setShowNewMasterBox] = useState(false);
@@ -233,11 +234,36 @@ export default function MasterDataAndFormBuilder({
       .filter(Boolean);
     if (!rawItems.length) return;
     const currentVals = Array.isArray(masterData?.[activeMasterKey]) ? masterData[activeMasterKey] : [];
+    const existingSet = new Set(currentVals.map((v) => String(v || "").trim().toUpperCase()));
+    const newlyAdded = rawItems.filter((v) => !existingSet.has(v.toUpperCase()));
     const merged = dedupeSortedList([...currentVals, ...rawItems]);
     const added = merged.length - currentVals.length;
-    await onSaveMasterData({ ...masterData, [activeMasterKey]: merged });
+    const nextMasterData = { ...masterData, [activeMasterKey]: merged };
+
+    // Auto-translate newly added values into Gujarati immediately
+    if (newlyAdded.length > 0 && onSaveMasterTables) {
+      const nextForKey = { ...(masterTables?.__gujarati?.[activeMasterKey] || {}) };
+      for (const item of newlyAdded) {
+        if (!nextForKey[item.toUpperCase()]) {
+          try {
+            const gu = await translateMatrimonyText(item, "gu", "en");
+            if (gu) nextForKey[item.toUpperCase()] = gu;
+          } catch {}
+        }
+      }
+      const nextMT = {
+        ...masterTables,
+        __gujarati: {
+          ...(masterTables?.__gujarati || {}),
+          [activeMasterKey]: nextForKey
+        }
+      };
+      await onSaveMasterTables(nextMT, nextMasterData);
+    } else {
+      await onSaveMasterData(nextMasterData);
+    }
     setNewValueInput("");
-    flashMsg(added > 0 ? `Added ${added} unique value(s)!` : "Value(s) already exist.");
+    flashMsg(added > 0 ? `✅ Added ${added} unique value(s) with Gujarati translation!` : "Value(s) already exist.");
   };
 
   const handleAddMultiColRow = async (e) => {
@@ -518,6 +544,27 @@ export default function MasterDataAndFormBuilder({
     };
     await onSaveMasterTables(nextMT, masterData);
     flashMsg(`Saved Gujarati label for "${primaryVal}"!`);
+  };
+
+  const handleTranslateSingleRow = async (primaryVal, currentDraft = "") => {
+    if (!activeMasterKey || !onSaveMasterTables) return;
+    const keyUpper = String(primaryVal || "").trim().toUpperCase();
+    if (!keyUpper) return;
+    // If user typed Latin/English text inside the Gujarati box, translate that; otherwise translate the primary English value
+    const draftClean = String(currentDraft || "").trim();
+    const sourceText = draftClean && /^[A-Za-z0-9\s.,'()-]+$/.test(draftClean) ? draftClean : primaryVal;
+    setTranslatingRowKey(keyUpper);
+    try {
+      const gu = await translateMatrimonyText(sourceText, "gu", "en");
+      if (gu) {
+        setGuDraftMap((prev) => ({ ...prev, [keyUpper]: gu }));
+        await handleSaveSingleGujarati(primaryVal, gu);
+      } else {
+        flashMsg(`⚠️ Could not auto-translate "${sourceText}". You can type Gujarati directly.`);
+      }
+    } finally {
+      setTranslatingRowKey("");
+    }
   };
 
   const handleAutoFillMissingGujarati = async () => {
@@ -872,23 +919,37 @@ export default function MasterDataAndFormBuilder({
                       ))}
                       {activeMasterKey && (
                         <td>
-                          <input
-                            type="text"
-                            className="mat-input"
-                            style={{ padding: "5px 8px", fontSize: "0.82rem", borderColor: guCurrent ? "#86EFAC" : "#FCD34D" }}
-                            placeholder="ગુજરાતી લખો..."
-                            value={guCurrent}
-                            onChange={(e) =>
-                              setGuDraftMap((prev) => ({ ...prev, [pKeyUpper]: e.target.value }))
-                            }
-                            onBlur={() => handleSaveSingleGujarati(pVal, guCurrent)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                e.currentTarget.blur();
+                          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                            <input
+                              type="text"
+                              className="mat-input"
+                              style={{ flex: 1, minWidth: 140, padding: "5px 8px", fontSize: "0.82rem", borderColor: guCurrent ? "#86EFAC" : "#FCD34D" }}
+                              placeholder="ગુજરાતી લખો..."
+                              value={guCurrent}
+                              onChange={(e) =>
+                                setGuDraftMap((prev) => ({ ...prev, [pKeyUpper]: e.target.value }))
                               }
-                            }}
-                          />
+                              onBlur={() => handleSaveSingleGujarati(pVal, guCurrent)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  e.currentTarget.blur();
+                                }
+                              }}
+                            />
+                            {onSaveMasterTables && (
+                              <button
+                                type="button"
+                                className="mat-btn mat-btn-outline mat-btn-sm"
+                                style={{ padding: "4px 8px", fontSize: "0.74rem", borderColor: "#0D9488", color: "#0F766E", whiteSpace: "nowrap" }}
+                                disabled={translatingRowKey === pKeyUpper || Boolean(autoFillingGu)}
+                                onClick={() => handleTranslateSingleRow(pVal, guCurrent)}
+                                title={`Auto-translate "${pVal}" into Gujarati`}
+                              >
+                                {translatingRowKey === pKeyUpper ? "⏳" : "🌐"}
+                              </button>
+                            )}
+                          </div>
                         </td>
                       )}
                       <td>
