@@ -227,7 +227,7 @@ const getSubFieldDisplayLabel = (subCfg, lang = "en") => {
   return subCfg?.label || "";
 };
 
-// Reusable Master-Data-powered Dropdown with optional Admin-controlled "Other" free-text input
+// Reusable Searchable Master-Data-powered Dropdown with optional Admin-controlled "Other" free-text input
 function MasterSelectInput({
   value,
   onChange,
@@ -249,10 +249,48 @@ function MasterSelectInput({
     : list.find((opt) => opt.toLowerCase() === cleanVal.toLowerCase()) || "";
   const isInList = !cleanVal || Boolean(matchedOption);
   const [otherSelected, setOtherSelected] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const containerRef = useRef(null);
+  const searchInputRef = useRef(null);
 
   useEffect(() => {
     if (!allowOther && otherSelected) setOtherSelected(false);
   }, [allowOther, otherSelected]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutsideClick = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+        setQuery("");
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        setQuery("");
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("touchstart", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("touchstart", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open && searchInputRef.current) {
+      setTimeout(() => {
+        try {
+          searchInputRef.current?.focus();
+        } catch {}
+      }, 20);
+    }
+  }, [open]);
 
   const showFreeBox = allowOther && (otherSelected || isExplicitOther || (!isInList && cleanVal !== ""));
   const tr = MATRIMONY_TRANSLATIONS[lang] || MATRIMONY_TRANSLATIONS.en;
@@ -274,31 +312,219 @@ function MasterSelectInput({
     return opt;
   };
 
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredList = normalizedQuery
+    ? list.filter((opt) => {
+        const enMatch = String(opt || "").toLowerCase().includes(normalizedQuery);
+        const guMatch = String(getGuForOpt(opt) || "").toLowerCase().includes(normalizedQuery);
+        const dispMatch = String(displayOption(opt) || "").toLowerCase().includes(normalizedQuery);
+        return enMatch || guMatch || dispMatch;
+      })
+    : list;
+
+  const selectedDisplayText = showFreeBox
+    ? tr.otherOption || "Other"
+    : matchedOption
+    ? displayOption(matchedOption)
+    : !allowOther && cleanVal
+    ? displayOption(rawVal)
+    : "";
+
+  const handleSelectOption = (nextVal) => {
+    if (nextVal === "__OTHER__") {
+      setOtherSelected(true);
+      onChange(query.trim() ? `OT-${query.trim()}` : "");
+    } else {
+      setOtherSelected(false);
+      onChange(nextVal);
+    }
+    setOpen(false);
+    setQuery("");
+  };
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <select
+    <div ref={containerRef} style={{ display: "flex", flexDirection: "column", gap: 6, position: "relative" }}>
+      <button
+        type="button"
         className="mat-select"
-        required={required && !showFreeBox}
-        value={showFreeBox ? "__OTHER__" : matchedOption || (!allowOther ? rawVal : "")}
-        onChange={(e) => {
-          if (e.target.value === "__OTHER__") {
-            setOtherSelected(true);
-            onChange("");
-          } else {
-            setOtherSelected(false);
-            onChange(e.target.value);
-          }
+        onClick={() => {
+          setOpen((prev) => !prev);
+          if (open) setQuery("");
+        }}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          textAlign: "left",
+          cursor: "pointer",
+          background: "#FFFFFF",
+          color: selectedDisplayText ? "#0F172A" : "#64748B",
+          fontWeight: selectedDisplayText ? 600 : 400,
+          width: "100%",
+          paddingRight: 10
         }}
       >
-        <option value="">-- {placeholder} --</option>
-        {list.map((opt) => (
-          <option key={opt} value={opt}>
-            {displayOption(opt)}
-          </option>
-        ))}
-        {!allowOther && !isInList && cleanVal && <option value={rawVal}>{displayOption(rawVal)}</option>}
-        {allowOther && <option value="__OTHER__">{tr.otherOption || "Other"}</option>}
-      </select>
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
+          {selectedDisplayText || `-- ${placeholder} --`}
+        </span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+          {selectedDisplayText && (
+            <span
+              role="button"
+              tabIndex={0}
+              title="Clear selection"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOtherSelected(false);
+                onChange("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setOtherSelected(false);
+                  onChange("");
+                }
+              }}
+              style={{
+                fontSize: "0.75rem",
+                color: "#94A3B8",
+                padding: "0 4px",
+                lineHeight: 1,
+                borderRadius: 4
+              }}
+            >
+              ✕
+            </span>
+          )}
+          <span style={{ fontSize: "0.72rem", color: "#475569" }}>{open ? "▲" : "▼"}</span>
+        </span>
+      </button>
+
+      {open && (
+        <div
+          style={{
+            position: "absolute",
+            top: "calc(100% + 3px)",
+            left: 0,
+            right: 0,
+            zIndex: 1200,
+            background: "#FFFFFF",
+            border: "1.5px solid #0D4B5E",
+            borderRadius: 10,
+            boxShadow: "0 10px 28px rgba(15, 23, 42, 0.18)",
+            overflow: "hidden"
+          }}
+        >
+          <div style={{ padding: "7px 8px", borderBottom: "1px solid #E2E8F0", background: "#F8FAFC" }}>
+            <input
+              ref={searchInputRef}
+              type="text"
+              className="mat-input"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={lang === "gu" ? "🔍 શોધો (English / ગુજરાતી)..." : "🔍 Search (English / ગુજરાતી)..."}
+              style={{ padding: "6px 9px", fontSize: "0.82rem", width: "100%", background: "#FFFFFF" }}
+            />
+          </div>
+          <div style={{ maxHeight: 220, overflowY: "auto" }}>
+            <button
+              type="button"
+              onClick={() => handleSelectOption("")}
+              style={{
+                width: "100%",
+                textAlign: "left",
+                padding: "8px 11px",
+                border: "none",
+                borderBottom: "1px solid #F1F5F9",
+                background: !selectedDisplayText ? "#F0FDFA" : "#FFFFFF",
+                color: "#64748B",
+                fontSize: "0.82rem",
+                cursor: "pointer"
+              }}
+            >
+              -- {placeholder} --
+            </button>
+            {filteredList.length === 0 ? (
+              <div style={{ padding: "10px 12px", fontSize: "0.8rem", color: "#64748B", textAlign: "center" }}>
+                {lang === "gu" ? "કોઈ પરિણામ મળ્યું નથી" : "No matching options found"}
+              </div>
+            ) : (
+              filteredList.map((opt) => {
+                const isSel = !showFreeBox && matchedOption.toLowerCase() === opt.toLowerCase();
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => handleSelectOption(opt)}
+                    style={{
+                      width: "100%",
+                      textAlign: "left",
+                      padding: "8px 11px",
+                      border: "none",
+                      borderBottom: "1px solid #F8FAFC",
+                      background: isSel ? "#E0F2FE" : "#FFFFFF",
+                      color: isSel ? "#083344" : "#1E293B",
+                      fontWeight: isSel ? 700 : 500,
+                      fontSize: "0.84rem",
+                      cursor: "pointer",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 6
+                    }}
+                  >
+                    <span>{displayOption(opt)}</span>
+                    {isSel && <span style={{ color: "#0D4B5E", fontWeight: 800 }}>✓</span>}
+                  </button>
+                );
+              })
+            )}
+            {!allowOther && !isInList && cleanVal && (
+              <button
+                type="button"
+                onClick={() => handleSelectOption(rawVal)}
+                style={{
+                  width: "100%",
+                  textAlign: "left",
+                  padding: "8px 11px",
+                  border: "none",
+                  background: "#E0F2FE",
+                  color: "#083344",
+                  fontWeight: 700,
+                  fontSize: "0.84rem",
+                  cursor: "pointer"
+                }}
+              >
+                {displayOption(rawVal)} ✓
+              </button>
+            )}
+            {allowOther && (
+              <button
+                type="button"
+                onClick={() => handleSelectOption("__OTHER__")}
+                style={{
+                  width: "100%",
+                  textAlign: "left",
+                  padding: "9px 11px",
+                  border: "none",
+                  borderTop: "1px solid #FDE68A",
+                  background: showFreeBox ? "#FEF3C7" : "#FFFBEB",
+                  color: "#92400E",
+                  fontWeight: 700,
+                  fontSize: "0.83rem",
+                  cursor: "pointer"
+                }}
+              >
+                ➕ {tr.otherOption || "Other"}
+                {query.trim() ? ` — "${query.trim()}"` : ""}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {showFreeBox && (
         <div>
           <input
