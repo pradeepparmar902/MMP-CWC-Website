@@ -887,6 +887,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   const [contactSent, setContactSent] = useState(false);
 
   const [adminViewProfile, setAdminViewProfile] = useState(null);
+  const [adminActionPopupProfile, setAdminActionPopupProfile] = useState(null);
 
   // Admin Settings Draft
   const [settingsDraft, setSettingsDraft] = useState(DEFAULT_MATRIMONY_DATA.settings);
@@ -8129,6 +8130,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                   <table className="mat-table">
                     <thead>
                       <tr>
+                        <th style={{ width: 64, textAlign: "center" }}>Action</th>
                         <th>{t.photo}</th>
                         <th><ColumnHeaderFilter label={t.profileId} colKey="profileId" tableState={adminProfilesTable} /></th>
                         <th><ColumnHeaderFilter label={t.fullName} colKey="fullName" tableState={adminProfilesTable} /></th>
@@ -8140,7 +8142,6 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                         <th><ColumnHeaderFilter label="Submitted By" colKey="submittedBy" tableState={adminProfilesTable} /></th>
                         <th><ColumnHeaderFilter label="Updated By" colKey="updatedBy" tableState={adminProfilesTable} /></th>
                         <th><ColumnHeaderFilter label="Verified / Approved By" colKey="approvedBy" tableState={adminProfilesTable} /></th>
-                        <th>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -8156,6 +8157,17 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           const cleanPhone = String(p.mobile || "").replace(/\D/g, "");
                           return (
                             <tr key={p.profileId}>
+                              <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                                <button
+                                  type="button"
+                                  className="mat-btn mat-btn-teal mat-btn-sm"
+                                  style={{ padding: "5px 9px", fontSize: "0.76rem", fontWeight: 700 }}
+                                  onClick={() => setAdminActionPopupProfile(p)}
+                                  title={`Actions for ${p.profileId} (${p.fullName})`}
+                                >
+                                  ⋮
+                                </button>
+                              </td>
                               <td>
                                 {p.photo ? (
                                   <img
@@ -8239,78 +8251,6 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   )}
                                 </div>
                               </td>
-                              <td>
-                                <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                                  <button
-                                    className="mat-btn mat-btn-primary mat-btn-sm"
-                                    onClick={() => openInMatcher(p.profileId)}
-                                    title="Find Matches in 3-Column View"
-                                  >
-                                    💘
-                                  </button>
-                                  <button
-                                    className="mat-btn mat-btn-outline mat-btn-sm"
-                                    onClick={() => setAdminViewProfile(p)}
-                                  >
-                                    👁️
-                                  </button>
-                                  {p.status !== "approved" && (
-                                    <button
-                                      className="mat-btn mat-btn-success mat-btn-sm"
-                                      onClick={() => handleAdminStatusChange(p.profileId, "approved")}
-                                      title={t.approve}
-                                    >
-                                      ✓
-                                    </button>
-                                  )}
-                                  {p.status !== "engaged_app" && p.status !== "engaged_outside" && (
-                                    <button
-                                      className="mat-btn mat-btn-outline mat-btn-sm"
-                                      style={{ borderColor: "#7C3AED", color: "#6D28D9" }}
-                                      onClick={() => {
-                                        setClosedCandidateId(p.profileId);
-                                        setClosedType("engaged_app");
-                                        setClosedPartnerId("");
-                                        setActiveTab("adminClosed");
-                                      }}
-                                      title="Mark Closed / Engaged (Portal or Outside)"
-                                    >
-                                      🔒
-                                    </button>
-                                  )}
-                                  {p.status !== "married" && (
-                                    <button
-                                      className="mat-btn mat-btn-outline mat-btn-sm"
-                                      onClick={() => handleAdminStatusChange(p.profileId, "married")}
-                                      title={t.markMarried}
-                                    >
-                                      💍
-                                    </button>
-                                  )}
-                                  <button
-                                    className="mat-btn mat-btn-outline mat-btn-sm"
-                                    style={{ borderColor: "#0284C7", color: "#0369A1", fontWeight: 700 }}
-                                    onClick={() => handleStartEditProfile(p)}
-                                    title="Edit & Correct Profile Data"
-                                  >
-                                    ✏️ {t.edit}
-                                  </button>
-                                  <button
-                                    className="mat-btn mat-btn-teal mat-btn-sm"
-                                    onClick={() => exportSingleBiodataPdf(p, activeCustomFields, activeSupportTables, activeMasterTables)}
-                                    title={t.downloadBiodata}
-                                  >
-                                    PDF
-                                  </button>
-                                  <button
-                                    className="mat-btn mat-btn-danger mat-btn-sm"
-                                    onClick={() => handleAdminDeleteProfile(p.profileId)}
-                                    title={t.delete}
-                                  >
-                                    🗑️
-                                  </button>
-                                </div>
-                              </td>
                             </tr>
                           );
                         })
@@ -8318,6 +8258,172 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     </tbody>
                   </table>
                 </div>
+
+                {/* Compact Row Action Popup (All Buttons in One Horizontal Row + Close) */}
+                {adminActionPopupProfile && (() => {
+                  const ap =
+                    (store.profiles || []).find((x) => x.profileId === adminActionPopupProfile.profileId) ||
+                    adminActionPopupProfile;
+                  const closePopup = () => setAdminActionPopupProfile(null);
+                  return (
+                    <div
+                      onClick={closePopup}
+                      style={{
+                        position: "fixed",
+                        inset: 0,
+                        background: "rgba(15, 23, 42, 0.45)",
+                        zIndex: 950,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        padding: 16
+                      }}
+                    >
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                          background: "#FFFFFF",
+                          borderRadius: 14,
+                          border: "2px solid #0D4B5E",
+                          boxShadow: "0 16px 40px rgba(15, 23, 42, 0.28)",
+                          padding: "14px 16px",
+                          maxWidth: 720,
+                          width: "100%"
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 10,
+                            paddingBottom: 10,
+                            marginBottom: 12,
+                            borderBottom: "1px solid #E2E8F0",
+                            flexWrap: "wrap"
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                            <strong style={{ color: "#0D4B5E", fontSize: "0.95rem" }}>{ap.profileId}</strong>
+                            <span style={{ fontWeight: 700, color: "#0F172A", fontSize: "0.92rem" }}>
+                              {ap.fullName}
+                            </span>
+                            {formatStatusBadge(ap.status)}
+                          </div>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline mat-btn-sm"
+                            style={{ padding: "4px 10px", fontSize: "0.78rem", fontWeight: 700 }}
+                            onClick={closePopup}
+                          >
+                            ✕ {t.close || "Close"}
+                          </button>
+                        </div>
+
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-primary mat-btn-sm"
+                            onClick={() => {
+                              closePopup();
+                              openInMatcher(ap.profileId);
+                            }}
+                            title="Find Matches in 3-Column View"
+                          >
+                            💘 Match
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline mat-btn-sm"
+                            onClick={() => {
+                              closePopup();
+                              setAdminViewProfile(ap);
+                            }}
+                          >
+                            👁️ View
+                          </button>
+                          {ap.status !== "approved" && (
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-success mat-btn-sm"
+                              onClick={() => {
+                                handleAdminStatusChange(ap.profileId, "approved");
+                                closePopup();
+                              }}
+                              title={t.approve}
+                            >
+                              ✓ {t.approve}
+                            </button>
+                          )}
+                          {ap.status !== "engaged_app" && ap.status !== "engaged_outside" && (
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-outline mat-btn-sm"
+                              style={{ borderColor: "#7C3AED", color: "#6D28D9", fontWeight: 700 }}
+                              onClick={() => {
+                                setClosedCandidateId(ap.profileId);
+                                setClosedType("engaged_app");
+                                setClosedPartnerId("");
+                                closePopup();
+                                setActiveTab("adminClosed");
+                              }}
+                              title="Mark Closed / Engaged (Portal or Outside)"
+                            >
+                              🔒 Engaged
+                            </button>
+                          )}
+                          {ap.status !== "married" && (
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-outline mat-btn-sm"
+                              onClick={() => {
+                                handleAdminStatusChange(ap.profileId, "married");
+                                closePopup();
+                              }}
+                              title={t.markMarried}
+                            >
+                              💍 {t.markMarried}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline mat-btn-sm"
+                            style={{ borderColor: "#0284C7", color: "#0369A1", fontWeight: 700 }}
+                            onClick={() => {
+                              closePopup();
+                              handleStartEditProfile(ap);
+                            }}
+                            title="Edit & Correct Profile Data"
+                          >
+                            ✏️ {t.edit}
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-teal mat-btn-sm"
+                            onClick={() => {
+                              exportSingleBiodataPdf(ap, activeCustomFields, activeSupportTables, activeMasterTables);
+                              closePopup();
+                            }}
+                            title={t.downloadBiodata}
+                          >
+                            📄 PDF
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-danger mat-btn-sm"
+                            onClick={() => {
+                              closePopup();
+                              handleAdminDeleteProfile(ap.profileId);
+                            }}
+                            title={t.delete}
+                          >
+                            🗑️ {t.delete}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
