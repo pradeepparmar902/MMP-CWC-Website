@@ -147,7 +147,8 @@ function MasterSelectInput({
   placeholder = "Select...",
   allowOther = false,
   lang = "en",
-  optionLabels = null
+  optionLabels = null,
+  bilingualDisplay = false // false | "enFirst" | "guFirst"
 }) {
   const list = Array.isArray(options) ? options : [];
   const rawVal = String(value || "");
@@ -162,11 +163,21 @@ function MasterSelectInput({
 
   const showFreeBox = allowOther && (otherSelected || (!isInList && cleanVal !== ""));
   const tr = MATRIMONY_TRANSLATIONS[lang] || MATRIMONY_TRANSLATIONS.en;
-  const displayOption = (opt) => {
-    if (lang === "gu") {
-      if (optionLabels && optionLabels[opt]) return optionLabels[opt];
-      if (GU_OPTION_LABELS[opt]) return GU_OPTION_LABELS[opt];
+  const getGuForOpt = (opt) => {
+    const clean = String(opt || "").trim();
+    if (!clean) return "";
+    if (optionLabels) {
+      if (optionLabels[clean]) return optionLabels[clean];
+      if (optionLabels[clean.toUpperCase()]) return optionLabels[clean.toUpperCase()];
     }
+    if (GU_OPTION_LABELS[clean]) return GU_OPTION_LABELS[clean];
+    return "";
+  };
+  const displayOption = (opt) => {
+    const gu = getGuForOpt(opt);
+    if (bilingualDisplay === "enFirst") return gu ? `${opt} (${gu})` : opt;
+    if (bilingualDisplay === "guFirst") return gu ? `${gu} (${opt})` : opt;
+    if (lang === "gu" && gu) return gu;
     return opt;
   };
 
@@ -2335,6 +2346,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
               placeholder={cf.placeholder || lbl}
               allowOther={Boolean(cf.allowOther)}
               lang={lang}
+              optionLabels={getMasterOptionLabels(cf.masterKey)}
             />
             {linkedTable && secondaryCols.length > 0 && val && cf.showExtractedOnForm && (
               <div
@@ -2510,6 +2522,11 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
   // ── FORM FIELD EDIT / HIDE / REORDER HELPERS (Admin Drag & Drop + Inline Edit/Delete) ──
   const activeFieldConfig = reorderMode ? fieldConfigDraft : store.formFieldConfig || {};
+
+  const getMasterOptionLabels = (masterKey) => {
+    if (!masterKey) return null;
+    return activeMasterTables?.__gujarati?.[masterKey] || null;
+  };
 
   const getBuiltInLabel = (fieldKey, fallbackLabel, overrideLang = null) => {
     const activeL = overrideLang || lang;
@@ -3555,7 +3572,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   const renderMasterSourceDropdown = ({ masterKey, supportTableId, onSelect, allowSupport = true, compact = false }) => {
     const allMasterKeys = Array.from(
       new Set([...Object.keys(activeMasterData || {}), ...Object.keys(activeMasterTables || {})])
-    );
+    ).filter((k) => !String(k).startsWith("__"));
     const val = supportTableId ? `st::${supportTableId}` : masterKey ? `md::${masterKey}` : "";
     return (
       <select
@@ -6541,6 +6558,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     placeholder={isEnPrimary ? enT.surname : guT.surname}
                                     allowOther={Boolean(activeFieldConfig?.surname?.allowOther)}
                                     lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("surnames")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
                                   />
                                 </div>
                                 <div className="mat-field">
@@ -6578,6 +6597,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     placeholder={isEnPrimary ? enT.height : guT.height}
                                     allowOther={Boolean(activeFieldConfig?.height?.allowOther)}
                                     lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("heights")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
                                   />
                                 </div>
                                 <div className="mat-field">
@@ -6589,6 +6610,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     placeholder={isEnPrimary ? enT.maritalStatus : guT.maritalStatus}
                                     allowOther={Boolean(activeFieldConfig?.maritalStatus?.allowOther)}
                                     lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("maritalStatuses")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
                                   />
                                 </div>
                                 <div className="mat-field">
@@ -6600,6 +6623,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     placeholder={isEnPrimary ? enT.lblDiet : guT.lblDiet}
                                     allowOther={Boolean(activeFieldConfig?.diet?.allowOther)}
                                     lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("diets")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
                                   />
                                 </div>
                                 <div className="mat-field">
@@ -6636,6 +6661,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     placeholder={isEnPrimary ? enT.nativeVillage : guT.nativeVillage}
                                     allowOther={Boolean(activeFieldConfig?.nativeVillage?.allowOther)}
                                     lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("nativeVillages")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
                                   />
                                 </div>
                                 <div className="mat-field">
@@ -6647,6 +6674,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     placeholder={isEnPrimary ? enT.lblGotra : guT.lblGotra}
                                     allowOther={Boolean(activeFieldConfig?.gotra?.allowOther)}
                                     lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("gotras")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
                                   />
                                 </div>
                                 <div className="mat-field">
@@ -6658,6 +6687,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     placeholder={isEnPrimary ? enT.city : guT.city}
                                     allowOther={Boolean(activeFieldConfig?.city?.allowOther)}
                                     lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("cities")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
                                   />
                                 </div>
                               </div>
@@ -6687,6 +6718,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     placeholder={isEnPrimary ? enT.education : guT.education}
                                     allowOther={Boolean(activeFieldConfig?.education?.allowOther)}
                                     lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("educations")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
                                   />
                                 </div>
                                 <div className="mat-field">
@@ -6698,6 +6731,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     placeholder={isEnPrimary ? enT.occupation : guT.occupation}
                                     allowOther={Boolean(activeFieldConfig?.occupation?.allowOther)}
                                     lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("occupations")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
                                   />
                                 </div>
                                 <div className="mat-field">
@@ -6709,6 +6744,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     placeholder={isEnPrimary ? enT.lblIncome : guT.lblIncome}
                                     allowOther={Boolean(activeFieldConfig?.income?.allowOther)}
                                     lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("incomes")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
                                   />
                                 </div>
                               </div>
@@ -6733,6 +6770,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     placeholder={isEnPrimary ? enT.lblManagedBy : guT.lblManagedBy}
                                     allowOther={Boolean(activeFieldConfig?.managedBy?.allowOther)}
                                     lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("managedBys")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
                                   />
                                 </div>
                                 <div className="mat-field">
@@ -6789,6 +6828,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               placeholder={t.surname}
                               allowOther={Boolean(activeFieldConfig?.surname?.allowOther)}
                               lang={lang}
+                              optionLabels={getMasterOptionLabels("surnames")}
                             />
                             {renderMasterLinkedPreview("surnames", form.surname)}
                           </div>
@@ -6834,6 +6874,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               placeholder={t.height}
                               allowOther={Boolean(activeFieldConfig?.height?.allowOther)}
                               lang={lang}
+                              optionLabels={getMasterOptionLabels("heights")}
                             />
                           </div>
                         ),
@@ -6848,6 +6889,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               placeholder={t.maritalStatus}
                               allowOther={Boolean(activeFieldConfig?.maritalStatus?.allowOther)}
                               lang={lang}
+                              optionLabels={getMasterOptionLabels("maritalStatuses")}
                             />
                           </div>
                         ),
@@ -6862,6 +6904,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               placeholder={t.lblDiet}
                               allowOther={Boolean(activeFieldConfig?.diet?.allowOther)}
                               lang={lang}
+                              optionLabels={getMasterOptionLabels("diets")}
                             />
                           </div>
                         ),
@@ -6894,6 +6937,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               placeholder={t.nativeVillage}
                               allowOther={Boolean(activeFieldConfig?.nativeVillage?.allowOther)}
                               lang={lang}
+                              optionLabels={getMasterOptionLabels("nativeVillages")}
                             />
                             {renderMasterLinkedPreview("nativeVillages", form.nativeVillage)}
                           </div>
@@ -6921,6 +6965,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               placeholder={t.lblGotra}
                               allowOther={Boolean(activeFieldConfig?.gotra?.allowOther)}
                               lang={lang}
+                              optionLabels={getMasterOptionLabels("gotras")}
                             />
                             {renderMasterLinkedPreview("gotras", form.gotra)}
                           </div>
@@ -6936,6 +6981,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               placeholder={t.city}
                               allowOther={Boolean(activeFieldConfig?.city?.allowOther)}
                               lang={lang}
+                              optionLabels={getMasterOptionLabels("cities")}
                             />
                             {renderMasterLinkedPreview("cities", form.city)}
                           </div>
@@ -6963,6 +7009,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               placeholder={t.education}
                               allowOther={Boolean(activeFieldConfig?.education?.allowOther)}
                               lang={lang}
+                              optionLabels={getMasterOptionLabels("educations")}
                             />
                             {renderMasterLinkedPreview("educations", form.education)}
                           </div>
@@ -6978,6 +7025,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               placeholder={t.occupation}
                               allowOther={Boolean(activeFieldConfig?.occupation?.allowOther)}
                               lang={lang}
+                              optionLabels={getMasterOptionLabels("occupations")}
                             />
                             {renderMasterLinkedPreview("occupations", form.occupation)}
                           </div>
@@ -7005,6 +7053,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               placeholder={t.lblIncome}
                               allowOther={Boolean(activeFieldConfig?.income?.allowOther)}
                               lang={lang}
+                              optionLabels={getMasterOptionLabels("incomes")}
                             />
                           </div>
                         ),
@@ -7055,6 +7104,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               placeholder={t.lblManagedBy}
                               allowOther={Boolean(activeFieldConfig?.managedBy?.allowOther)}
                               lang={lang}
+                              optionLabels={getMasterOptionLabels("managedBys")}
                             />
                           </div>
                         ),

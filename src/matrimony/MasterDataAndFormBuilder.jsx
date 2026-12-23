@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { dedupeSortedList, parseCsvOrExcelTable } from "./matrimonyApi";
+import { dedupeSortedList, parseCsvOrExcelTable, translateMatrimonyText } from "./matrimonyApi";
 import ColumnHeaderFilter, { ActiveTableFiltersBar, useTableFilterSort } from "./ColumnHeaderFilter";
 
 const MASTER_LIST_LABELS = {
@@ -36,6 +36,8 @@ export default function MasterDataAndFormBuilder({
   const [rowDraft, setRowDraft] = useState({});
   const [tableSearch, setTableSearch] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
+  const [guDraftMap, setGuDraftMap] = useState({});
+  const [autoFillingGu, setAutoFillingGu] = useState("");
 
   // Create new custom Master List / Upload new Support CSV-Excel Table modals
   const [showNewMasterBox, setShowNewMasterBox] = useState(false);
@@ -61,7 +63,7 @@ export default function MasterDataAndFormBuilder({
     const custom = Array.from(
       new Set([...Object.keys(masterData || {}), ...Object.keys(masterTables || {})])
     )
-      .filter((k) => k !== "__deletedBuiltInKeys" && !MASTER_LIST_LABELS[k])
+      .filter((k) => !String(k).startsWith("__") && !MASTER_LIST_LABELS[k])
       .sort();
     return [...builtIn, ...custom];
   }, [masterData, masterTables, deletedBuiltInKeys]);
@@ -319,17 +321,43 @@ export default function MasterDataAndFormBuilder({
         const finalRows = Array.from(rowMap.values()).sort((a, b) =>
           String(a[pCol] || "").localeCompare(String(b[pCol] || ""))
         );
+        const guColName = parsed.columns.find((c) => /^(gujarati|ગુજરાતી|gu|label[\s_]*gu)$/i.test(String(c || "").trim()));
+        const cleanImportedCols = guColName
+          ? parsed.columns.filter((c) => c !== guColName)
+          : parsed.columns;
+        const effectiveMergedCols =
+          existingTbl && existingTbl.columns?.length > 1
+            ? Array.from(new Set([...existingTbl.columns, ...cleanImportedCols]))
+            : cleanImportedCols.length > 0
+            ? cleanImportedCols
+            : parsed.columns;
+
+        const nextGuForKey = { ...(masterTables?.__gujarati?.[activeMasterKey] || {}) };
+        if (guColName) {
+          for (const r of parsed.rows) {
+            const val = String(r?.[firstCol] || "").trim();
+            const gVal = String(r?.[guColName] || "").trim();
+            if (val && gVal) nextGuForKey[val.toUpperCase()] = gVal;
+          }
+        }
+
         const nextMasterData = {
           ...masterData,
           [activeMasterKey]: dedupeSortedList(finalRows.map((r) => r[pCol]))
         };
         const nextMasterTables = {
           ...masterTables,
-          [activeMasterKey]: { columns: mergedCols, primaryColumn: pCol, rows: finalRows }
+          [activeMasterKey]: { columns: effectiveMergedCols, primaryColumn: pCol, rows: finalRows },
+          __gujarati: {
+            ...(masterTables?.__gujarati || {}),
+            [activeMasterKey]: nextGuForKey
+          }
         };
         if (onSaveMasterTables) await onSaveMasterTables(nextMasterTables, nextMasterData);
         else await onSaveMasterData(nextMasterData);
-        flashMsg(`Imported "${file.name}" (${finalRows.length} rows, ${mergedCols.length} column(s))!`);
+        flashMsg(
+          `Imported "${file.name}" (${finalRows.length} rows${guColName ? " + Gujarati labels" : ""})!`
+        );
       } else if (activeSupportTable) {
         const pCol = activeSupportTable.primaryColumn;
         const mergedCols = Array.from(new Set([...activeSupportTable.columns, ...parsed.columns]));
@@ -440,15 +468,99 @@ export default function MasterDataAndFormBuilder({
     flashMsg(`Restored "${getMasterDisplay(keyToRestore).label}" table!`);
   };
 
+  const activeGuMap = useMemo(
+    () => (activeMasterKey ? masterTables?.__gujarati?.[activeMasterKey] || {} : {}),
+    [activeMasterKey, masterTables]
+  );
+
+  useEffect(() => {
+    setGuDraftMap({});
+  }, [activeMasterKey]);
+
+  const handleSaveSingleGujarati = async (primaryVal, guText) => {
+    if (!activeMasterKey || !onSaveMasterTables) return;
+    const keyUpper = String(primaryVal || "").trim().toUpperCase();
+    if (!keyUpper) return;
+    const cleanGu = String(guText || "").trim();
+    const existingGu = activeGuMap[keyUpper] || "";
+    if (cleanGu === existingGu) return;
+    const nextForKey = { ...activeGuMap };
+    if (cleanGu) nextForKey[keyUpper] = cleanGu;
+    else delete nextForKey[keyUpper];
+    const nextMT = {
+      ...masterTables,
+      __gujarati: {
+        ...(masterTables?.__gujarati || {}),
+        [activeMasterKey]: nextForKey
+      }
+    };
+    await onSaveMasterTables(nextMT, masterData);
+    flashMsg(`Saved Gujarati label for "${primaryVal}"!`);
+  };
+
+  const handleAutoFillMissingGujarati = async () => {
+    if (!activeMasterKey || !activeTableObj || !onSaveMasterTables) return;
+    const pCol = activeTableObj.primaryColumn;
+    const rows = activeTableObj.rows || [];
+    const missing = rows
+      .map((r) => String(r?.[pCol] || "").trim())
+      .filter((v) => v && !String(activeGuMap[v.toUpperCase()] || "").trim());
+    if (missing.length === 0) {
+      flashMsg("All rows in this table already have Gujarati translations!");
+      return;
+    }
+    setAutoFillingGu(`0/${missing.length}`);
+    const nextForKey = { ...activeGuMap };
+    let filled = 0;
+    for (let i = 0; i < missing.length; i++) {
+      const val = missing[i];
+      setAutoFillingGu(`${i + 1}/${missing.length}`);
+      try {
+        const gu = await translateMatrimonyText(val, "gu", "en");
+        if (gu) {
+          nextForKey[val.toUpperCase()] = gu;
+          filled++;
+        }
+      } catch {
+        // continue remaining items
+      }
+    }
+    setAutoFillingGu("");
+    if (filled > 0) {
+      const nextMT = {
+        ...masterTables,
+        __gujarati: {
+          ...(masterTables?.__gujarati || {}),
+          [activeMasterKey]: nextForKey
+        }
+      };
+      await onSaveMasterTables(nextMT, masterData);
+      setGuDraftMap({});
+      flashMsg(`✅ Auto-filled Gujarati for ${filled} item(s)! You can click any Gujarati box to fine-tune spelling.`);
+    } else {
+      flashMsg("⚠️ Could not reach translation service right now. You can still type Gujarati directly in each row.");
+    }
+  };
+
   const handleExportOpenedCsv = () => {
     if (!activeTableObj) return;
     const cols = activeTableObj.columns || [];
+    const pCol = activeTableObj.primaryColumn;
     const escapeCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const includeGu = Boolean(activeMasterKey);
+    const headerRow = includeGu ? [...cols, "Gujarati"] : cols;
     const lines = [
-      cols.map(escapeCsv).join(","),
-      ...(activeTableObj.rows || []).map((r) => cols.map((c) => escapeCsv(r?.[c] || "")).join(","))
+      headerRow.map(escapeCsv).join(","),
+      ...(activeTableObj.rows || []).map((r) => {
+        const base = cols.map((c) => escapeCsv(r?.[c] || ""));
+        if (includeGu) {
+          const k = String(r?.[pCol] || "").trim().toUpperCase();
+          base.push(escapeCsv(activeGuMap[k] || ""));
+        }
+        return base.join(",");
+      })
     ];
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -531,6 +643,17 @@ export default function MasterDataAndFormBuilder({
                 title="Refresh latest master data from server"
               >
                 {refreshing ? "⏳ Refreshing..." : "🔄 Refresh"}
+              </button>
+            )}
+            {activeMasterKey && onSaveMasterTables && (
+              <button
+                type="button"
+                className="mat-btn mat-btn-primary mat-btn-sm"
+                disabled={saving || Boolean(autoFillingGu)}
+                onClick={handleAutoFillMissingGujarati}
+                title="Auto-translate all missing Gujarati values in this table (you can edit any spelling afterwards)"
+              >
+                {autoFillingGu ? `⏳ Translating ${autoFillingGu}...` : "🌐 Auto-Fill Missing ગુજરાતી"}
               </button>
             )}
             <label className="mat-btn mat-btn-success mat-btn-sm" style={{ cursor: "pointer", margin: 0 }}>
@@ -650,12 +773,18 @@ export default function MasterDataAndFormBuilder({
                       />
                     </th>
                   ))}
+                  {activeMasterKey && <th style={{ minWidth: 190 }}>🇮🇳 ગુજરાતી (Editable)</th>}
                   <th style={{ width: 74 }}>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {masterTableState.rows.map((row, idx) => {
                   const pVal = row?.[activeTableObj.primaryColumn] || "";
+                  const pKeyUpper = String(pVal).trim().toUpperCase();
+                  const guCurrent =
+                    guDraftMap[pKeyUpper] !== undefined
+                      ? guDraftMap[pKeyUpper]
+                      : activeGuMap[pKeyUpper] || "";
                   return (
                     <tr key={`${pVal}_${idx}`}>
                       <td style={{ color: "#64748B", fontSize: "0.78rem" }}>{idx + 1}</td>
@@ -670,6 +799,27 @@ export default function MasterDataAndFormBuilder({
                           {row?.[col] || "-"}
                         </td>
                       ))}
+                      {activeMasterKey && (
+                        <td>
+                          <input
+                            type="text"
+                            className="mat-input"
+                            style={{ padding: "5px 8px", fontSize: "0.82rem", borderColor: guCurrent ? "#86EFAC" : "#FCD34D" }}
+                            placeholder="ગુજરાતી લખો..."
+                            value={guCurrent}
+                            onChange={(e) =>
+                              setGuDraftMap((prev) => ({ ...prev, [pKeyUpper]: e.target.value }))
+                            }
+                            onBlur={() => handleSaveSingleGujarati(pVal, guCurrent)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                e.currentTarget.blur();
+                              }
+                            }}
+                          />
+                        </td>
+                      )}
                       <td>
                         <button
                           type="button"
