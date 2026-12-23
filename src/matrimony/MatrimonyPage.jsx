@@ -5633,16 +5633,44 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     setTimeout(() => setSettingsSavedMsg(""), 4000);
   };
 
-  const handleClearDemoData = async () => {
-    if (!window.confirm("Remove all demo test profiles and demo contact requests? Real profiles will remain untouched.")) {
+  const handleLoad5x5TestProfiles = async () => {
+    const existingIds = new Set((store.profiles || []).map((p) => p.profileId));
+    const maleFive = DUMMY_MATRIMONY_PROFILES.filter((p) => p.gender === "Male").slice(0, 5);
+    const femaleFive = DUMMY_MATRIMONY_PROFILES.filter((p) => p.gender === "Female").slice(0, 5);
+    const tenProfiles = [...maleFive, ...femaleFive]
+      .filter((d) => !existingIds.has(d.profileId))
+      .map((d) => ({ ...d, status: "approved", isDemo: true }));
+    if (tenProfiles.length === 0) {
+      setAdminEditSavedMsg("ℹ️ All 5 Male + 5 Female dummy profiles are already loaded!");
+      setTimeout(() => setAdminEditSavedMsg(""), 3500);
       return;
     }
+    const res = await persistStore({
+      ...store,
+      profiles: [...(store.profiles || []), ...tenProfiles],
+      demoCleared: false
+    });
+    setAdminEditSavedMsg(
+      `✅ Added ${tenProfiles.length} approved dummy profiles (5 Male + 5 Female) for Matchmaking & Proposal Tracker testing! (${res.synced === "gdrive" ? "Synced to Google Drive" : "Saved"})`
+    );
+    setTimeout(() => setAdminEditSavedMsg(""), 4500);
+  };
+
+  const handleClearDemoData = async () => {
+    if (!window.confirm("Remove all demo test profiles, demo contact requests, and demo proposals? Real profiles will remain untouched.")) {
+      return;
+    }
+    const demoIds = new Set((store.profiles || []).filter((p) => p.isDemo).map((p) => p.profileId));
     const cleanProfiles = (store.profiles || []).filter((p) => !p.isDemo);
     const cleanRequests = (store.contactRequests || []).filter((r) => !r.isDemo);
+    const cleanProposals = (store.matchProposals || []).filter(
+      (mp) => !demoIds.has(mp.toProfileId) && !demoIds.has(mp.proposedProfileId)
+    );
     await persistStore({
       ...store,
       profiles: cleanProfiles,
       contactRequests: cleanRequests,
+      matchProposals: cleanProposals,
       demoCleared: true
     });
     setSettingsSavedMsg("All demo test data cleared!");
@@ -6743,6 +6771,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     onUpdateProposal={handleUpdateMatchProposal}
                     onDeleteProposal={handleDeleteMatchProposal}
                     onViewProfile={(prof) => setAdminViewProfile(prof)}
+                    onLoadTestProfiles={handleLoad5x5TestProfiles}
                     onOpenMatchmakingFor={(prof) => {
                       setMatchBaseId(prof.profileId);
                       setActiveTab("adminMatcher");

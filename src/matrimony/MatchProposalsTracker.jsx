@@ -30,6 +30,7 @@ export default function MatchProposalsTracker({
   onDeleteProposal,
   onViewProfile,
   onOpenMatchmakingFor,
+  onLoadTestProfiles,
   onRefresh,
   refreshing = false
 }) {
@@ -340,6 +341,18 @@ export default function MatchProposalsTracker({
       <h3 className="mat-card-title">
         <span>🤝 Matchmaking Proposal Tracker (Admin Two-Way Dashboard)</span>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          {onLoadTestProfiles && (
+            <button
+              type="button"
+              className="mat-btn mat-btn-outline mat-btn-sm"
+              style={{ borderColor: "#7C3AED", color: "#5B21B6", background: "#F5F3FF", fontWeight: 700 }}
+              disabled={saving}
+              onClick={onLoadTestProfiles}
+              title="Add 5 Male + 5 Female approved dummy profiles (without affecting real entries) to test Matchmaking & Proposal Tracker"
+            >
+              🧪 Add 5M + 5F Dummy Profiles
+            </button>
+          )}
           {onRefresh && (
             <button
               type="button"
