@@ -1574,6 +1574,95 @@ const buildBilingualProfileRows = (p, customFields = [], supportTables = [], mas
   return rows;
 };
 
+const buildBilingualBiodataSections = (p, customFields = [], supportTables = [], masterTables = {}) => {
+  const age = calculateAge(p.dob) ?? "-";
+  const expanded = expandCustomFieldDescriptors(customFields, supportTables, masterTables);
+  const guF = p.guFields || {};
+
+  const surnameGu = lookupMasterGu(masterTables, "surnames", p.surname);
+  const genderGu = GU_EXPORT_STATIC_MAP[p.gender] || "";
+  const heightGu = lookupMasterGu(masterTables, "heights", p.height);
+  const maritalGu = lookupMasterGu(masterTables, "maritalStatuses", p.maritalStatus);
+  const dietGu = lookupMasterGu(masterTables, "diets", p.diet);
+  const cityGu = lookupMasterGu(masterTables, "cities", p.city);
+  const villageGu = lookupMasterGu(masterTables, "nativeVillages", p.nativeVillage);
+  const mosalSurGu = lookupMasterGu(masterTables, "surnames", p.mosalSurname);
+  const mosalVilGu = lookupMasterGu(masterTables, "nativeVillages", p.mosalVillage);
+  const mosalEn = p.mosal || [p.mosalSurname, p.mosalVillage ? `(${p.mosalVillage})` : ""].filter(Boolean).join(" ");
+  const mosalGu =
+    guF.mosal ||
+    [mosalSurGu || p.mosalSurname, mosalVilGu ? `(${mosalVilGu})` : ""].filter(Boolean).join(" ");
+  const gotraGu = lookupMasterGu(masterTables, "gotras", p.gotra);
+  const eduGu = lookupMasterGu(masterTables, "educations", p.education);
+  const occGu = lookupMasterGu(masterTables, "occupations", p.occupation);
+  const incGu = lookupMasterGu(masterTables, "incomes", p.income);
+  const managedGu = lookupMasterGu(masterTables, "managedBys", p.managedBy);
+
+  const filterValid = (items) => items.filter(([, val]) => val && String(val).trim() !== "-");
+
+  const customRows = expanded.map((desc) => {
+    const val = p.customFields?.[desc.key];
+    const display = Array.isArray(val)
+      ? val.join(", ") || "-"
+      : typeof val === "boolean"
+      ? val
+        ? "Yes / હા"
+        : "No / ના"
+      : desc.type === "file" && val
+      ? "File Attached"
+      : val || "-";
+    const lbl =
+      desc.labelGu && desc.labelGu !== desc.labelEn
+        ? `${desc.labelGu} (${desc.labelEn || desc.key})`
+        : desc.labelEn || desc.key;
+    return [lbl, String(display)];
+  });
+
+  const personalRows = filterValid([
+    ["પૂરું નામ (Full Name)", combineEnGu(p.fullName, guF.fullName)],
+    ["અટક (Surname)", combineEnGu(p.surname, surnameGu)],
+    ["લિંગ (Gender)", combineEnGu(p.gender, genderGu)],
+    ["જન્મ તારીખ (DOB & Age)", p.dob ? `${p.dob}  (${age} Yrs / ${age} વર્ષ)` : "-"],
+    ["ઊંચાઈ (Height)", combineEnGu(p.height, heightGu)],
+    ["વૈવાહિક સ્થિતિ (Marital)", combineEnGu(p.maritalStatus, maritalGu)],
+    ["આહાર (Diet)", combineEnGu(p.diet, dietGu)],
+    ["શિક્ષણ (Education)", combineEnGu(p.education, eduGu)],
+    ["વ્યવસાય (Occupation)", combineEnGu(p.occupation, occGu)],
+    ["કંપની / ધંધો (Company)", combineEnGu(p.company, guF.company)],
+    ["વાર્ષિક આવક (Income)", combineEnGu(p.income, incGu)],
+    ["ગોત્ર / કુળદેવી (Gotra)", combineEnGu(p.gotra, gotraGu)],
+    ...customRows
+  ]);
+
+  const familyRows = filterValid([
+    ["પિતા (Father)", combineEnGu(p.fatherName, guF.fatherName)],
+    ["માતા (Mother)", combineEnGu(p.motherName, guF.motherName)],
+    ["ભાઈ / બહેન (Siblings)", combineEnGu(p.siblings, guF.siblings)],
+    ["મૂળ વતન (Native Village)", combineEnGu(p.nativeVillage, villageGu)],
+    ["મોસાળ (Mosal)", combineEnGu(mosalEn, mosalGu)]
+  ]);
+
+  const contactRows = filterValid([
+    [
+      "હાલનું શહેર (Current City)",
+      combineEnGu(`${p.city || "-"}${p.isNri ? " (NRI)" : ""}`, cityGu ? `${cityGu}${p.isNri ? " (NRI)" : ""}` : "")
+    ],
+    ...(p.currentAddress || guF.currentAddress
+      ? [["હાલનું સરનામું (Address)", combineEnGu(p.currentAddress, guF.currentAddress)]]
+      : []),
+    ["સંભાળનાર (Managed By)", combineEnGu(p.managedBy, managedGu)],
+    ["મોબાઇલ (Mobile / WA)", p.mobile || "-"],
+    ...(p.email ? [["ઈમેલ (Email)", p.email]] : []),
+    ...(p.notes || guF.notes ? [["વધારાની નોંધ (Notes)", combineEnGu(p.notes, guF.notes)]] : [])
+  ]);
+
+  return [
+    { title: "વ્યક્તિગત વિગત  (Personal Details)", rows: personalRows },
+    { title: "પારિવારિક વિગત  (Family Details)", rows: familyRows },
+    { title: "સંપર્ક અને સરનામું  (Contact & Address)", rows: contactRows }
+  ].filter((sec) => sec.rows.length > 0);
+};
+
 const _photoDataUrlCache = new Map();
 
 const loadImageSafeForCanvas = async (src) => {
@@ -1671,11 +1760,9 @@ const renderBilingualBiodataToPdfDoc = async (
 ) => {
   const W = 1240;
   const H = 1754;
-  const PAD = 48;
+  const PAD = 54;
   const FONT_FAMILY = "'Noto Sans Gujarati', 'Shruti', 'Nirmala UI', 'Segoe UI', Arial, sans-serif";
-  const rows = buildBilingualProfileRows(p, customFields, supportTables, masterTables).filter(
-    ([, val]) => val && String(val).trim() !== "-"
-  );
+  const sections = buildBilingualBiodataSections(p, customFields, supportTables, masterTables);
   const photoImg = p.photo ? await loadImageSafeForCanvas(p.photo) : null;
 
   const createPageCanvas = (pageNum) => {
@@ -1684,11 +1771,11 @@ const renderBilingualBiodataToPdfDoc = async (
     canvas.height = H;
     const ctx = canvas.getContext("2d");
 
-    // Soft warm-ivory page background for dignified biodata look
-    ctx.fillStyle = "#FFFDF7";
+    // Soft warm cream-ivory page background (traditional biodata aesthetic)
+    ctx.fillStyle = "#FFFBE8";
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle outer border frame
+    // Subtle outer border frame (kept same as current)
     ctx.strokeStyle = "#0D4B5E";
     ctx.lineWidth = 4;
     ctx.strokeRect(18, 18, W - 36, H - 36);
@@ -1696,7 +1783,7 @@ const renderBilingualBiodataToPdfDoc = async (
     ctx.lineWidth = 1.5;
     ctx.strokeRect(25, 25, W - 50, H - 50);
 
-    // Top Header Banner (Deep Royal Teal + Rich Gold bottom bar)
+    // Top Header Banner (Deep Royal Teal + Rich Gold bottom bar — kept same as current)
     const headerH = pageNum === 1 ? 174 : 98;
     ctx.fillStyle = "#083344";
     ctx.fillRect(26, 26, W - 52, headerH);
@@ -1717,7 +1804,7 @@ const renderBilingualBiodataToPdfDoc = async (
       if (subLine2) ctx.fillText(subLine2, PAD, 134);
     }
 
-    // Footer bar
+    // Footer bar (kept same as current)
     ctx.fillStyle = "#334155";
     ctx.font = `600 18px ${FONT_FAMILY}`;
     ctx.fillText(
@@ -1726,23 +1813,26 @@ const renderBilingualBiodataToPdfDoc = async (
       H - 58
     );
 
-    return { canvas, ctx, startY: 26 + headerH + 22 };
+    return { canvas, ctx, startY: 26 + headerH + 28 };
   };
 
   let pageNum = 1;
   let { canvas, ctx, startY } = createPageCanvas(pageNum);
   let y = startY;
-  const bottomLimit = H - 82;
+  const bottomLimit = H - 84;
 
-  // Draw Photo on Page 1 top-right if available
-  const photoW = 220;
-  const photoH = 258;
+  // Draw prominent portrait photo on Page 1 top-right (matching traditional biodata format)
+  const photoW = 290;
+  const photoH = 355;
   const photoX = W - PAD - photoW;
-  const photoY = startY;
+  const photoY = startY + 6;
   let photoBottomY = 0;
   if (photoImg) {
     try {
+      // Soft drop shadow behind photo frame
       ctx.save();
+      ctx.fillStyle = "rgba(15, 23, 42, 0.12)";
+      ctx.fillRect(photoX + 6, photoY + 6, photoW, photoH);
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(photoX, photoY, photoW, photoH);
       const scale = Math.max(photoW / photoImg.width, photoH / photoImg.height);
@@ -1753,10 +1843,10 @@ const renderBilingualBiodataToPdfDoc = async (
       ctx.clip();
       ctx.drawImage(photoImg, photoX + (photoW - dw) / 2, photoY + (photoH - dh) / 2, dw, dh);
       ctx.restore();
-      ctx.strokeStyle = "#D97706";
-      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#8B1A1A";
+      ctx.lineWidth = 3;
       ctx.strokeRect(photoX, photoY, photoW, photoH);
-      photoBottomY = photoY + photoH + 14;
+      photoBottomY = photoY + photoH + 18;
     } catch {}
   }
 
@@ -1768,62 +1858,91 @@ const renderBilingualBiodataToPdfDoc = async (
 
   let addedFirst = false;
 
-  for (let i = 0; i < rows.length; i++) {
-    const [label, value] = rows[i];
-    const inPhotoZone = pageNum === 1 && photoBottomY > 0 && y < photoBottomY;
-    const tableW = inPhotoZone ? W - PAD * 2 - photoW - 22 : W - PAD * 2;
-    const labelW = Math.min(395, Math.round(tableW * 0.37));
-    const valW = tableW - labelW;
-
-    ctx.font = `700 22px ${FONT_FAMILY}`;
-    const labelLines = wrapCanvasText(ctx, label, labelW - 28);
-    ctx.font = `600 23px ${FONT_FAMILY}`;
-    const valLines = wrapCanvasText(ctx, value, valW - 28);
-
-    const lineH = 31;
-    const maxLines = Math.max(labelLines.length, valLines.length);
-    const rowH = Math.max(54, maxLines * lineH + 20);
-
-    if (y + rowH > bottomLimit) {
+  const ensureSpace = (neededH) => {
+    if (y + neededH > bottomLimit) {
       flushCanvasToPdf(canvas, isFirstPage && !addedFirst);
       addedFirst = true;
       pageNum++;
       ({ canvas, ctx, startY } = createPageCanvas(pageNum));
       y = startY;
     }
+  };
 
-    const rowInPhotoZone = pageNum === 1 && photoBottomY > 0 && y < photoBottomY;
-    const curTableW = rowInPhotoZone ? W - PAD * 2 - photoW - 22 : W - PAD * 2;
-    const curLabelW = Math.min(395, Math.round(curTableW * 0.37));
+  for (let sIdx = 0; sIdx < sections.length; sIdx++) {
+    const sec = sections[sIdx];
+    if (sIdx > 0) y += 16;
 
-    // High-contrast label cell background (Crisp Light Teal-Blue)
-    ctx.fillStyle = "#E0F2FE";
-    ctx.fillRect(PAD, y, curLabelW, rowH);
-    // High-contrast value cell background (Pure White alternating with Soft Warm Cream)
-    ctx.fillStyle = i % 2 === 0 ? "#FFFFFF" : "#FFFBEB";
-    ctx.fillRect(PAD + curLabelW, y, curTableW - curLabelW, rowH);
+    // Ensure section heading + at least 1 row fit on current page
+    ensureSpace(105);
 
-    // Clear medium-slate borders
-    ctx.strokeStyle = "#94A3B8";
-    ctx.lineWidth = 1.8;
-    ctx.strokeRect(PAD, y, curLabelW, rowH);
-    ctx.strokeRect(PAD + curLabelW, y, curTableW - curLabelW, rowH);
+    const headingInPhotoZone = pageNum === 1 && photoBottomY > 0 && y < photoBottomY;
+    const headingMaxW = headingInPhotoZone ? W - PAD * 2 - photoW - 28 : W - PAD * 2;
 
-    // Label text (Deep Navy Teal — maximum contrast on #E0F2FE)
-    ctx.fillStyle = "#083344";
-    ctx.font = `700 22px ${FONT_FAMILY}`;
-    labelLines.forEach((ln, idx) => {
-      ctx.fillText(ln, PAD + 14, y + 11 + idx * lineH);
-    });
+    // Bold Maroon/Crimson Section Heading (just like વ્યક્તિગત વિગત / પારિવારિક વિગત / સંપર્ક)
+    ctx.fillStyle = "#8B1A1A";
+    ctx.font = `700 31px ${FONT_FAMILY}`;
+    ctx.textBaseline = "top";
+    ctx.fillText(sec.title, PAD, y);
 
-    // Value text (Jet Black — maximum contrast on #FFFFFF / #FFFBEB)
-    ctx.fillStyle = "#000000";
-    ctx.font = `600 23px ${FONT_FAMILY}`;
-    valLines.forEach((ln, idx) => {
-      ctx.fillText(ln, PAD + curLabelW + 14, y + 11 + idx * lineH);
-    });
+    // Thin warm-gold accent underline under section heading
+    ctx.fillStyle = "#D97706";
+    ctx.fillRect(PAD, y + 40, Math.min(headingMaxW, 460), 2.5);
+    y += 52;
 
-    y += rowH;
+    for (let rIdx = 0; rIdx < sec.rows.length; rIdx++) {
+      const [label, value] = sec.rows[rIdx];
+      const inPhotoZone = pageNum === 1 && photoBottomY > 0 && y < photoBottomY;
+      const availW = inPhotoZone ? W - PAD * 2 - photoW - 28 : W - PAD * 2;
+      const labelW = inPhotoZone ? 315 : 365;
+      const colonW = 24;
+      const valXOffset = labelW + colonW;
+      const valW = availW - valXOffset;
+
+      ctx.font = `700 23px ${FONT_FAMILY}`;
+      const labelLines = wrapCanvasText(ctx, label, labelW - 10);
+      ctx.font = `600 24px ${FONT_FAMILY}`;
+      const valLines = wrapCanvasText(ctx, value, valW);
+
+      const lineH = 33;
+      const maxLines = Math.max(labelLines.length, valLines.length);
+      const rowH = maxLines * lineH + 10;
+
+      ensureSpace(rowH);
+
+      // Recompute horizontal geometry after potential page break
+      const curInPhotoZone = pageNum === 1 && photoBottomY > 0 && y < photoBottomY;
+      const curAvailW = curInPhotoZone ? W - PAD * 2 - photoW - 28 : W - PAD * 2;
+      const curLabelW = curInPhotoZone ? 315 : 365;
+      const curValX = PAD + curLabelW + colonW;
+      const curValW = curAvailW - (curLabelW + colonW);
+
+      ctx.font = `700 23px ${FONT_FAMILY}`;
+      const finalLabelLines = wrapCanvasText(ctx, label, curLabelW - 10);
+      ctx.font = `600 24px ${FONT_FAMILY}`;
+      const finalValLines = wrapCanvasText(ctx, value, curValW);
+      const finalRowH = Math.max(finalLabelLines.length, finalValLines.length) * lineH + 10;
+
+      // Label (Bold Dark Charcoal/Ink)
+      ctx.fillStyle = "#1E293B";
+      ctx.font = `700 23px ${FONT_FAMILY}`;
+      finalLabelLines.forEach((ln, idx) => {
+        ctx.fillText(ln, PAD, y + idx * lineH);
+      });
+
+      // Colon separator (Bold Maroon)
+      ctx.fillStyle = "#8B1A1A";
+      ctx.font = `700 24px ${FONT_FAMILY}`;
+      ctx.fillText(":", PAD + curLabelW + 4, y);
+
+      // Value (Crisp Jet Black — maximum contrast on soft cream #FFFBE8)
+      ctx.fillStyle = "#000000";
+      ctx.font = `600 24px ${FONT_FAMILY}`;
+      finalValLines.forEach((ln, idx) => {
+        ctx.fillText(ln, curValX, y + idx * lineH);
+      });
+
+      y += finalRowH;
+    }
   }
 
   flushCanvasToPdf(canvas, isFirstPage && !addedFirst);
