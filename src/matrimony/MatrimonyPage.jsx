@@ -236,8 +236,12 @@ function MasterSelectInput({
 }) {
   const list = Array.isArray(options) ? options : [];
   const rawVal = String(value || "");
-  const cleanVal = rawVal.replace(/\s*\*$/, "").trim();
-  const matchedOption = list.find((opt) => opt.toLowerCase() === cleanVal.toLowerCase()) || "";
+  const stripOtherPrefix = (v) => String(v || "").replace(/^OT-/i, "").replace(/\s*\*$/, "").trim();
+  const isExplicitOther = /^OT-/i.test(rawVal.trim());
+  const cleanVal = stripOtherPrefix(rawVal);
+  const matchedOption = isExplicitOther
+    ? ""
+    : list.find((opt) => opt.toLowerCase() === cleanVal.toLowerCase()) || "";
   const isInList = !cleanVal || Boolean(matchedOption);
   const [otherSelected, setOtherSelected] = useState(false);
 
@@ -245,7 +249,7 @@ function MasterSelectInput({
     if (!allowOther && otherSelected) setOtherSelected(false);
   }, [allowOther, otherSelected]);
 
-  const showFreeBox = allowOther && (otherSelected || (!isInList && cleanVal !== ""));
+  const showFreeBox = allowOther && (otherSelected || isExplicitOther || (!isInList && cleanVal !== ""));
   const tr = MATRIMONY_TRANSLATIONS[lang] || MATRIMONY_TRANSLATIONS.en;
   const getGuForOpt = (opt) => {
     const clean = String(opt || "").trim();
@@ -295,12 +299,16 @@ function MasterSelectInput({
           <input
             className="mat-input"
             required={required}
-            value={rawVal.replace(/\s*\*$/, "")}
-            onChange={(e) => onChange(e.target.value)}
+            value={rawVal.replace(/^OT-/i, "").replace(/\s*\*$/, "")}
+            onChange={(e) => {
+              const typed = e.target.value.replace(/^OT-/i, "");
+              onChange(typed.trim() ? `OT-${typed}` : "");
+            }}
             placeholder={`${tr.phOtherPrefix || "Enter other"} ${placeholder.toLowerCase()}...`}
           />
           <div style={{ fontSize: "0.7rem", color: "#92400E", marginTop: 3, fontWeight: 600 }}>
-            {tr.otherSavedHint || '* Custom "Other" entry will be saved with a * mark'}
+            ℹ️ {tr.otherSavedHint || 'Custom "Other" entry will be saved in database with "OT-" prefix'}
+            {cleanVal ? <> (<strong>OT-{cleanVal}</strong>)</> : null}
           </div>
         </div>
       )}
@@ -378,10 +386,10 @@ function CompositeSubFieldsInput({
     if (subCfg?.type === "dropdown") {
       if (subCfg.allowOther && typeof resolveSubFieldOptions === "function") {
         const opts = resolveSubFieldOptions(subCfg) || [];
-        const base = clean.replace(/\s*\*$/, "").trim();
+        const base = clean.replace(/^OT-/i, "").replace(/\s*\*$/, "").trim();
         if (!base) return "";
         const matched = opts.find((o) => String(o).toLowerCase() === base.toLowerCase());
-        return matched || `${autoTitleCase ? toTitleCase(base) : base}*`;
+        return matched || `OT-${autoTitleCase ? toTitleCase(base) : base}`;
       }
       return clean;
     }
@@ -1733,10 +1741,12 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       }
     }
 
-    // Apply "*" mark to custom "Other" entries on dropdowns that have allowOther enabled
+    // Apply "OT-" prefix to custom "Other" entries on dropdowns where Master Table or field allowOther is enabled
     const resolvedForm = { ...form, surname: effectiveSurname };
     const BUILTIN_MASTER_KEYS = {
       surname: "surnames",
+      mosalSurname: "surnames",
+      mosalVillage: "nativeVillages",
       height: "heights",
       maritalStatus: "maritalStatuses",
       diet: "diets",
@@ -1748,24 +1758,33 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       income: "incomes",
       managedBy: "managedBys"
     };
+    const masterAllowOtherMap = store.masterTables?.__allowOther || {};
 
     for (const cf of activeCustomFields) {
-      if (cf.type !== "dropdown" || !cf.allowOther) continue;
+      const cfAllowOther = Boolean(cf.allowOther || (cf.masterKey && masterAllowOtherMap[cf.masterKey]));
+      if (cf.type !== "dropdown" || !cfAllowOther) continue;
       const rawVal = String(resolvedCustomFields[cf.id] || "").trim();
       if (!rawVal) continue;
-      const cleanVal = rawVal.replace(/\s*\*$/, "").trim();
+      const cleanVal = rawVal.replace(/^OT-/i, "").replace(/\s*\*$/, "").trim();
       const opts = getCustomFieldOptions(cf);
       const inList = opts.some((o) => String(o).trim().toLowerCase() === cleanVal.toLowerCase());
       if (!inList && cleanVal) {
-        resolvedCustomFields[cf.id] = `${cleanVal} *`;
+        resolvedCustomFields[cf.id] = `OT-${cleanVal}`;
       }
     }
 
-    for (const [bKey, cfg] of Object.entries(store.formFieldConfig || {})) {
-      if (!cfg?.allowOther) continue;
+    const allBuiltInKeysToCheck = new Set([
+      ...Object.keys(BUILTIN_MASTER_KEYS),
+      ...Object.keys(store.formFieldConfig || {})
+    ]);
+    for (const bKey of allBuiltInKeysToCheck) {
+      const cfg = store.formFieldConfig?.[bKey] || {};
+      const mKey = cfg.masterKey || BUILTIN_MASTER_KEYS[bKey] || "";
+      const bAllowOther = Boolean(cfg.allowOther || (mKey && masterAllowOtherMap[mKey]));
+      if (!bAllowOther) continue;
       const rawVal = String(resolvedForm[bKey] || "").trim();
       if (!rawVal) continue;
-      const cleanVal = rawVal.replace(/\s*\*$/, "").trim();
+      const cleanVal = rawVal.replace(/^OT-/i, "").replace(/\s*\*$/, "").trim();
       let opts = [];
       if (cfg.masterKey || cfg.supportTableId || (Array.isArray(cfg.options) && cfg.options.length > 0)) {
         const tbl = getLinkedTableForSource(cfg.masterKey, cfg.supportTableId);
@@ -1781,8 +1800,11 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       }
       const inList = opts.some((o) => String(o).trim().toLowerCase() === cleanVal.toLowerCase());
       if (!inList && cleanVal) {
-        resolvedForm[bKey] = `${cleanVal} *`;
+        resolvedForm[bKey] = `OT-${cleanVal}`;
       }
+    }
+    if (resolvedForm.mosalSurname || resolvedForm.mosalVillage) {
+      resolvedForm.mosal = formatCombinedMosal(resolvedForm.mosalSurname, resolvedForm.mosalVillage);
     }
 
     if (editingProfileId) {
@@ -2896,7 +2918,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
               options={getCustomFieldOptions(cf)}
               required={cf.required}
               placeholder={cf.placeholder || lbl}
-              allowOther={Boolean(cf.allowOther)}
+              allowOther={isMasterAllowOther(cf.masterKey) || Boolean(cf.allowOther)}
               lang={lang}
               optionLabels={getMasterOptionLabels(cf.masterKey)}
             />
@@ -3078,6 +3100,12 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   const getMasterOptionLabels = (masterKey) => {
     if (!masterKey) return null;
     return activeMasterTables?.__gujarati?.[masterKey] || null;
+  };
+
+  const isMasterAllowOther = (masterKey, fieldKey = "") => {
+    if (masterKey && Boolean(activeMasterTables?.__allowOther?.[masterKey])) return true;
+    if (fieldKey && Boolean(activeFieldConfig?.[fieldKey]?.allowOther)) return true;
+    return false;
   };
 
   const getBuiltInLabel = (fieldKey, fallbackLabel, overrideLang = null) => {
@@ -4391,7 +4419,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
             onChange={handleChange}
             options={opts}
             placeholder={lbl}
-            allowOther={Boolean(cfg.allowOther)}
+            allowOther={isMasterAllowOther(cfg.masterKey, fieldKey)}
           />
           {tbl && extractCols.length > 0 && val && cfg.showExtractedOnForm && (
             <div
@@ -7069,7 +7097,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(val) => handleMasterFieldSelect("surname", "surnames", val)}
                                     options={activeMasterData.surnames}
                                     placeholder={isEnPrimary ? enT.surname : guT.surname}
-                                    allowOther={Boolean(activeFieldConfig?.surname?.allowOther)}
+                                    allowOther={isMasterAllowOther("surnames", "surname")}
                                     lang={primaryLang}
                                     optionLabels={getMasterOptionLabels("surnames")}
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
@@ -7108,7 +7136,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(val) => setForm({ ...form, height: val })}
                                     options={activeMasterData.heights}
                                     placeholder={isEnPrimary ? enT.height : guT.height}
-                                    allowOther={Boolean(activeFieldConfig?.height?.allowOther)}
+                                    allowOther={isMasterAllowOther("heights", "height")}
                                     lang={primaryLang}
                                     optionLabels={getMasterOptionLabels("heights")}
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
@@ -7121,7 +7149,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(val) => setForm({ ...form, maritalStatus: val })}
                                     options={activeMasterData.maritalStatuses}
                                     placeholder={isEnPrimary ? enT.maritalStatus : guT.maritalStatus}
-                                    allowOther={Boolean(activeFieldConfig?.maritalStatus?.allowOther)}
+                                    allowOther={isMasterAllowOther("maritalStatuses", "maritalStatus")}
                                     lang={primaryLang}
                                     optionLabels={getMasterOptionLabels("maritalStatuses")}
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
@@ -7134,7 +7162,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(val) => setForm({ ...form, diet: val })}
                                     options={activeMasterData.diets}
                                     placeholder={isEnPrimary ? enT.lblDiet : guT.lblDiet}
-                                    allowOther={Boolean(activeFieldConfig?.diet?.allowOther)}
+                                    allowOther={isMasterAllowOther("diets", "diet")}
                                     lang={primaryLang}
                                     optionLabels={getMasterOptionLabels("diets")}
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
@@ -7172,7 +7200,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(val) => handleMasterFieldSelect("city", "cities", val)}
                                     options={activeMasterData.cities}
                                     placeholder={isEnPrimary ? enT.city : guT.city}
-                                    allowOther={Boolean(activeFieldConfig?.city?.allowOther)}
+                                    allowOther={isMasterAllowOther("cities", "city")}
                                     lang={primaryLang}
                                     optionLabels={getMasterOptionLabels("cities")}
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
@@ -7185,7 +7213,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(val) => handleMasterFieldSelect("nativeVillage", "nativeVillages", val)}
                                     options={activeMasterData.nativeVillages}
                                     placeholder={isEnPrimary ? enT.nativeVillage : guT.nativeVillage}
-                                    allowOther={Boolean(activeFieldConfig?.nativeVillage?.allowOther)}
+                                    allowOther={isMasterAllowOther("nativeVillages", "nativeVillage")}
                                     lang={primaryLang}
                                     optionLabels={getMasterOptionLabels("nativeVillages")}
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
@@ -7198,7 +7226,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(val) => handleMosalPartChange("mosalSurname", val)}
                                     options={activeMasterData.surnames}
                                     placeholder={isEnPrimary ? enT.mosalSurname : guT.mosalSurname}
-                                    allowOther={Boolean(activeFieldConfig?.mosalSurname?.allowOther)}
+                                    allowOther={isMasterAllowOther("surnames", "mosalSurname")}
                                     lang={primaryLang}
                                     optionLabels={getMasterOptionLabels("surnames")}
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
@@ -7211,7 +7239,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(val) => handleMosalPartChange("mosalVillage", val)}
                                     options={activeMasterData.nativeVillages}
                                     placeholder={isEnPrimary ? enT.mosalVillage : guT.mosalVillage}
-                                    allowOther={Boolean(activeFieldConfig?.mosalVillage?.allowOther)}
+                                    allowOther={isMasterAllowOther("nativeVillages", "mosalVillage")}
                                     lang={primaryLang}
                                     optionLabels={getMasterOptionLabels("nativeVillages")}
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
@@ -7224,7 +7252,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(val) => handleMasterFieldSelect("gotra", "gotras", val)}
                                     options={activeMasterData.gotras}
                                     placeholder={isEnPrimary ? enT.lblGotra : guT.lblGotra}
-                                    allowOther={Boolean(activeFieldConfig?.gotra?.allowOther)}
+                                    allowOther={isMasterAllowOther("gotras", "gotra")}
                                     lang={primaryLang}
                                     optionLabels={getMasterOptionLabels("gotras")}
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
@@ -7255,7 +7283,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(val) => handleMasterFieldSelect("education", "educations", val)}
                                     options={activeMasterData.educations}
                                     placeholder={isEnPrimary ? enT.education : guT.education}
-                                    allowOther={Boolean(activeFieldConfig?.education?.allowOther)}
+                                    allowOther={isMasterAllowOther("educations", "education")}
                                     lang={primaryLang}
                                     optionLabels={getMasterOptionLabels("educations")}
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
@@ -7268,7 +7296,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(val) => handleMasterFieldSelect("occupation", "occupations", val)}
                                     options={activeMasterData.occupations}
                                     placeholder={isEnPrimary ? enT.occupation : guT.occupation}
-                                    allowOther={Boolean(activeFieldConfig?.occupation?.allowOther)}
+                                    allowOther={isMasterAllowOther("occupations", "occupation")}
                                     lang={primaryLang}
                                     optionLabels={getMasterOptionLabels("occupations")}
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
@@ -7281,7 +7309,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(val) => setForm({ ...form, income: val })}
                                     options={activeMasterData.incomes}
                                     placeholder={isEnPrimary ? enT.lblIncome : guT.lblIncome}
-                                    allowOther={Boolean(activeFieldConfig?.income?.allowOther)}
+                                    allowOther={isMasterAllowOther("incomes", "income")}
                                     lang={primaryLang}
                                     optionLabels={getMasterOptionLabels("incomes")}
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
@@ -7307,7 +7335,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(val) => setForm({ ...form, managedBy: val })}
                                     options={activeMasterData.managedBys}
                                     placeholder={isEnPrimary ? enT.lblManagedBy : guT.lblManagedBy}
-                                    allowOther={Boolean(activeFieldConfig?.managedBy?.allowOther)}
+                                    allowOther={isMasterAllowOther("managedBys", "managedBy")}
                                     lang={primaryLang}
                                     optionLabels={getMasterOptionLabels("managedBys")}
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
@@ -7365,7 +7393,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(val) => handleMasterFieldSelect("surname", "surnames", val)}
                               options={activeMasterData.surnames}
                               placeholder={t.surname}
-                              allowOther={Boolean(activeFieldConfig?.surname?.allowOther)}
+                              allowOther={isMasterAllowOther("surnames", "surname")}
                               lang={lang}
                               optionLabels={getMasterOptionLabels("surnames")}
                             />
@@ -7411,7 +7439,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(val) => setForm({ ...form, height: val })}
                               options={activeMasterData.heights}
                               placeholder={t.height}
-                              allowOther={Boolean(activeFieldConfig?.height?.allowOther)}
+                              allowOther={isMasterAllowOther("heights", "height")}
                               lang={lang}
                               optionLabels={getMasterOptionLabels("heights")}
                             />
@@ -7426,7 +7454,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(val) => setForm({ ...form, maritalStatus: val })}
                               options={activeMasterData.maritalStatuses}
                               placeholder={t.maritalStatus}
-                              allowOther={Boolean(activeFieldConfig?.maritalStatus?.allowOther)}
+                              allowOther={isMasterAllowOther("maritalStatuses", "maritalStatus")}
                               lang={lang}
                               optionLabels={getMasterOptionLabels("maritalStatuses")}
                             />
@@ -7441,7 +7469,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(val) => setForm({ ...form, diet: val })}
                               options={activeMasterData.diets}
                               placeholder={t.lblDiet}
-                              allowOther={Boolean(activeFieldConfig?.diet?.allowOther)}
+                              allowOther={isMasterAllowOther("diets", "diet")}
                               lang={lang}
                               optionLabels={getMasterOptionLabels("diets")}
                             />
@@ -7474,7 +7502,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(val) => handleMasterFieldSelect("nativeVillage", "nativeVillages", val)}
                               options={activeMasterData.nativeVillages}
                               placeholder={t.nativeVillage}
-                              allowOther={Boolean(activeFieldConfig?.nativeVillage?.allowOther)}
+                              allowOther={isMasterAllowOther("nativeVillages", "nativeVillage")}
                               lang={lang}
                               optionLabels={getMasterOptionLabels("nativeVillages")}
                             />
@@ -7490,7 +7518,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(val) => handleMosalPartChange("mosalSurname", val)}
                               options={activeMasterData.surnames}
                               placeholder={t.mosalSurname || t.surname}
-                              allowOther={Boolean(activeFieldConfig?.mosalSurname?.allowOther)}
+                              allowOther={isMasterAllowOther("surnames", "mosalSurname")}
                               lang={lang}
                               optionLabels={getMasterOptionLabels("surnames")}
                             />
@@ -7505,7 +7533,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(val) => handleMosalPartChange("mosalVillage", val)}
                               options={activeMasterData.nativeVillages}
                               placeholder={t.mosalVillage || t.nativeVillage}
-                              allowOther={Boolean(activeFieldConfig?.mosalVillage?.allowOther)}
+                              allowOther={isMasterAllowOther("nativeVillages", "mosalVillage")}
                               lang={lang}
                               optionLabels={getMasterOptionLabels("nativeVillages")}
                             />
@@ -7532,7 +7560,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(val) => handleMasterFieldSelect("gotra", "gotras", val)}
                               options={activeMasterData.gotras}
                               placeholder={t.lblGotra}
-                              allowOther={Boolean(activeFieldConfig?.gotra?.allowOther)}
+                              allowOther={isMasterAllowOther("gotras", "gotra")}
                               lang={lang}
                               optionLabels={getMasterOptionLabels("gotras")}
                             />
@@ -7548,7 +7576,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(val) => handleMasterFieldSelect("city", "cities", val)}
                               options={activeMasterData.cities}
                               placeholder={t.city}
-                              allowOther={Boolean(activeFieldConfig?.city?.allowOther)}
+                              allowOther={isMasterAllowOther("cities", "city")}
                               lang={lang}
                               optionLabels={getMasterOptionLabels("cities")}
                             />
@@ -7589,7 +7617,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(val) => handleMasterFieldSelect("education", "educations", val)}
                               options={activeMasterData.educations}
                               placeholder={t.education}
-                              allowOther={Boolean(activeFieldConfig?.education?.allowOther)}
+                              allowOther={isMasterAllowOther("educations", "education")}
                               lang={lang}
                               optionLabels={getMasterOptionLabels("educations")}
                             />
@@ -7605,7 +7633,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(val) => handleMasterFieldSelect("occupation", "occupations", val)}
                               options={activeMasterData.occupations}
                               placeholder={t.occupation}
-                              allowOther={Boolean(activeFieldConfig?.occupation?.allowOther)}
+                              allowOther={isMasterAllowOther("occupations", "occupation")}
                               lang={lang}
                               optionLabels={getMasterOptionLabels("occupations")}
                             />
@@ -7633,7 +7661,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(val) => setForm({ ...form, income: val })}
                               options={activeMasterData.incomes}
                               placeholder={t.lblIncome}
-                              allowOther={Boolean(activeFieldConfig?.income?.allowOther)}
+                              allowOther={isMasterAllowOther("incomes", "income")}
                               lang={lang}
                               optionLabels={getMasterOptionLabels("incomes")}
                             />
@@ -7663,7 +7691,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(val) => setForm({ ...form, managedBy: val })}
                               options={activeMasterData.managedBys}
                               placeholder={t.lblManagedBy}
-                              allowOther={Boolean(activeFieldConfig?.managedBy?.allowOther)}
+                              allowOther={isMasterAllowOther("managedBys", "managedBy")}
                               lang={lang}
                               optionLabels={getMasterOptionLabels("managedBys")}
                             />

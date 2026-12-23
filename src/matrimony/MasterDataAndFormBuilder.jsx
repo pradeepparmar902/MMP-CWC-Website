@@ -473,6 +473,28 @@ export default function MasterDataAndFormBuilder({
     [activeMasterKey, masterTables]
   );
 
+  const allowOtherMap = useMemo(
+    () => (masterTables?.__allowOther && typeof masterTables.__allowOther === "object" ? masterTables.__allowOther : {}),
+    [masterTables]
+  );
+
+  const handleToggleMasterAllowOther = async (masterKey, enabled) => {
+    if (!masterKey || !onSaveMasterTables) return;
+    const nextMT = {
+      ...masterTables,
+      __allowOther: {
+        ...allowOtherMap,
+        [masterKey]: Boolean(enabled)
+      }
+    };
+    await onSaveMasterTables(nextMT, masterData);
+    flashMsg(
+      enabled
+        ? `✅ Enabled "Other" free-text option (saved with "OT-" prefix) for "${getMasterDisplay(masterKey).label}" dropdown!`
+        : `Disabled "Other" option for "${getMasterDisplay(masterKey).label}" dropdown.`
+    );
+  };
+
   useEffect(() => {
     setGuDraftMap({});
   }, [activeMasterKey]);
@@ -699,6 +721,55 @@ export default function MasterDataAndFormBuilder({
             </button>
           </div>
         </div>
+
+        {/* Master Table "Other" Free-Text Option Radio Control */}
+        {activeMasterKey && onSaveMasterTables && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 10,
+              padding: "9px 12px",
+              marginBottom: 14,
+              borderRadius: 10,
+              background: allowOtherMap[activeMasterKey] ? "#FFFBEB" : "#F8FAFC",
+              border: `1.5px solid ${allowOtherMap[activeMasterKey] ? "#F59E0B" : "#CBD5E1"}`
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: 800, fontSize: "0.82rem", color: "#0D4B5E" }}>
+                ➕ Dropdown &quot;Other&quot; Free-Text Option (Prefix: <code>OT-</code>)
+              </div>
+              <div style={{ fontSize: "0.73rem", color: "#475569" }}>
+                When enabled, users can select <strong>Other</strong> if their value is not listed, type it freely, and it is stored in DB with <strong>OT-</strong> prefix.
+              </div>
+            </div>
+            <div style={{ display: "inline-flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: "0.8rem", fontWeight: 700, color: "#15803D" }}>
+                <input
+                  type="radio"
+                  name={`master_allow_other_${activeMasterKey}`}
+                  checked={Boolean(allowOtherMap[activeMasterKey])}
+                  disabled={saving}
+                  onChange={() => handleToggleMasterAllowOther(activeMasterKey, true)}
+                />
+                Yes — Allow &quot;Other&quot; (OT-)
+              </label>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: "0.8rem", fontWeight: 700, color: "#64748B" }}>
+                <input
+                  type="radio"
+                  name={`master_allow_other_${activeMasterKey}`}
+                  checked={!allowOtherMap[activeMasterKey]}
+                  disabled={saving}
+                  onChange={() => handleToggleMasterAllowOther(activeMasterKey, false)}
+                />
+                No — Master List Only
+              </label>
+            </div>
+          </div>
+        )}
 
         {/* Add Row Bar */}
         {isMultiCol ? (
