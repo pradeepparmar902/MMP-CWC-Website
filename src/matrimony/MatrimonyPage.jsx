@@ -68,6 +68,84 @@ const DEFAULT_SECTION_FIELD_ORDER = {
   extra: []
 };
 
+const FAMILY_OCCUPATION_OPTIONS = [
+  { value: "Service (Private)", gu: "નોકરી (ખાનગી)" },
+  { value: "Government Service", gu: "સરકારી નોકરી" },
+  { value: "Business", gu: "વ્યવસાય / ધંધો" },
+  { value: "Self-Employed / Professional", gu: "સ્વરોજગાર / વ્યાવસાયિક" },
+  { value: "Farming / Agriculture", gu: "ખેતી" },
+  { value: "Homemaker", gu: "ગૃહિણી" },
+  { value: "Retired", gu: "નિવૃત્ત" },
+  { value: "Student", gu: "વિદ્યાર્થી" },
+  { value: "Other", gu: "અન્ય" }
+];
+
+const SIBLING_RELATION_OPTIONS = [
+  { value: "Brother", gu: "ભાઈ" },
+  { value: "Elder Brother", gu: "મોટા ભાઈ" },
+  { value: "Younger Brother", gu: "નાના ભાઈ" },
+  { value: "Sister", gu: "બહેન" },
+  { value: "Elder Sister", gu: "મોટી બહેન" },
+  { value: "Younger Sister", gu: "નાની બહેન" }
+];
+
+const SIBLING_MARITAL_OPTIONS = [
+  { value: "Unmarried", gu: "અપરિણીત" },
+  { value: "Married", gu: "પરિણીત" }
+];
+
+const EMPTY_FAMILY_PERSON = {
+  name: "",
+  nameGu: "",
+  occupation: "",
+  orgName: "",
+  orgNameGu: ""
+};
+
+const createEmptySibling = () => ({
+  id: `sib_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+  relation: "Brother",
+  maritalStatus: "Unmarried",
+  name: "",
+  nameGu: "",
+  occupation: "",
+  orgName: "",
+  orgNameGu: ""
+});
+
+const formatFamilyPersonSummary = (d, langMode = "en") => {
+  if (!d) return "";
+  const nm = String(langMode === "gu" ? d.nameGu || d.name : d.name || d.nameGu || "").trim();
+  const occObj = FAMILY_OCCUPATION_OPTIONS.find((o) => o.value === d.occupation);
+  const occ = occObj ? (langMode === "gu" ? occObj.gu : occObj.value) : String(d.occupation || "").trim();
+  const org = String(langMode === "gu" ? d.orgNameGu || d.orgName : d.orgName || d.orgNameGu || "").trim();
+  if (!nm && !occ && !org) return "";
+  const jobPart = occ && org ? `${occ} (${org})` : occ || org;
+  if (nm && jobPart) return `${nm} — ${jobPart}`;
+  return nm || jobPart;
+};
+
+const formatSiblingsListSummary = (list = [], langMode = "en") => {
+  if (!Array.isArray(list) || list.length === 0) return "";
+  return list
+    .map((s, idx) => {
+      const relObj = SIBLING_RELATION_OPTIONS.find((r) => r.value === s.relation);
+      const rel = relObj ? (langMode === "gu" ? relObj.gu : relObj.value) : s.relation || "";
+      const marObj = SIBLING_MARITAL_OPTIONS.find((m) => m.value === s.maritalStatus);
+      const mar = marObj ? (langMode === "gu" ? marObj.gu : marObj.value) : s.maritalStatus || "";
+      const nm = String(langMode === "gu" ? s.nameGu || s.name : s.name || s.nameGu || "").trim();
+      const occObj = FAMILY_OCCUPATION_OPTIONS.find((o) => o.value === s.occupation);
+      const occ = occObj ? (langMode === "gu" ? occObj.gu : occObj.value) : String(s.occupation || "").trim();
+      const org = String(langMode === "gu" ? s.orgNameGu || s.orgName : s.orgName || s.orgNameGu || "").trim();
+      if (!nm && !occ && !org) return "";
+      const head = `${idx + 1}. ${rel}${mar ? ` (${mar})` : ""}`;
+      const details = [nm, occ && org ? `${occ} (${org})` : occ || org].filter(Boolean).join(" — ");
+      return details ? `${head}: ${details}` : head;
+    })
+    .filter(Boolean)
+    .join("; ");
+};
+
 const EMPTY_FORM = {
   fullName: "",
   surname: "",
@@ -90,8 +168,11 @@ const EMPTY_FORM = {
   company: "",
   income: "",
   fatherName: "",
+  fatherDetails: { ...EMPTY_FAMILY_PERSON },
   motherName: "",
+  motherDetails: { ...EMPTY_FAMILY_PERSON },
   siblings: "",
+  siblingsList: [],
   managedBy: "Parent",
   mobile: "",
   email: "",
@@ -2078,6 +2159,430 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     });
   };
 
+  const updateFamilyPerson = (who, patch) => {
+    const detailsKey = who === "father" ? "fatherDetails" : "motherDetails";
+    const summaryKey = who === "father" ? "fatherName" : "motherName";
+    setForm((prev) => {
+      const nextDetails = { ...EMPTY_FAMILY_PERSON, ...(prev[detailsKey] || {}), ...patch };
+      return {
+        ...prev,
+        [detailsKey]: nextDetails,
+        [summaryKey]: formatFamilyPersonSummary(nextDetails, "en"),
+        guFields: {
+          ...(prev.guFields || {}),
+          [summaryKey]: formatFamilyPersonSummary(nextDetails, "gu")
+        }
+      };
+    });
+  };
+
+  const handleFamilyPersonText = (who, propBase, sideLang, val, isBilingualMode, primaryL) => {
+    const targetProp = sideLang === "gu" ? `${propBase}Gu` : propBase;
+    const otherProp = sideLang === "gu" ? propBase : `${propBase}Gu`;
+    updateFamilyPerson(who, { [targetProp]: val });
+    if (!isBilingualMode || !autoTranslateEnabled) return;
+    const detailsKey = who === "father" ? "fatherDetails" : "motherDetails";
+    const currentOther = form[detailsKey]?.[otherProp] || "";
+    if (sideLang === primaryL || !String(currentOther).trim()) {
+      const dir = sideLang === "en" ? "enToGu" : "guToEn";
+      scheduleAutoTranslate(`fam_${who}_${propBase}`, val, dir, (translated) => {
+        updateFamilyPerson(who, { [otherProp]: translated });
+      });
+    }
+  };
+
+  const updateSiblingsList = (updater) => {
+    setForm((prev) => {
+      const curList = Array.isArray(prev.siblingsList) ? prev.siblingsList : [];
+      const nextList = typeof updater === "function" ? updater(curList) : updater;
+      return {
+        ...prev,
+        siblingsList: nextList,
+        siblings: formatSiblingsListSummary(nextList, "en"),
+        guFields: {
+          ...(prev.guFields || {}),
+          siblings: formatSiblingsListSummary(nextList, "gu")
+        }
+      };
+    });
+  };
+
+  const handleSiblingText = (sibId, propBase, sideLang, val, isBilingualMode, primaryL) => {
+    const targetProp = sideLang === "gu" ? `${propBase}Gu` : propBase;
+    const otherProp = sideLang === "gu" ? propBase : `${propBase}Gu`;
+    updateSiblingsList((list) =>
+      list.map((s) => (s.id === sibId ? { ...s, [targetProp]: val } : s))
+    );
+    if (!isBilingualMode || !autoTranslateEnabled) return;
+    const curSib = (form.siblingsList || []).find((s) => s.id === sibId);
+    const currentOther = curSib?.[otherProp] || "";
+    if (sideLang === primaryL || !String(currentOther).trim()) {
+      const dir = sideLang === "en" ? "enToGu" : "guToEn";
+      scheduleAutoTranslate(`sib_${sibId}_${propBase}`, val, dir, (translated) => {
+        updateSiblingsList((list) =>
+          list.map((s) => (s.id === sibId ? { ...s, [otherProp]: translated } : s))
+        );
+      });
+    }
+  };
+
+  const renderFamilyPersonCard = (who, { bilingual = false, primaryL = "en" } = {}) => {
+    const enT = MATRIMONY_TRANSLATIONS.en;
+    const guT = MATRIMONY_TRANSLATIONS.gu;
+    const activeL = bilingual ? primaryL : lang;
+    const isEnFirst = activeL === "en";
+    const detailsKey = who === "father" ? "fatherDetails" : "motherDetails";
+    const d = { ...EMPTY_FAMILY_PERSON, ...(form[detailsKey] || {}) };
+    const titleEn = who === "father" ? getBuiltInLabel("fatherName", enT.lblFatherName, "en") : getBuiltInLabel("motherName", enT.lblMotherName, "en");
+    const titleGu = who === "father" ? getBuiltInLabel("fatherName", guT.lblFatherName, "gu") : getBuiltInLabel("motherName", guT.lblMotherName, "gu");
+    const heading = bilingual ? (isEnFirst ? `${titleEn}  •  ${titleGu}` : `${titleGu}  •  ${titleEn}`) : (lang === "gu" ? titleGu : titleEn);
+
+    const renderDualInput = (propBase, labelEn, labelGu, phEn, phGu) => {
+      const busy = Boolean(translatingFields[`fam_${who}_${propBase}`]);
+      if (!bilingual) {
+        const side = lang === "gu" ? "gu" : "en";
+        const val = side === "gu" ? (d[`${propBase}Gu`] || d[propBase] || "") : (d[propBase] || "");
+        return (
+          <div className="mat-field">
+            <label className="mat-label">{lang === "gu" ? labelGu : labelEn}</label>
+            <input
+              className="mat-input"
+              value={val}
+              placeholder={lang === "gu" ? phGu : phEn}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (side === "gu") updateFamilyPerson(who, { [`${propBase}Gu`]: v, ...(d[propBase] ? {} : { [propBase]: v }) });
+                else updateFamilyPerson(who, { [propBase]: v });
+              }}
+            />
+          </div>
+        );
+      }
+      const sides = isEnFirst ? ["en", "gu"] : ["gu", "en"];
+      return (
+        <div className="mat-bf-pair-card" style={{ padding: "8px 10px" }}>
+          <div className="mat-bf-pair-head" style={{ fontSize: "0.76rem" }}>
+            <span>{isEnFirst ? `${labelEn}  •  ${labelGu}` : `${labelGu}  •  ${labelEn}`}</span>
+          </div>
+          <div className="mat-bf-pair-inputs">
+            {sides.map((side, idx) => {
+              const isPrimaryBox = idx === 0;
+              const val = side === "en" ? d[propBase] || "" : d[`${propBase}Gu`] || "";
+              const tag =
+                side === "en"
+                  ? isPrimaryBox ? "🇬🇧 English (Primary)" : "🇬🇧 English (Auto — edit)"
+                  : isPrimaryBox ? "🇮🇳 ગુજરાતી (મુખ્ય)" : "🇮🇳 ગુજરાતી (ઓટો — સુધારો)";
+              return (
+                <div key={side} className={`mat-bf-lang-box ${isPrimaryBox ? "primary" : "secondary"}`}>
+                  <div className={`mat-bf-lang-tag ${isPrimaryBox ? "primary" : "secondary"}`}>
+                    <span>{tag}</span>
+                    {!isPrimaryBox && busy && <span>⏳</span>}
+                  </div>
+                  <input
+                    className="mat-input"
+                    value={val}
+                    placeholder={side === "en" ? phEn : phGu}
+                    onChange={(e) => handleFamilyPersonText(who, propBase, side, e.target.value, true, primaryL)}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    };
+
+    const occLabel = bilingual
+      ? (isEnFirst ? "Occupation  •  વ્યવસાય / નોકરી" : "વ્યવસાય / નોકરી  •  Occupation")
+      : (lang === "gu" ? "વ્યવસાય / નોકરી" : "Occupation (Service / Business / etc.)");
+
+    return (
+      <div
+        className="mat-bf-pair-card"
+        style={{
+          background: who === "father" ? "#F0F9FF" : "#FDF2F8",
+          borderColor: who === "father" ? "#BAE6FD" : "#FBCFE8"
+        }}
+      >
+        <div className="mat-bf-pair-head" style={{ color: who === "father" ? "#0C4A6E" : "#9D174D" }}>
+          <span>{who === "father" ? "👨" : "👩"} {heading}</span>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {renderDualInput(
+            "name",
+            who === "father" ? "Father's Name" : "Mother's Name",
+            who === "father" ? "પિતાનું નામ" : "માતાનું નામ",
+            who === "father" ? "e.g. Rameshbhai Parmar" : "e.g. Gitaben Parmar",
+            who === "father" ? "દા.ત. રમેશભાઈ પરમાર" : "દા.ત. ગીતાબેન પરમાર"
+          )}
+          <div className="mat-field">
+            <label className="mat-label">{occLabel}</label>
+            <select
+              className="mat-select"
+              value={d.occupation || ""}
+              onChange={(e) => updateFamilyPerson(who, { occupation: e.target.value })}
+            >
+              <option value="">{lang === "gu" && !bilingual ? "-- વ્યવસાય પસંદ કરો --" : "-- Select Occupation --"}</option>
+              {FAMILY_OCCUPATION_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {bilingual
+                    ? (isEnFirst ? `${opt.value} (${opt.gu})` : `${opt.gu} (${opt.value})`)
+                    : (lang === "gu" ? opt.gu : opt.value)}
+                </option>
+              ))}
+            </select>
+          </div>
+          {renderDualInput(
+            "orgName",
+            "Company / Business / Govt. Institute Name",
+            "કંપની / ધંધા / સરકારી સંસ્થાનું નામ",
+            "e.g. Parmar Traders / SBI / Govt. School",
+            "દા.ત. પરમાર ટ્રેડર્સ / SBI / સરકારી શાળા"
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderSiblingsRepeaterCard = ({ bilingual = false, primaryL = "en" } = {}) => {
+    const enT = MATRIMONY_TRANSLATIONS.en;
+    const guT = MATRIMONY_TRANSLATIONS.gu;
+    const activeL = bilingual ? primaryL : lang;
+    const isEnFirst = activeL === "en";
+    const list = Array.isArray(form.siblingsList) ? form.siblingsList : [];
+    const heading = bilingual
+      ? (isEnFirst ? `${enT.lblSiblings}  •  ${guT.lblSiblings}` : `${guT.lblSiblings}  •  ${enT.lblSiblings}`)
+      : (lang === "gu" ? guT.lblSiblings : enT.lblSiblings);
+
+    return (
+      <div
+        className="mat-bf-pair-card"
+        style={{ background: "#FFFBEB", borderColor: "#FDE68A" }}
+      >
+        <div className="mat-bf-pair-head" style={{ color: "#92400E" }}>
+          <span>👨‍👩‍👧‍👦 {heading} ({list.length})</span>
+          <button
+            type="button"
+            className="mat-btn mat-btn-primary mat-btn-sm"
+            style={{ padding: "4px 10px", fontSize: "0.75rem" }}
+            onClick={() => updateSiblingsList((prev) => [...prev, createEmptySibling()])}
+          >
+            {bilingual
+              ? (isEnFirst ? "+ Add Brother / Sister (+ ભાઈ / બહેન)" : "+ ભાઈ / બહેન ઉમેરો (+ Add)")
+              : (lang === "gu" ? "+ ભાઈ / બહેન ઉમેરો" : "+ Add Brother / Sister")}
+          </button>
+        </div>
+
+        {list.length === 0 ? (
+          <div style={{ fontSize: "0.8rem", color: "#78350F", padding: "6px 2px" }}>
+            {lang === "gu" && !bilingual
+              ? "ભાઈ કે બહેનની વિગત ઉમેરવા માટે ઉપર '+ ભાઈ / બહેન ઉમેરો' બટન દબાવો."
+              : "Click '+ Add Brother / Sister' above to add sibling details (you can add multiple)."}
+            {form.siblings && (
+              <div style={{ marginTop: 4, fontSize: "0.76rem", color: "#475569" }}>
+                <strong>Saved Note:</strong> {form.siblings}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {list.map((sib, idx) => {
+              const renderSibDual = (propBase, labelEn, labelGu, phEn, phGu) => {
+                const busy = Boolean(translatingFields[`sib_${sib.id}_${propBase}`]);
+                if (!bilingual) {
+                  const side = lang === "gu" ? "gu" : "en";
+                  const val = side === "gu" ? (sib[`${propBase}Gu`] || sib[propBase] || "") : (sib[propBase] || "");
+                  return (
+                    <div className="mat-field">
+                      <label className="mat-label">{lang === "gu" ? labelGu : labelEn}</label>
+                      <input
+                        className="mat-input"
+                        value={val}
+                        placeholder={lang === "gu" ? phGu : phEn}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          updateSiblingsList((prev) =>
+                            prev.map((x) =>
+                              x.id === sib.id
+                                ? side === "gu"
+                                  ? { ...x, [`${propBase}Gu`]: v, ...(x[propBase] ? {} : { [propBase]: v }) }
+                                  : { ...x, [propBase]: v }
+                                : x
+                            )
+                          );
+                        }}
+                      />
+                    </div>
+                  );
+                }
+                const sides = isEnFirst ? ["en", "gu"] : ["gu", "en"];
+                return (
+                  <div className="mat-bf-pair-card" style={{ padding: "7px 9px", background: "#FFFFFF" }}>
+                    <div className="mat-bf-pair-head" style={{ fontSize: "0.75rem" }}>
+                      <span>{isEnFirst ? `${labelEn}  •  ${labelGu}` : `${labelGu}  •  ${labelEn}`}</span>
+                    </div>
+                    <div className="mat-bf-pair-inputs">
+                      {sides.map((side, sIdx) => {
+                        const isPrimaryBox = sIdx === 0;
+                        const val = side === "en" ? sib[propBase] || "" : sib[`${propBase}Gu`] || "";
+                        const tag =
+                          side === "en"
+                            ? isPrimaryBox ? "🇬🇧 English (Primary)" : "🇬🇧 English (Auto — edit)"
+                            : isPrimaryBox ? "🇮🇳 ગુજરાતી (મુખ્ય)" : "🇮🇳 ગુજરાતી (ઓટો — સુધારો)";
+                        return (
+                          <div key={side} className={`mat-bf-lang-box ${isPrimaryBox ? "primary" : "secondary"}`}>
+                            <div className={`mat-bf-lang-tag ${isPrimaryBox ? "primary" : "secondary"}`}>
+                              <span>{tag}</span>
+                              {!isPrimaryBox && busy && <span>⏳</span>}
+                            </div>
+                            <input
+                              className="mat-input"
+                              value={val}
+                              placeholder={side === "en" ? phEn : phGu}
+                              onChange={(e) => handleSiblingText(sib.id, propBase, side, e.target.value, true, primaryL)}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              };
+
+              return (
+                <div
+                  key={sib.id}
+                  style={{
+                    background: "#FFFFFF",
+                    border: "1px solid #FCD34D",
+                    borderRadius: 10,
+                    padding: 10,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <span style={{ fontWeight: 800, fontSize: "0.78rem", color: "#92400E" }}>
+                      #{idx + 1} {lang === "gu" && !bilingual ? "ભાઈ / બહેન" : "Sibling"}
+                    </span>
+                    <button
+                      type="button"
+                      className="mat-btn mat-btn-danger mat-btn-sm"
+                      style={{ padding: "2px 8px", fontSize: "0.72rem" }}
+                      onClick={() => updateSiblingsList((prev) => prev.filter((x) => x.id !== sib.id))}
+                    >
+                      ✕ {lang === "gu" && !bilingual ? "દૂર કરો" : "Remove"}
+                    </button>
+                  </div>
+
+                  <div className="mat-bf-shared-grid">
+                    <div className="mat-field">
+                      <label className="mat-label">
+                        {bilingual
+                          ? (isEnFirst ? "Brother / Sister  •  ભાઈ / બહેન" : "ભાઈ / બહેન  •  Brother / Sister")
+                          : (lang === "gu" ? "ભાઈ / બહેન" : "Brother / Sister")}
+                      </label>
+                      <select
+                        className="mat-select"
+                        value={sib.relation || "Brother"}
+                        onChange={(e) =>
+                          updateSiblingsList((prev) =>
+                            prev.map((x) => (x.id === sib.id ? { ...x, relation: e.target.value } : x))
+                          )
+                        }
+                      >
+                        {SIBLING_RELATION_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {bilingual
+                              ? (isEnFirst ? `${opt.value} (${opt.gu})` : `${opt.gu} (${opt.value})`)
+                              : (lang === "gu" ? opt.gu : opt.value)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="mat-field">
+                      <label className="mat-label">
+                        {bilingual
+                          ? (isEnFirst ? "Marital Status  •  વૈવાહિક સ્થિતિ" : "વૈવાહિક સ્થિતિ  •  Marital Status")
+                          : (lang === "gu" ? "વૈવાહિક સ્થિતિ" : "Marital Status")}
+                      </label>
+                      <select
+                        className="mat-select"
+                        value={sib.maritalStatus || "Unmarried"}
+                        onChange={(e) =>
+                          updateSiblingsList((prev) =>
+                            prev.map((x) => (x.id === sib.id ? { ...x, maritalStatus: e.target.value } : x))
+                          )
+                        }
+                      >
+                        {SIBLING_MARITAL_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {bilingual
+                              ? (isEnFirst ? `${opt.value} (${opt.gu})` : `${opt.gu} (${opt.value})`)
+                              : (lang === "gu" ? opt.gu : opt.value)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="mat-field">
+                      <label className="mat-label">
+                        {bilingual
+                          ? (isEnFirst ? "Occupation  •  વ્યવસાય / નોકરી" : "વ્યવસાય / નોકરી  •  Occupation")
+                          : (lang === "gu" ? "વ્યવસાય / નોકરી" : "Occupation")}
+                      </label>
+                      <select
+                        className="mat-select"
+                        value={sib.occupation || ""}
+                        onChange={(e) =>
+                          updateSiblingsList((prev) =>
+                            prev.map((x) => (x.id === sib.id ? { ...x, occupation: e.target.value } : x))
+                          )
+                        }
+                      >
+                        <option value="">{lang === "gu" && !bilingual ? "-- વ્યવસાય --" : "-- Select Occupation --"}</option>
+                        {FAMILY_OCCUPATION_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {bilingual
+                              ? (isEnFirst ? `${opt.value} (${opt.gu})` : `${opt.gu} (${opt.value})`)
+                              : (lang === "gu" ? opt.gu : opt.value)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {renderSibDual("name", "Sibling Name", "ભાઈ / બહેનનું નામ", "e.g. Rajeshbhai Parmar", "દા.ત. રાજેશભાઈ પરમાર")}
+                  {renderSibDual(
+                    "orgName",
+                    "Company / Business / Govt. Institute Name",
+                    "કંપની / ધંધા / સરકારી સંસ્થાનું નામ",
+                    "e.g. TCS / Own Shop / Govt. Hospital",
+                    "દા.ત. TCS / પોતાની દુકાન / સરકારી હોસ્પિટલ"
+                  )}
+                </div>
+              );
+            })}
+            <div>
+              <button
+                type="button"
+                className="mat-btn mat-btn-outline mat-btn-sm"
+                style={{ borderColor: "#D97706", color: "#92400E", background: "#FFFFFF" }}
+                onClick={() => updateSiblingsList((prev) => [...prev, createEmptySibling()])}
+              >
+                {bilingual
+                  ? (isEnFirst ? "+ Add Another Sibling (+ વધુ ભાઈ / બહેન ઉમેરો)" : "+ વધુ ભાઈ / બહેન ઉમેરો (+ Add More)")
+                  : (lang === "gu" ? "+ વધુ ભાઈ / બહેન ઉમેરો" : "+ Add Another Sibling")}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const handleStartEditProfile = (profile) => {
     if (!isAdmin || !profile) return;
     const parsedLegacy = parseLegacyMosal(profile.mosal);
@@ -2086,6 +2591,13 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       ...profile,
       mosalSurname: profile.mosalSurname || parsedLegacy.mosalSurname,
       mosalVillage: profile.mosalVillage || parsedLegacy.mosalVillage,
+      fatherDetails: profile.fatherDetails
+        ? { ...EMPTY_FAMILY_PERSON, ...profile.fatherDetails }
+        : { ...EMPTY_FAMILY_PERSON, name: profile.fatherName || "", nameGu: profile.guFields?.fatherName || "" },
+      motherDetails: profile.motherDetails
+        ? { ...EMPTY_FAMILY_PERSON, ...profile.motherDetails }
+        : { ...EMPTY_FAMILY_PERSON, name: profile.motherName || "", nameGu: profile.guFields?.motherName || "" },
+      siblingsList: Array.isArray(profile.siblingsList) ? profile.siblingsList : [],
       customFields: { ...(profile.customFields || {}) },
       guFields: { ...(profile.guFields || {}) }
     });
@@ -6840,9 +7352,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               <div className="mat-bf-section-title">
                                 <span>{isEnPrimary ? `${enT.secFamily}  •  ${guT.secFamily}` : `${guT.secFamily}  •  ${enT.secFamily}`}</span>
                               </div>
-                              {renderPairedTextField("fatherName", enT.lblFatherName, guT.lblFatherName, enT.phFatherName, guT.phFatherName)}
-                              {renderPairedTextField("motherName", enT.lblMotherName, guT.lblMotherName, enT.phMotherName, guT.phMotherName)}
-                              {renderPairedTextField("siblings", enT.lblSiblings, guT.lblSiblings, enT.phSiblings, guT.phSiblings)}
+                              {renderFamilyPersonCard("father", { bilingual: true, primaryL: primaryLang })}
+                              {renderFamilyPersonCard("mother", { bilingual: true, primaryL: primaryLang })}
+                              {renderSiblingsRepeaterCard({ bilingual: true, primaryL: primaryLang })}
                               <div className="mat-bf-shared-grid">
                                 <div className="mat-field">
                                   <label className="mat-label">{biLabel("managedBy", enT.lblManagedBy, guT.lblManagedBy)}</label>
@@ -7184,39 +7696,18 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           </div>
                         ),
                         fatherName: (
-                          <div className="mat-field">
-                            <label className="mat-label">{getBuiltInLabel("fatherName", t.lblFatherName)}</label>
-                            <input
-                              className="mat-input"
-                              required={isBuiltInRequired("fatherName", false)}
-                              value={form.fatherName}
-                              onChange={(e) => setForm({ ...form, fatherName: e.target.value })}
-                              placeholder={t.phFatherName || ""}
-                            />
+                          <div className="mat-field mat-span-full">
+                            {renderFamilyPersonCard("father", { bilingual: false })}
                           </div>
                         ),
                         motherName: (
-                          <div className="mat-field">
-                            <label className="mat-label">{getBuiltInLabel("motherName", t.lblMotherName)}</label>
-                            <input
-                              className="mat-input"
-                              required={isBuiltInRequired("motherName", false)}
-                              value={form.motherName}
-                              onChange={(e) => setForm({ ...form, motherName: e.target.value })}
-                              placeholder={t.phMotherName || ""}
-                            />
+                          <div className="mat-field mat-span-full">
+                            {renderFamilyPersonCard("mother", { bilingual: false })}
                           </div>
                         ),
                         siblings: (
-                          <div className="mat-field">
-                            <label className="mat-label">{getBuiltInLabel("siblings", t.lblSiblings)}</label>
-                            <input
-                              className="mat-input"
-                              required={isBuiltInRequired("siblings", false)}
-                              value={form.siblings}
-                              onChange={(e) => setForm({ ...form, siblings: e.target.value })}
-                              placeholder={t.phSiblings || "e.g. 1 Brother (Married), 1 Sister"}
-                            />
+                          <div className="mat-field mat-span-full">
+                            {renderSiblingsRepeaterCard({ bilingual: false })}
                           </div>
                         ),
                         managedBy: (
