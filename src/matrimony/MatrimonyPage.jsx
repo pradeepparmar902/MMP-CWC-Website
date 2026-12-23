@@ -7305,7 +7305,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             <div
                               className="mat-bf-pair-card"
                               key={fieldKey}
-                              style={missingFields?.[fieldKey] ? { borderColor: "#DC2626", boxShadow: "0 0 0 2px rgba(220,38,38,0.18)" } : undefined}
+                              data-field-key={fieldKey}
+                              style={validationErrors?.[fieldKey] ? { borderColor: "#DC2626", boxShadow: "0 0 0 2px rgba(220,38,38,0.18)" } : undefined}
                             >
                               <div className="mat-bf-pair-head">
                                 <span>
