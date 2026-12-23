@@ -1745,6 +1745,18 @@ const wrapCanvasText = (ctx, text, maxWidth) => {
   return lines.length ? lines : ["-"];
 };
 
+const getMatrimonyPortalUrl = () => {
+  try {
+    if (typeof window !== "undefined" && window.location?.origin && !/^file:/i.test(window.location.origin)) {
+      const origin = window.location.origin.replace(/\/$/, "");
+      if (!/localhost|127\.0\.0\.1/i.test(origin)) {
+        return `${origin}/#/matrimony`;
+      }
+    }
+  } catch {}
+  return "https://mmp-cwc.com/#/matrimony";
+};
+
 const renderBilingualBiodataToPdfDoc = async (
   doc,
   p,
@@ -1804,20 +1816,33 @@ const renderBilingualBiodataToPdfDoc = async (
       if (subLine2) ctx.fillText(subLine2, PAD, 134);
     }
 
-    // Footer bar (kept same as current)
+    // Footer bar (kept same + clickable website link on right)
+    const portalUrl = getMatrimonyPortalUrl();
+    const footerY = H - 58;
     ctx.fillStyle = "#334155";
-    ctx.font = `600 18px ${FONT_FAMILY}`;
+    ctx.font = `600 17px ${FONT_FAMILY}`;
     ctx.fillText(
-      `Community Matrimony Portal  •  સમાજ લગ્ન પરિચય પોર્ટલ   |   ${p.profileId || ""}   (Page ${pageNum})`,
+      `Community Matrimony Portal • સમાજ લગ્ન પરિચય પોર્ટલ | ${p.profileId || ""} (Page ${pageNum})`,
       PAD,
-      H - 58
+      footerY
     );
 
-    return { canvas, ctx, startY: 26 + headerH + 28 };
+    ctx.font = `700 18px ${FONT_FAMILY}`;
+    const linkText = portalUrl.replace(/^https?:\/\//i, "");
+    const linkW = ctx.measureText(linkText).width;
+    const linkX = W - PAD - linkW;
+    ctx.fillStyle = "#0369A1";
+    ctx.fillText(linkText, linkX, footerY);
+    // Subtle underline so users immediately recognize it as clickable
+    ctx.fillRect(linkX, footerY + 21, linkW, 1.8);
+
+    const footerLinkRect = { x: linkX - 4, y: footerY - 4, w: linkW + 8, h: 30, url: portalUrl };
+
+    return { canvas, ctx, startY: 26 + headerH + 28, footerLinkRect };
   };
 
   let pageNum = 1;
-  let { canvas, ctx, startY } = createPageCanvas(pageNum);
+  let { canvas, ctx, startY, footerLinkRect } = createPageCanvas(pageNum);
   let y = startY;
   const bottomLimit = H - 84;
 
@@ -1850,20 +1875,31 @@ const renderBilingualBiodataToPdfDoc = async (
     } catch {}
   }
 
-  const flushCanvasToPdf = (cvs, first) => {
+  const flushCanvasToPdf = (cvs, first, linkRect) => {
     if (!first) doc.addPage();
     const imgData = cvs.toDataURL("image/jpeg", 0.96);
     doc.addImage(imgData, "JPEG", 0, 0, 595.28, 841.89);
+    if (linkRect && linkRect.url) {
+      const scaleX = 595.28 / W;
+      const scaleY = 841.89 / H;
+      doc.link(
+        linkRect.x * scaleX,
+        linkRect.y * scaleY,
+        linkRect.w * scaleX,
+        linkRect.h * scaleY,
+        { url: linkRect.url }
+      );
+    }
   };
 
   let addedFirst = false;
 
   const ensureSpace = (neededH) => {
     if (y + neededH > bottomLimit) {
-      flushCanvasToPdf(canvas, isFirstPage && !addedFirst);
+      flushCanvasToPdf(canvas, isFirstPage && !addedFirst, footerLinkRect);
       addedFirst = true;
       pageNum++;
-      ({ canvas, ctx, startY } = createPageCanvas(pageNum));
+      ({ canvas, ctx, startY, footerLinkRect } = createPageCanvas(pageNum));
       y = startY;
     }
   };
@@ -1945,7 +1981,7 @@ const renderBilingualBiodataToPdfDoc = async (
     }
   }
 
-  flushCanvasToPdf(canvas, isFirstPage && !addedFirst);
+  flushCanvasToPdf(canvas, isFirstPage && !addedFirst, footerLinkRect);
 };
 
 export const exportSingleBiodataPdf = async (p, customFields = [], supportTables = [], masterTables = {}) => {
@@ -1979,6 +2015,7 @@ export const shareSingleBiodataWhatsAppText = (p, customFields = [], supportTabl
   });
   lines.push("");
   lines.push(`— *Community Matrimony Portal*`);
+  lines.push(`🌐 ${getMatrimonyPortalUrl()}`);
   const url = `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
   window.open(url, "_blank", "noopener,noreferrer");
   return { ok: true };
@@ -2004,6 +2041,7 @@ export const sendSubmittedBiodataToUserWhatsApp = (p, customFields = [], support
   lines.push(`Please keep your Profile ID (*${p.profileId || "-"}*) saved for future reference.`);
   lines.push(`ભવિષ્યના સંદર્ભ માટે તમારું પ્રોફાઇલ ID (*${p.profileId || "-"}*) સાચવી રાખશો.`);
   lines.push(`— *Community Matrimony Portal*`);
+  lines.push(`🌐 ${getMatrimonyPortalUrl()}`);
   const phone = formatWhatsAppPhone(p.mobile);
   const url = phone
     ? `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`
@@ -2026,7 +2064,7 @@ export const shareSingleBiodataPdf = async (p, customFields = [], supportTables 
   });
   const fileName = `${p.profileId || "Biodata"}_${(p.surname || "Profile").replace(/\s+/g, "_")}.pdf`;
   const titleName = combineEnGu(p.fullName, p.guFields?.fullName);
-  const coverMsg = `💍 Community Matrimony Biodata / સમાજ લગ્ન પરિચય બાયોડેટા\n${titleName} (${p.profileId || "-"})\n\nPlease find attached the English & Gujarati PDF biodata / અહીં અંગ્રેજી અને ગુજરાતી બાયોડેટા PDF મોકલેલ છે.`;
+  const coverMsg = `💍 Community Matrimony Biodata / સમાજ લગ્ન પરિચય બાયોડેટા\n${titleName} (${p.profileId || "-"})\n\nPlease find attached the English & Gujarati PDF biodata / અહીં અંગ્રેજી અને ગુજરાતી બાયોડેટા PDF મોકલેલ છે.\n\n🌐 ${getMatrimonyPortalUrl()}`;
 
   try {
     const pdfBlob = doc.output("blob");
@@ -2085,6 +2123,7 @@ export const buildProposedMatchesWhatsAppText = (
   lines.push(`Please review and let us know if you would like to proceed.`);
   lines.push(`કૃપા કરીને વિગતો જોઈને આપનો અભિપ્રાય જણાવશો.`);
   lines.push(`— *Community Matrimony Committee / સમાજ લગ્ન પરિચય સમિતિ*`);
+  lines.push(`🌐 ${getMatrimonyPortalUrl()}`);
   return lines.join("\n");
 };
 
@@ -2149,7 +2188,7 @@ export const shareOrSendProposedMatchesPdf = async (
   const summaryList = list
     .map((p, i) => `${i + 1}. ${combineEnGu(p.fullName, p.guFields?.fullName)} (${p.profileId || "-"})`)
     .join("\n");
-  const coverMsg = `🙏 Namaste / નમસ્તે ${combineEnGu(baseProfile?.fullName, baseProfile?.guFields?.fullName)},\n\nPlease find attached the English & Gujarati PDF biodata / અહીં અંગ્રેજી અને ગુજરાતી બાયોડેટા PDF મોકલેલ છે (${list.length}):\n${summaryList}\n\n— Community Matrimony Committee / સમાજ લગ્ન પરિચય સમિતિ`;
+  const coverMsg = `🙏 Namaste / નમસ્તે ${combineEnGu(baseProfile?.fullName, baseProfile?.guFields?.fullName)},\n\nPlease find attached the English & Gujarati PDF biodata / અહીં અંગ્રેજી અને ગુજરાતી બાયોડેટા PDF મોકલેલ છે (${list.length}):\n${summaryList}\n\n— Community Matrimony Committee / સમાજ લગ્ન પરિચય સમિતિ\n🌐 ${getMatrimonyPortalUrl()}`;
 
   // Mobile native share with PDF attachment (lets user pick WhatsApp directly on iOS / Android!)
   try {
