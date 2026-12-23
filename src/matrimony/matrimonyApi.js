@@ -1813,17 +1813,18 @@ export const shareSingleBiodataWhatsAppText = (p, customFields = [], supportTabl
   const rows = buildBilingualProfileRows(p, customFields, supportTables, masterTables);
   const titleName = combineEnGu(p.fullName, p.guFields?.fullName);
   const lines = [
-    `💍 *Community Matrimony Biodata / સમાજ લગ્ન પરિચય બાયોડેટા*`,
-    `━━━━━━━━━━━━━━━━━━`,
-    `*${titleName} (${p.profileId || "-"})*`,
+    `💍 *Community Matrimony Biodata*`,
+    `──────────────`,
+    `*${titleName}* (${p.profileId || "-"})`,
     ""
   ];
   rows.forEach(([lbl, val]) => {
     if (!val || val === "-") return;
-    lines.push(`• *${lbl}:* ${val}`);
+    const enLabel = String(lbl || "").split(" / ")[0].trim();
+    lines.push(`• *${enLabel}:* ${val}`);
   });
   lines.push("");
-  lines.push(`— *Community Matrimony Portal / સમાજ લગ્ન પરિચય પોર્ટલ*`);
+  lines.push(`— *Community Matrimony Portal*`);
   const url = `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
   window.open(url, "_blank", "noopener,noreferrer");
   return { ok: true };
@@ -1889,11 +1890,12 @@ export const buildProposedMatchesWhatsAppText = (
   list.forEach((p, idx) => {
     const rows = buildBilingualProfileRows(p, customFields, supportTables, masterTables);
     const titleName = combineEnGu(p.fullName, p.guFields?.fullName);
-    lines.push(`━━━━━━━━━━━━━━━━━━`);
-    lines.push(`*${idx + 1}. ${titleName} (${p.profileId || "-"})*`);
+    lines.push(`──────────────`);
+    lines.push(`*${idx + 1}. ${titleName}* (${p.profileId || "-"})`);
     rows.forEach(([lbl, val]) => {
       if (!val || val === "-") return;
-      lines.push(`• *${lbl}:* ${val}`);
+      const enLabel = String(lbl || "").split(" / ")[0].trim();
+      lines.push(`• *${enLabel}:* ${val}`);
     });
     lines.push("");
   });
