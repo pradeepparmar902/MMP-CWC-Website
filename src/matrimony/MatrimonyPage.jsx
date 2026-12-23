@@ -3641,7 +3641,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     };
     await persistStore({
       ...store,
-      fieldConfig: nextFieldConfig
+      formFieldConfig: nextFieldConfig
     });
     setOrderSavedMsg(nextReq ? `Marked field as Mandatory (*)` : `Marked field as Optional`);
     setTimeout(() => setOrderSavedMsg(""), 3000);
