@@ -7329,20 +7329,22 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               </div>
                               {renderPairedTextField("fullName", enT.lblFullName, guT.lblFullName, enT.phFullName, guT.phFullName, { required: true })}
                               <div className="mat-bf-shared-grid">
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("surname", enT.lblSurname, guT.lblSurname)}</label>
-                                  <MasterSelectInput
-                                    required
-                                    value={form.surname}
-                                    onChange={(val) => handleMasterFieldSelect("surname", "surnames", val)}
-                                    options={activeMasterData.surnames}
-                                    placeholder={isEnPrimary ? enT.surname : guT.surname}
-                                    allowOther={isMasterAllowOther("surnames", "surname")}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("surnames")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
+                                {!isFieldHidden("surname") && (
+                                  <div className="mat-field">
+                                    <label className="mat-label">{biLabel("surname", enT.lblSurname, guT.lblSurname)}</label>
+                                    <MasterSelectInput
+                                      required
+                                      value={form.surname}
+                                      onChange={(val) => handleMasterFieldSelect("surname", "surnames", val)}
+                                      options={activeMasterData.surnames}
+                                      placeholder={isEnPrimary ? enT.surname : guT.surname}
+                                      allowOther={isMasterAllowOther("surnames", "surname")}
+                                      lang={primaryLang}
+                                      optionLabels={getMasterOptionLabels("surnames")}
+                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                    />
+                                  </div>
+                                )}
                                 <div className="mat-field">
                                   <label className="mat-label">{biLabel("gender", enT.lblGender, guT.lblGender)}</label>
                                   <select
@@ -7369,45 +7371,51 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onChange={(e) => setForm({ ...form, dob: e.target.value })}
                                   />
                                 </div>
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("height", enT.lblHeight, guT.lblHeight)}</label>
-                                  <MasterSelectInput
-                                    value={form.height}
-                                    onChange={(val) => setForm({ ...form, height: val })}
-                                    options={activeMasterData.heights}
-                                    placeholder={isEnPrimary ? enT.height : guT.height}
-                                    allowOther={isMasterAllowOther("heights", "height")}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("heights")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("maritalStatus", enT.lblMarital, guT.lblMarital)}</label>
-                                  <MasterSelectInput
-                                    value={form.maritalStatus}
-                                    onChange={(val) => setForm({ ...form, maritalStatus: val })}
-                                    options={activeMasterData.maritalStatuses}
-                                    placeholder={isEnPrimary ? enT.maritalStatus : guT.maritalStatus}
-                                    allowOther={isMasterAllowOther("maritalStatuses", "maritalStatus")}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("maritalStatuses")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("diet", enT.lblDiet, guT.lblDiet)}</label>
-                                  <MasterSelectInput
-                                    value={form.diet}
-                                    onChange={(val) => setForm({ ...form, diet: val })}
-                                    options={activeMasterData.diets}
-                                    placeholder={isEnPrimary ? enT.lblDiet : guT.lblDiet}
-                                    allowOther={isMasterAllowOther("diets", "diet")}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("diets")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
+                                {!isFieldHidden("height") && (
+                                  <div className="mat-field">
+                                    <label className="mat-label">{biLabel("height", enT.lblHeight, guT.lblHeight)}</label>
+                                    <MasterSelectInput
+                                      value={form.height}
+                                      onChange={(val) => setForm({ ...form, height: val })}
+                                      options={activeMasterData.heights}
+                                      placeholder={isEnPrimary ? enT.height : guT.height}
+                                      allowOther={isMasterAllowOther("heights", "height")}
+                                      lang={primaryLang}
+                                      optionLabels={getMasterOptionLabels("heights")}
+                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                    />
+                                  </div>
+                                )}
+                                {!isFieldHidden("maritalStatus") && (
+                                  <div className="mat-field">
+                                    <label className="mat-label">{biLabel("maritalStatus", enT.lblMarital, guT.lblMarital)}</label>
+                                    <MasterSelectInput
+                                      value={form.maritalStatus}
+                                      onChange={(val) => setForm({ ...form, maritalStatus: val })}
+                                      options={activeMasterData.maritalStatuses}
+                                      placeholder={isEnPrimary ? enT.maritalStatus : guT.maritalStatus}
+                                      allowOther={isMasterAllowOther("maritalStatuses", "maritalStatus")}
+                                      lang={primaryLang}
+                                      optionLabels={getMasterOptionLabels("maritalStatuses")}
+                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                    />
+                                  </div>
+                                )}
+                                {!isFieldHidden("diet") && (
+                                  <div className="mat-field">
+                                    <label className="mat-label">{biLabel("diet", enT.lblDiet, guT.lblDiet)}</label>
+                                    <MasterSelectInput
+                                      value={form.diet}
+                                      onChange={(val) => setForm({ ...form, diet: val })}
+                                      options={activeMasterData.diets}
+                                      placeholder={isEnPrimary ? enT.lblDiet : guT.lblDiet}
+                                      allowOther={isMasterAllowOther("diets", "diet")}
+                                      lang={primaryLang}
+                                      optionLabels={getMasterOptionLabels("diets")}
+                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                    />
+                                  </div>
+                                )}
                                 <div className="mat-field">
                                   <label className="mat-label">{biLabel("photo", enT.lblPhoto, guT.lblPhoto)}</label>
                                   <input type="file" accept="image/*" className="mat-input" onChange={handlePhotoUpload} />
@@ -7433,81 +7441,93 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                 <span>{isEnPrimary ? `${enT.secCommunity}  •  ${guT.secCommunity}` : `${guT.secCommunity}  •  ${enT.secCommunity}`}</span>
                               </div>
                               <div className="mat-bf-shared-grid">
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("city", enT.lblCity, guT.lblCity)}</label>
-                                  <MasterSelectInput
-                                    value={form.city}
-                                    onChange={(val) => handleMasterFieldSelect("city", "cities", val)}
-                                    options={activeMasterData.cities}
-                                    placeholder={isEnPrimary ? enT.city : guT.city}
-                                    allowOther={isMasterAllowOther("cities", "city")}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("cities")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("nativeVillage", enT.lblNativeVillage, guT.lblNativeVillage)}</label>
-                                  <MasterSelectInput
-                                    value={form.nativeVillage}
-                                    onChange={(val) => handleMasterFieldSelect("nativeVillage", "nativeVillages", val)}
-                                    options={activeMasterData.nativeVillages}
-                                    placeholder={isEnPrimary ? enT.nativeVillage : guT.nativeVillage}
-                                    allowOther={isMasterAllowOther("nativeVillages", "nativeVillage")}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("nativeVillages")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("mosalSurname", enT.lblMosalSurname, guT.lblMosalSurname)}</label>
-                                  <MasterSelectInput
-                                    value={form.mosalSurname}
-                                    onChange={(val) => handleMosalPartChange("mosalSurname", val)}
-                                    options={activeMasterData.surnames}
-                                    placeholder={isEnPrimary ? enT.mosalSurname : guT.mosalSurname}
-                                    allowOther={isMasterAllowOther("surnames", "mosalSurname")}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("surnames")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("mosalVillage", enT.lblMosalVillage, guT.lblMosalVillage)}</label>
-                                  <MasterSelectInput
-                                    value={form.mosalVillage}
-                                    onChange={(val) => handleMosalPartChange("mosalVillage", val)}
-                                    options={activeMasterData.nativeVillages}
-                                    placeholder={isEnPrimary ? enT.mosalVillage : guT.mosalVillage}
-                                    allowOther={isMasterAllowOther("nativeVillages", "mosalVillage")}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("nativeVillages")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("gotra", enT.lblGotra, guT.lblGotra)}</label>
-                                  <MasterSelectInput
-                                    value={form.gotra}
-                                    onChange={(val) => handleMasterFieldSelect("gotra", "gotras", val)}
-                                    options={activeMasterData.gotras}
-                                    placeholder={isEnPrimary ? enT.lblGotra : guT.lblGotra}
-                                    allowOther={isMasterAllowOther("gotras", "gotra")}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("gotras")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
+                                {!isFieldHidden("city") && (
+                                  <div className="mat-field">
+                                    <label className="mat-label">{biLabel("city", enT.lblCity, guT.lblCity)}</label>
+                                    <MasterSelectInput
+                                      value={form.city}
+                                      onChange={(val) => handleMasterFieldSelect("city", "cities", val)}
+                                      options={activeMasterData.cities}
+                                      placeholder={isEnPrimary ? enT.city : guT.city}
+                                      allowOther={isMasterAllowOther("cities", "city")}
+                                      lang={primaryLang}
+                                      optionLabels={getMasterOptionLabels("cities")}
+                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                    />
+                                  </div>
+                                )}
+                                {!isFieldHidden("nativeVillage") && (
+                                  <div className="mat-field">
+                                    <label className="mat-label">{biLabel("nativeVillage", enT.lblNativeVillage, guT.lblNativeVillage)}</label>
+                                    <MasterSelectInput
+                                      value={form.nativeVillage}
+                                      onChange={(val) => handleMasterFieldSelect("nativeVillage", "nativeVillages", val)}
+                                      options={activeMasterData.nativeVillages}
+                                      placeholder={isEnPrimary ? enT.nativeVillage : guT.nativeVillage}
+                                      allowOther={isMasterAllowOther("nativeVillages", "nativeVillage")}
+                                      lang={primaryLang}
+                                      optionLabels={getMasterOptionLabels("nativeVillages")}
+                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                    />
+                                  </div>
+                                )}
+                                {!isFieldHidden("mosalSurname") && (
+                                  <div className="mat-field">
+                                    <label className="mat-label">{biLabel("mosalSurname", enT.lblMosalSurname, guT.lblMosalSurname)}</label>
+                                    <MasterSelectInput
+                                      value={form.mosalSurname}
+                                      onChange={(val) => handleMosalPartChange("mosalSurname", val)}
+                                      options={activeMasterData.surnames}
+                                      placeholder={isEnPrimary ? enT.mosalSurname : guT.mosalSurname}
+                                      allowOther={isMasterAllowOther("surnames", "mosalSurname")}
+                                      lang={primaryLang}
+                                      optionLabels={getMasterOptionLabels("surnames")}
+                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                    />
+                                  </div>
+                                )}
+                                {!isFieldHidden("mosalVillage") && (
+                                  <div className="mat-field">
+                                    <label className="mat-label">{biLabel("mosalVillage", enT.lblMosalVillage, guT.lblMosalVillage)}</label>
+                                    <MasterSelectInput
+                                      value={form.mosalVillage}
+                                      onChange={(val) => handleMosalPartChange("mosalVillage", val)}
+                                      options={activeMasterData.nativeVillages}
+                                      placeholder={isEnPrimary ? enT.mosalVillage : guT.mosalVillage}
+                                      allowOther={isMasterAllowOther("nativeVillages", "mosalVillage")}
+                                      lang={primaryLang}
+                                      optionLabels={getMasterOptionLabels("nativeVillages")}
+                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                    />
+                                  </div>
+                                )}
+                                {!isFieldHidden("gotra") && (
+                                  <div className="mat-field">
+                                    <label className="mat-label">{biLabel("gotra", enT.lblGotra, guT.lblGotra)}</label>
+                                    <MasterSelectInput
+                                      value={form.gotra}
+                                      onChange={(val) => handleMasterFieldSelect("gotra", "gotras", val)}
+                                      options={activeMasterData.gotras}
+                                      placeholder={isEnPrimary ? enT.lblGotra : guT.lblGotra}
+                                      allowOther={isMasterAllowOther("gotras", "gotra")}
+                                      lang={primaryLang}
+                                      optionLabels={getMasterOptionLabels("gotras")}
+                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                    />
+                                  </div>
+                                )}
                               </div>
-                              {renderPairedTextField("currentAddress", enT.lblCurrentAddress, guT.lblCurrentAddress, enT.phCurrentAddress, guT.phCurrentAddress, { multiline: true })}
-                              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: "0.84rem", fontWeight: 600 }}>
-                                <input
-                                  type="checkbox"
-                                  checked={Boolean(form.isNri)}
-                                  onChange={(e) => setForm({ ...form, isNri: e.target.checked })}
-                                />
-                                🌍 {biLabel("isNri", enT.lblNri, guT.lblNri)}
-                              </label>
+                              {!isFieldHidden("currentAddress") && renderPairedTextField("currentAddress", enT.lblCurrentAddress, guT.lblCurrentAddress, enT.phCurrentAddress, guT.phCurrentAddress, { multiline: true })}
+                              {!isFieldHidden("isNri") && (
+                                <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: "0.84rem", fontWeight: 600 }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(form.isNri)}
+                                    onChange={(e) => setForm({ ...form, isNri: e.target.checked })}
+                                  />
+                                  🌍 {biLabel("isNri", enT.lblNri, guT.lblNri)}
+                                </label>
+                              )}
                             </div>
 
                             {/* SECTION 3: EDUCATION & CAREER */}
@@ -7516,47 +7536,53 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                 <span>{isEnPrimary ? `${enT.secCareer}  •  ${guT.secCareer}` : `${guT.secCareer}  •  ${enT.secCareer}`}</span>
                               </div>
                               <div className="mat-bf-shared-grid">
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("education", enT.lblEducation, guT.lblEducation)}</label>
-                                  <MasterSelectInput
-                                    value={form.education}
-                                    onChange={(val) => handleMasterFieldSelect("education", "educations", val)}
-                                    options={activeMasterData.educations}
-                                    placeholder={isEnPrimary ? enT.education : guT.education}
-                                    allowOther={isMasterAllowOther("educations", "education")}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("educations")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("occupation", enT.lblOccupation, guT.lblOccupation)}</label>
-                                  <MasterSelectInput
-                                    value={form.occupation}
-                                    onChange={(val) => handleMasterFieldSelect("occupation", "occupations", val)}
-                                    options={activeMasterData.occupations}
-                                    placeholder={isEnPrimary ? enT.occupation : guT.occupation}
-                                    allowOther={isMasterAllowOther("occupations", "occupation")}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("occupations")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("income", enT.lblIncome, guT.lblIncome)}</label>
-                                  <MasterSelectInput
-                                    value={form.income}
-                                    onChange={(val) => setForm({ ...form, income: val })}
-                                    options={activeMasterData.incomes}
-                                    placeholder={isEnPrimary ? enT.lblIncome : guT.lblIncome}
-                                    allowOther={isMasterAllowOther("incomes", "income")}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("incomes")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
+                                {!isFieldHidden("education") && (
+                                  <div className="mat-field">
+                                    <label className="mat-label">{biLabel("education", enT.lblEducation, guT.lblEducation)}</label>
+                                    <MasterSelectInput
+                                      value={form.education}
+                                      onChange={(val) => handleMasterFieldSelect("education", "educations", val)}
+                                      options={activeMasterData.educations}
+                                      placeholder={isEnPrimary ? enT.education : guT.education}
+                                      allowOther={isMasterAllowOther("educations", "education")}
+                                      lang={primaryLang}
+                                      optionLabels={getMasterOptionLabels("educations")}
+                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                    />
+                                  </div>
+                                )}
+                                {!isFieldHidden("occupation") && (
+                                  <div className="mat-field">
+                                    <label className="mat-label">{biLabel("occupation", enT.lblOccupation, guT.lblOccupation)}</label>
+                                    <MasterSelectInput
+                                      value={form.occupation}
+                                      onChange={(val) => handleMasterFieldSelect("occupation", "occupations", val)}
+                                      options={activeMasterData.occupations}
+                                      placeholder={isEnPrimary ? enT.occupation : guT.occupation}
+                                      allowOther={isMasterAllowOther("occupations", "occupation")}
+                                      lang={primaryLang}
+                                      optionLabels={getMasterOptionLabels("occupations")}
+                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                    />
+                                  </div>
+                                )}
+                                {!isFieldHidden("income") && (
+                                  <div className="mat-field">
+                                    <label className="mat-label">{biLabel("income", enT.lblIncome, guT.lblIncome)}</label>
+                                    <MasterSelectInput
+                                      value={form.income}
+                                      onChange={(val) => setForm({ ...form, income: val })}
+                                      options={activeMasterData.incomes}
+                                      placeholder={isEnPrimary ? enT.lblIncome : guT.lblIncome}
+                                      allowOther={isMasterAllowOther("incomes", "income")}
+                                      lang={primaryLang}
+                                      optionLabels={getMasterOptionLabels("incomes")}
+                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                    />
+                                  </div>
+                                )}
                               </div>
-                              {renderPairedTextField("company", enT.lblCompany, guT.lblCompany, enT.phCompany, guT.phCompany)}
+                              {!isFieldHidden("company") && renderPairedTextField("company", enT.lblCompany, guT.lblCompany, enT.phCompany, guT.phCompany)}
                             </div>
 
                             {/* SECTION 4: FAMILY & CONTACT */}
@@ -7568,19 +7594,21 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               {renderFamilyPersonCard("mother", { bilingual: true, primaryL: primaryLang })}
                               {renderSiblingsRepeaterCard({ bilingual: true, primaryL: primaryLang })}
                               <div className="mat-bf-shared-grid">
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("managedBy", enT.lblManagedBy, guT.lblManagedBy)}</label>
-                                  <MasterSelectInput
-                                    value={form.managedBy}
-                                    onChange={(val) => setForm({ ...form, managedBy: val })}
-                                    options={activeMasterData.managedBys}
-                                    placeholder={isEnPrimary ? enT.lblManagedBy : guT.lblManagedBy}
-                                    allowOther={isMasterAllowOther("managedBys", "managedBy")}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("managedBys")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
+                                {!isFieldHidden("managedBy") && (
+                                  <div className="mat-field">
+                                    <label className="mat-label">{biLabel("managedBy", enT.lblManagedBy, guT.lblManagedBy)}</label>
+                                    <MasterSelectInput
+                                      value={form.managedBy}
+                                      onChange={(val) => setForm({ ...form, managedBy: val })}
+                                      options={activeMasterData.managedBys}
+                                      placeholder={isEnPrimary ? enT.lblManagedBy : guT.lblManagedBy}
+                                      allowOther={isMasterAllowOther("managedBys", "managedBy")}
+                                      lang={primaryLang}
+                                      optionLabels={getMasterOptionLabels("managedBys")}
+                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                    />
+                                  </div>
+                                )}
                                 <div className="mat-field">
                                   <label className="mat-label">{biLabel("mobile", enT.lblMobile, guT.lblMobile)}</label>
                                   <input
