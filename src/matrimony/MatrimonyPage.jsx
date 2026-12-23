@@ -2619,7 +2619,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
     return (
       <div
-        className="mat-bf-pair-card"
+        className={`mat-bf-pair-card${validationErrors?.[who === "father" ? "fatherName" : "motherName"] ? " mat-field-invalid" : ""}`}
+        data-field-key={who === "father" ? "fatherName" : "motherName"}
         style={{
           background: who === "father" ? "#F0F9FF" : "#FDF2F8",
           borderColor: who === "father" ? "#BAE6FD" : "#FBCFE8"
@@ -2701,12 +2702,11 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
     return (
       <div
-        className="mat-bf-pair-card"
+        className={`mat-bf-pair-card${validationErrors?.siblings ? " mat-field-invalid" : ""}`}
         data-field-key="siblings"
         style={{
           background: "#FFFBEB",
-          borderColor: validationErrors?.siblings ? "#DC2626" : "#FDE68A",
-          boxShadow: validationErrors?.siblings ? "0 0 0 2px rgba(220,38,38,0.18)" : undefined
+          borderColor: "#FDE68A"
         }}
       >
         <div className="mat-bf-pair-head" style={{ color: "#92400E" }}>
@@ -3304,7 +3304,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
       if (cf.type === "composite") {
         return (
-          <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+          <div key={cf.id} className={`mat-field${validationErrors?.[cf.id] ? " mat-field-invalid" : ""}`} data-field-key={cf.id}>
             <label className="mat-label">{renderCfLabelContent()}</label>
             <CompositeSubFieldsInput
               value={val || ""}
@@ -3328,7 +3328,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
       if (cf.type === "checkbox") {
         return (
-          <div key={cf.id} className="mat-field" data-field-key={cf.id} style={{ justifyContent: "center" }}>
+          <div key={cf.id} className={`mat-field${validationErrors?.[cf.id] ? " mat-field-invalid" : ""}`} data-field-key={cf.id} style={{ justifyContent: "center" }}>
             <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: "0.85rem", fontWeight: 600, flexWrap: "wrap" }}>
               <input type="checkbox" checked={Boolean(val)} onChange={(e) => setVal(e.target.checked)} />
               {renderCfLabelContent()}
@@ -3364,7 +3364,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         };
 
         return (
-          <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+          <div key={cf.id} className={`mat-field${validationErrors?.[cf.id] ? " mat-field-invalid" : ""}`} data-field-key={cf.id}>
             <label className="mat-label">{renderCfLabelContent()}</label>
             <MasterSelectInput
               value={val || ""}
@@ -3413,7 +3413,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
           else setVal([...arr, opt]);
         };
         return (
-          <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+          <div key={cf.id} className={`mat-field${validationErrors?.[cf.id] ? " mat-field-invalid" : ""}`} data-field-key={cf.id}>
             <label className="mat-label">{renderCfLabelContent()}</label>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: "6px 0" }}>
               {opts.map((opt) => {
@@ -3447,7 +3447,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       if (cf.type === "radio") {
         const opts = getCustomFieldOptions(cf);
         return (
-          <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+          <div key={cf.id} className={`mat-field${validationErrors?.[cf.id] ? " mat-field-invalid" : ""}`} data-field-key={cf.id}>
             <label className="mat-label">{renderCfLabelContent()}</label>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", padding: "6px 0" }}>
               {opts.map((opt) => (
@@ -3473,7 +3473,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       if (cf.type === "file") {
         const isImg = typeof val === "string" && (val.startsWith("data:image") || /\.(jpg|jpeg|png|webp)/i.test(val) || val.includes("drive.google.com/thumbnail"));
         return (
-          <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+          <div key={cf.id} className={`mat-field${validationErrors?.[cf.id] ? " mat-field-invalid" : ""}`} data-field-key={cf.id}>
             <label className="mat-label">{renderCfLabelContent()}</label>
             <input
               type="file"
@@ -3500,7 +3500,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
       if (cf.type === "textarea") {
         return (
-          <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+          <div key={cf.id} className={`mat-field${validationErrors?.[cf.id] ? " mat-field-invalid" : ""}`} data-field-key={cf.id}>
             <label className="mat-label">{renderCfLabelContent()}</label>
             <textarea
               rows={2}
@@ -3525,7 +3525,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       };
 
       return (
-        <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+        <div key={cf.id} className={`mat-field${validationErrors?.[cf.id] ? " mat-field-invalid" : ""}`} data-field-key={cf.id}>
           <label className="mat-label">{renderCfLabelContent()}</label>
           <input
             type={inputTypeMap[cf.type] || "text"}
@@ -7722,10 +7722,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
                           return (
                             <div
-                              className="mat-bf-pair-card"
+                              className={`mat-bf-pair-card${validationErrors?.[fieldKey] ? " mat-field-invalid" : ""}`}
                               key={fieldKey}
                               data-field-key={fieldKey}
-                              style={validationErrors?.[fieldKey] ? { borderColor: "#DC2626", boxShadow: "0 0 0 2px rgba(220,38,38,0.18)" } : undefined}
                             >
                               <div className="mat-bf-pair-head">
                                 <span>
@@ -7853,7 +7852,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               {renderPairedTextField("fullName", enT.lblFullName, guT.lblFullName, enT.phFullName, guT.phFullName, { required: true })}
                               <div className="mat-bf-shared-grid">
                                 {!isFieldHidden("surname") && (
-                                  <div className="mat-field" data-field-key="surname">
+                                  <div className={`mat-field${validationErrors?.surname ? " mat-field-invalid" : ""}`} data-field-key="surname">
                                     <label className="mat-label">{biLabel("surname", enT.lblSurname, guT.lblSurname)}</label>
                                     <MasterSelectInput
                                       required={isBuiltInRequired("surname")}
@@ -7869,7 +7868,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     />
                                   </div>
                                 )}
-                                <div className="mat-field">
+                                <div className={`mat-field${validationErrors?.gender ? " mat-field-invalid" : ""}`} data-field-key="gender">
                                   <label className="mat-label">{biLabel("gender", enT.lblGender, guT.lblGender)}</label>
                                   <select
                                     className="mat-select"
@@ -7880,7 +7879,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     <option value="Female">{enT.genderFemale} / {guT.genderFemale}</option>
                                   </select>
                                 </div>
-                                <div className="mat-field">
+                                <div className={`mat-field${validationErrors?.dob ? " mat-field-invalid" : ""}`} data-field-key="dob">
                                   <label className="mat-label">
                                     {biLabel("dob", enT.lblDob, guT.lblDob)}{" "}
                                     {form.dob && calculateAge(form.dob) !== null && (
@@ -7896,7 +7895,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   />
                                 </div>
                                 {!isFieldHidden("height") && (
-                                  <div className="mat-field" data-field-key="height">
+                                  <div className={`mat-field${validationErrors?.height ? " mat-field-invalid" : ""}`} data-field-key="height">
                                     <label className="mat-label">{biLabel("height", enT.lblHeight, guT.lblHeight)}</label>
                                     <MasterSelectInput
                                       required={isBuiltInRequired("height")}
@@ -7913,7 +7912,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   </div>
                                 )}
                                 {!isFieldHidden("maritalStatus") && (
-                                  <div className="mat-field" data-field-key="maritalStatus">
+                                  <div className={`mat-field${validationErrors?.maritalStatus ? " mat-field-invalid" : ""}`} data-field-key="maritalStatus">
                                     <label className="mat-label">{biLabel("maritalStatus", enT.lblMarital, guT.lblMarital)}</label>
                                     <MasterSelectInput
                                       required={isBuiltInRequired("maritalStatus")}
@@ -7930,7 +7929,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   </div>
                                 )}
                                 {!isFieldHidden("diet") && (
-                                  <div className="mat-field" data-field-key="diet">
+                                  <div className={`mat-field${validationErrors?.diet ? " mat-field-invalid" : ""}`} data-field-key="diet">
                                     <label className="mat-label">{biLabel("diet", enT.lblDiet, guT.lblDiet)}</label>
                                     <MasterSelectInput
                                       required={isBuiltInRequired("diet")}
@@ -7946,7 +7945,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     />
                                   </div>
                                 )}
-                                <div className="mat-field">
+                                <div className={`mat-field${validationErrors?.photo ? " mat-field-invalid" : ""}`} data-field-key="photo">
                                   <label className="mat-label">{biLabel("photo", enT.lblPhoto, guT.lblPhoto)}</label>
                                   <input type="file" accept="image/*" className="mat-input" onChange={handlePhotoUpload} />
                                   {form.photo && (
@@ -7983,7 +7982,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               </div>
                               <div className="mat-bf-shared-grid">
                                 {!isFieldHidden("city") && (
-                                  <div className="mat-field" data-field-key="city">
+                                  <div className={`mat-field${validationErrors?.city ? " mat-field-invalid" : ""}`} data-field-key="city">
                                     <label className="mat-label">{biLabel("city", enT.lblCity, guT.lblCity)}</label>
                                     <MasterSelectInput
                                       required={isBuiltInRequired("city")}
@@ -8000,7 +7999,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   </div>
                                 )}
                                 {!isFieldHidden("nativeVillage") && (
-                                  <div className="mat-field" data-field-key="nativeVillage">
+                                  <div className={`mat-field${validationErrors?.nativeVillage ? " mat-field-invalid" : ""}`} data-field-key="nativeVillage">
                                     <label className="mat-label">{biLabel("nativeVillage", enT.lblNativeVillage, guT.lblNativeVillage)}</label>
                                     <MasterSelectInput
                                       required={isBuiltInRequired("nativeVillage")}
@@ -8017,7 +8016,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   </div>
                                 )}
                                 {!isFieldHidden("mosalSurname") && (
-                                  <div className="mat-field" data-field-key="mosalSurname">
+                                  <div className={`mat-field${validationErrors?.mosalSurname ? " mat-field-invalid" : ""}`} data-field-key="mosalSurname">
                                     <label className="mat-label">{biLabel("mosalSurname", enT.lblMosalSurname, guT.lblMosalSurname)}</label>
                                     <MasterSelectInput
                                       required={isBuiltInRequired("mosalSurname")}
@@ -8034,7 +8033,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   </div>
                                 )}
                                 {!isFieldHidden("mosalVillage") && (
-                                  <div className="mat-field" data-field-key="mosalVillage">
+                                  <div className={`mat-field${validationErrors?.mosalVillage ? " mat-field-invalid" : ""}`} data-field-key="mosalVillage">
                                     <label className="mat-label">{biLabel("mosalVillage", enT.lblMosalVillage, guT.lblMosalVillage)}</label>
                                     <MasterSelectInput
                                       required={isBuiltInRequired("mosalVillage")}
@@ -8051,7 +8050,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   </div>
                                 )}
                                 {!isFieldHidden("gotra") && (
-                                  <div className="mat-field" data-field-key="gotra">
+                                  <div className={`mat-field${validationErrors?.gotra ? " mat-field-invalid" : ""}`} data-field-key="gotra">
                                     <label className="mat-label">{biLabel("gotra", enT.lblGotra, guT.lblGotra)}</label>
                                     <MasterSelectInput
                                       required={isBuiltInRequired("gotra")}
@@ -8099,7 +8098,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               </div>
                               <div className="mat-bf-shared-grid">
                                 {!isFieldHidden("education") && (
-                                  <div className="mat-field" data-field-key="education">
+                                  <div className={`mat-field${validationErrors?.education ? " mat-field-invalid" : ""}`} data-field-key="education">
                                     <label className="mat-label">{biLabel("education", enT.lblEducation, guT.lblEducation)}</label>
                                     <MasterSelectInput
                                       required={isBuiltInRequired("education")}
@@ -8116,7 +8115,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   </div>
                                 )}
                                 {!isFieldHidden("occupation") && (
-                                  <div className="mat-field" data-field-key="occupation">
+                                  <div className={`mat-field${validationErrors?.occupation ? " mat-field-invalid" : ""}`} data-field-key="occupation">
                                     <label className="mat-label">{biLabel("occupation", enT.lblOccupation, guT.lblOccupation)}</label>
                                     <MasterSelectInput
                                       required={isBuiltInRequired("occupation")}
@@ -8133,7 +8132,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   </div>
                                 )}
                                 {!isFieldHidden("income") && (
-                                  <div className="mat-field" data-field-key="income">
+                                  <div className={`mat-field${validationErrors?.income ? " mat-field-invalid" : ""}`} data-field-key="income">
                                     <label className="mat-label">{biLabel("income", enT.lblIncome, guT.lblIncome)}</label>
                                     <MasterSelectInput
                                       required={isBuiltInRequired("income")}
@@ -8174,7 +8173,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               {renderSiblingsRepeaterCard({ bilingual: true, primaryL: primaryLang })}
                               <div className="mat-bf-shared-grid">
                                 {!isFieldHidden("managedBy") && (
-                                  <div className="mat-field" data-field-key="managedBy">
+                                  <div className={`mat-field${validationErrors?.managedBy ? " mat-field-invalid" : ""}`} data-field-key="managedBy">
                                     <label className="mat-label">{biLabel("managedBy", enT.lblManagedBy, guT.lblManagedBy)}</label>
                                     <MasterSelectInput
                                       required={isBuiltInRequired("managedBy")}
@@ -8190,7 +8189,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     />
                                   </div>
                                 )}
-                                <div className="mat-field">
+                                <div className={`mat-field${validationErrors?.mobile ? " mat-field-invalid" : ""}`} data-field-key="mobile">
                                   <label className="mat-label">{biLabel("mobile", enT.lblMobile, guT.lblMobile)}</label>
                                   <input
                                     type="tel"
@@ -8201,7 +8200,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     placeholder={isEnPrimary ? enT.phMobile : guT.phMobile}
                                   />
                                 </div>
-                                <div className="mat-field">
+                                <div className={`mat-field${validationErrors?.email ? " mat-field-invalid" : ""}`} data-field-key="email">
                                   <label className="mat-label">{biLabel("email", enT.lblEmail, guT.lblEmail)}</label>
                                   <input
                                     type="email"
