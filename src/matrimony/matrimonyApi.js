@@ -1498,6 +1498,7 @@ export const exportSingleBiodataPdf = (p, customFields = [], supportTables = [],
     ["Mosal Surname & Village", p.mosal || "-"],
     ["Gotra / Kuldevi", p.gotra || "-"],
     ["Current City", `${p.city || "-"}${p.isNri ? " (NRI)" : ""}`],
+    ...(p.currentAddress ? [["Current Residential Address", p.currentAddress]] : []),
     ["Education", p.education || "-"],
     ["Occupation", p.occupation || "-"],
     ["Company / Business", p.company || "-"],
@@ -1581,6 +1582,7 @@ export const buildProposedMatchesWhatsAppText = (
     if (p.mosal) lines.push(`• *Mosal:* ${p.mosal}`);
     if (p.gotra) lines.push(`• *Gotra / Kuldevi:* ${p.gotra}`);
     if (p.city) lines.push(`• *Current City:* ${p.city}${p.isNri ? " (NRI)" : ""}`);
+    if (p.currentAddress) lines.push(`• *Residential Address:* ${p.currentAddress}`);
     if (p.diet) lines.push(`• *Diet:* ${p.diet}`);
     if (p.fatherName) lines.push(`• *Father:* ${p.fatherName}`);
     if (p.motherName) lines.push(`• *Mother:* ${p.motherName}`);
@@ -1693,6 +1695,7 @@ export const shareOrSendProposedMatchesPdf = async (
       ["Mosal Surname & Village", p.mosal || "-"],
       ["Gotra / Kuldevi", p.gotra || "-"],
       ["Current City", `${p.city || "-"}${p.isNri ? " (NRI)" : ""}`],
+    ...(p.currentAddress ? [["Current Residential Address", p.currentAddress]] : []),
       ["Education", p.education || "-"],
       ["Occupation", p.occupation || "-"],
       ["Company / Business", p.company || "-"],

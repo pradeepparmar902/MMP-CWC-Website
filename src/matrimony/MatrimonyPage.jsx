@@ -62,7 +62,7 @@ const DEFAULT_MENU_ORDER = [
 
 const DEFAULT_SECTION_FIELD_ORDER = {
   personal: ["fullName", "surname", "gender", "dob", "height", "maritalStatus", "diet", "photo"],
-  community: ["nativeVillage", "mosalSurname", "mosalVillage", "gotra", "city", "isNri"],
+  community: ["city", "nativeVillage", "mosalSurname", "mosalVillage", "gotra", "currentAddress", "isNri"],
   career: ["education", "occupation", "company", "income"],
   family: ["fatherName", "motherName", "siblings", "managedBy", "mobile", "email"],
   extra: []
@@ -83,6 +83,7 @@ const EMPTY_FORM = {
   mosalVillage: "",
   gotra: "",
   city: "",
+  currentAddress: "",
   isNri: false,
   education: "",
   occupation: "",
@@ -1520,6 +1521,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       mosal: getBuiltInLabel("mosal", t.lblMosal),
       gotra: getBuiltInLabel("gotra", t.lblGotra),
       city: getBuiltInLabel("city", t.lblCity),
+      currentAddress: getBuiltInLabel("currentAddress", t.lblCurrentAddress),
       education: getBuiltInLabel("education", t.lblEducation),
       occupation: getBuiltInLabel("occupation", t.lblOccupation),
       company: getBuiltInLabel("company", t.lblCompany),
@@ -2584,11 +2586,12 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     { key: "maritalStatus", tKey: "lblMarital" },
     { key: "diet", tKey: "lblDiet" },
     { key: "photo", tKey: "lblPhoto" },
+    { key: "city", tKey: "lblCity" },
+    { key: "currentAddress", tKey: "lblCurrentAddress" },
     { key: "nativeVillage", tKey: "lblNativeVillage" },
     { key: "mosalSurname", tKey: "lblMosalSurname" },
     { key: "mosalVillage", tKey: "lblMosalVillage" },
     { key: "gotra", tKey: "lblGotra" },
-    { key: "city", tKey: "lblCity" },
     { key: "isNri", tKey: "lblNri" },
     { key: "education", tKey: "lblEducation" },
     { key: "occupation", tKey: "lblOccupation" },
@@ -3170,6 +3173,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         mosal: "lblMosal",
         gotra: "lblGotra",
         city: "lblCity",
+        currentAddress: "lblCurrentAddress",
         isNri: "lblNri",
         education: "lblEducation",
         occupation: "lblOccupation",
@@ -3197,6 +3201,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         mosal: "text",
         gotra: "dropdown",
         city: "dropdown",
+        currentAddress: "textarea",
         isNri: "checkbox",
         education: "dropdown",
         occupation: "dropdown",
@@ -3292,7 +3297,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       const BUILTIN_T_KEY = {
         fullName: "lblFullName", surname: "lblSurname", gender: "lblGender", dob: "lblDob",
         height: "lblHeight", maritalStatus: "lblMarital", diet: "lblDiet", photo: "lblPhoto",
-        nativeVillage: "lblNativeVillage", mosalSurname: "lblMosalSurname", mosalVillage: "lblMosalVillage", mosal: "lblMosal", gotra: "lblGotra", city: "lblCity",
+        nativeVillage: "lblNativeVillage", mosalSurname: "lblMosalSurname", mosalVillage: "lblMosalVillage", mosal: "lblMosal", gotra: "lblGotra", city: "lblCity", currentAddress: "lblCurrentAddress",
         isNri: "lblNri", education: "lblEducation", occupation: "lblOccupation", company: "lblCompany",
         income: "lblIncome", fatherName: "lblFatherName", motherName: "lblMotherName",
         siblings: "lblSiblings", managedBy: "lblManagedBy", mobile: "lblMobile", email: "lblEmail"
@@ -3300,7 +3305,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       const BUILTIN_DEFAULT_TYPE = {
         fullName: "text", surname: "dropdown", gender: "dropdown", dob: "date",
         height: "dropdown", maritalStatus: "dropdown", diet: "dropdown", photo: "file",
-        nativeVillage: "dropdown", mosalSurname: "dropdown", mosalVillage: "dropdown", mosal: "text", gotra: "dropdown", city: "dropdown",
+        nativeVillage: "dropdown", mosalSurname: "dropdown", mosalVillage: "dropdown", mosal: "text", gotra: "dropdown", city: "dropdown", currentAddress: "textarea",
         isNri: "checkbox", education: "dropdown", occupation: "dropdown", company: "text",
         income: "dropdown", fatherName: "text", motherName: "text", siblings: "text",
         managedBy: "dropdown", mobile: "phone", email: "email"
@@ -3805,6 +3810,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     mosal: t.lblMosal,
     gotra: t.lblGotra,
     city: t.lblCity,
+    currentAddress: t.lblCurrentAddress,
     isNri: t.lblNri,
     education: t.lblEducation,
     occupation: t.lblOccupation,
@@ -4496,6 +4502,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       { label: t.mosal, val: p.mosal || "-" },
       { label: t.lblGotra, val: p.gotra || "-" },
       { label: t.city, val: `${p.city || "-"}${p.isNri ? " (NRI)" : ""}` },
+      ...(p.currentAddress ? [{ label: t.lblCurrentAddress, val: p.currentAddress }] : []),
       { label: t.lblDiet, val: p.diet || "-" },
       { label: t.lblManagedBy, val: p.managedBy || "-" },
       { label: t.lblFatherName, val: p.fatherName || "-" },
@@ -6703,6 +6710,19 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               </div>
                               <div className="mat-bf-shared-grid">
                                 <div className="mat-field">
+                                  <label className="mat-label">{biLabel("city", enT.lblCity, guT.lblCity)}</label>
+                                  <MasterSelectInput
+                                    value={form.city}
+                                    onChange={(val) => handleMasterFieldSelect("city", "cities", val)}
+                                    options={activeMasterData.cities}
+                                    placeholder={isEnPrimary ? enT.city : guT.city}
+                                    allowOther={Boolean(activeFieldConfig?.city?.allowOther)}
+                                    lang={primaryLang}
+                                    optionLabels={getMasterOptionLabels("cities")}
+                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                  />
+                                </div>
+                                <div className="mat-field">
                                   <label className="mat-label">{biLabel("nativeVillage", enT.lblNativeVillage, guT.lblNativeVillage)}</label>
                                   <MasterSelectInput
                                     value={form.nativeVillage}
@@ -6754,20 +6774,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
                                   />
                                 </div>
-                                <div className="mat-field">
-                                  <label className="mat-label">{biLabel("city", enT.lblCity, guT.lblCity)}</label>
-                                  <MasterSelectInput
-                                    value={form.city}
-                                    onChange={(val) => handleMasterFieldSelect("city", "cities", val)}
-                                    options={activeMasterData.cities}
-                                    placeholder={isEnPrimary ? enT.city : guT.city}
-                                    allowOther={Boolean(activeFieldConfig?.city?.allowOther)}
-                                    lang={primaryLang}
-                                    optionLabels={getMasterOptionLabels("cities")}
-                                    bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                  />
-                                </div>
                               </div>
+                              {renderPairedTextField("currentAddress", enT.lblCurrentAddress, guT.lblCurrentAddress, enT.phCurrentAddress, guT.phCurrentAddress, { multiline: true })}
                               <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: "0.84rem", fontWeight: 600 }}>
                                 <input
                                   type="checkbox"
@@ -7089,6 +7097,19 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               optionLabels={getMasterOptionLabels("cities")}
                             />
                             {renderMasterLinkedPreview("cities", form.city)}
+                          </div>
+                        ),
+                        currentAddress: (
+                          <div className="mat-field mat-span-2">
+                            <label className="mat-label">{getBuiltInLabel("currentAddress", t.lblCurrentAddress)}</label>
+                            <textarea
+                              rows={2}
+                              className="mat-textarea"
+                              required={isBuiltInRequired("currentAddress", false)}
+                              value={form.currentAddress}
+                              onChange={(e) => setForm({ ...form, currentAddress: e.target.value })}
+                              placeholder={t.phCurrentAddress || "Flat / House No., Society, Area, Pin Code..."}
+                            />
                           </div>
                         ),
                         isNri: (
