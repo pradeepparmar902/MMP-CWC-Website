@@ -5,6 +5,7 @@ import {
   getStorageConfig,
   fbFetchMatrimonyStore,
   fbSaveMatrimonyStore,
+  fetchRemoteUrlAsDataUrl,
   uploadMediaBySection
 } from "../CharitableTrust";
 
@@ -1573,12 +1574,37 @@ const buildBilingualProfileRows = (p, customFields = [], supportTables = [], mas
   return rows;
 };
 
-const loadImageSafeForCanvas = (src) =>
-  new Promise((resolve) => {
-    if (!src) return resolve(null);
+const _photoDataUrlCache = new Map();
+
+const loadImageSafeForCanvas = async (src) => {
+  if (!src || typeof src !== "string") return null;
+  let resolvedSrc = src.trim();
+  if (!resolvedSrc) return null;
+
+  if (!resolvedSrc.startsWith("data:")) {
+    if (_photoDataUrlCache.has(resolvedSrc)) {
+      resolvedSrc = _photoDataUrlCache.get(resolvedSrc);
+    } else {
+      try {
+        await ensureMatrimonyStorageConfigLoaded();
+        const dataUrl = await fetchRemoteUrlAsDataUrl(resolvedSrc);
+        if (dataUrl && dataUrl.startsWith("data:")) {
+          if (_photoDataUrlCache.size > 100) _photoDataUrlCache.clear();
+          _photoDataUrlCache.set(resolvedSrc, dataUrl);
+          resolvedSrc = dataUrl;
+        }
+      } catch {
+        // Fallback to direct Image load below
+      }
+    }
+  }
+
+  return await new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = "anonymous";
-    const timer = setTimeout(() => resolve(null), 3500);
+    if (!resolvedSrc.startsWith("data:")) {
+      img.crossOrigin = "anonymous";
+    }
+    const timer = setTimeout(() => resolve(null), 5000);
     img.onload = () => {
       clearTimeout(timer);
       resolve(img);
@@ -1587,8 +1613,9 @@ const loadImageSafeForCanvas = (src) =>
       clearTimeout(timer);
       resolve(null);
     };
-    img.src = src;
+    img.src = resolvedSrc;
   });
+};
 
 const wrapCanvasText = (ctx, text, maxWidth) => {
   const clean = String(text ?? "-").replace(/\r/g, "");
