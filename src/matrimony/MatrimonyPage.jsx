@@ -31,6 +31,7 @@ import {
   loadMatrimonyData,
   openProposedMatchesWhatsAppText,
   saveMatrimonyData,
+  sendSubmittedBiodataToUserWhatsApp,
   shareOrSendProposedMatchesPdf,
   shareSingleBiodataPdf,
   shareSingleBiodataWhatsAppText,
@@ -828,6 +829,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   const [formError, setFormError] = useState("");
   const [validationErrors, setValidationErrors] = useState({});
   const [submittedProfileId, setSubmittedProfileId] = useState("");
+  const [submittedProfileObj, setSubmittedProfileObj] = useState(null);
   const [reorderMode, setReorderMode] = useState(false);
   const [orderDraft, setOrderDraft] = useState({});
   const [fieldConfigDraft, setFieldConfigDraft] = useState({});
@@ -1914,6 +1916,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
     setForm(EMPTY_FORM);
     setSubmittedProfileId(newId);
+    setSubmittedProfileObj(newProfile);
+    try {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {}
   };
 
   const handleAdminStatusChange = async (profileId, newStatus) => {
@@ -6235,21 +6241,131 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
             {activeTab === "register" && (
               <div className="mat-card">
                 {submittedProfileId ? (
-                  <div style={{ textAlign: "center", padding: "36px 16px" }}>
-                    <div style={{ fontSize: "3rem", marginBottom: 10 }}>🎉</div>
+                  <div style={{ textAlign: "center", padding: "28px 16px" }}>
+                    <div style={{ fontSize: "2.8rem", marginBottom: 8 }}>🎉</div>
                     <h2 style={{ color: "#15803D", margin: "0 0 8px 0" }}>{t.submitSuccessTitle}</h2>
-                    <p style={{ fontSize: "1rem", margin: "0 0 12px 0" }}>
+                    <p style={{ fontSize: "1.05rem", margin: "0 0 10px 0" }}>
                       {t.submitSuccessMsg}:{" "}
-                      <strong style={{ color: "#0D4B5E", fontSize: "1.15rem" }}>{submittedProfileId}</strong>
+                      <strong
+                        style={{
+                          color: "#0D4B5E",
+                          fontSize: "1.2rem",
+                          background: "#E0F2FE",
+                          padding: "3px 10px",
+                          borderRadius: 8
+                        }}
+                      >
+                        {submittedProfileId}
+                      </strong>
                     </p>
-                    <p style={{ color: "#64748B", maxWidth: 540, margin: "0 auto 22px auto", fontSize: "0.88rem" }}>
+                    <p style={{ color: "#64748B", maxWidth: 560, margin: "0 auto 18px auto", fontSize: "0.86rem", lineHeight: 1.5 }}>
                       {t.submitSuccessNote}
                     </p>
+
+                    {/* 1-Tap Save / Send Copy to User (WhatsApp & Bilingual PDF) */}
+                    {submittedProfileObj && (
+                      <div
+                        style={{
+                          maxWidth: 680,
+                          margin: "0 auto 20px auto",
+                          background: "#F0FDF4",
+                          border: "1.5px solid #86EFAC",
+                          borderRadius: 12,
+                          padding: "14px 16px",
+                          textAlign: "left"
+                        }}
+                      >
+                        <div style={{ fontWeight: 800, color: "#166534", fontSize: "0.9rem", marginBottom: 10, textAlign: "center" }}>
+                          📲 {lang === "gu" ? "તમારા બાયોડેટાની કોપી અને પ્રોફાઇલ ID સાચવો / મોકલો" : "Save or Send Your Submitted Biodata Copy & Profile ID"}
+                        </div>
+                        <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap", marginBottom: 14 }}>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-success"
+                            onClick={() =>
+                              sendSubmittedBiodataToUserWhatsApp(
+                                submittedProfileObj,
+                                activeCustomFields,
+                                activeSupportTables,
+                                activeMasterTables
+                              )
+                            }
+                          >
+                            💬 {lang === "gu" ? "મારા WhatsApp પર મોકલો" : "Send Copy to My WhatsApp"}
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-teal"
+                            onClick={() =>
+                              exportSingleBiodataPdf(
+                                submittedProfileObj,
+                                activeCustomFields,
+                                activeSupportTables,
+                                activeMasterTables
+                              )
+                            }
+                          >
+                            📄 {lang === "gu" ? "મારો બાયોડેટા PDF ડાઉનલોડ કરો" : "Download My Biodata PDF"}
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline"
+                            style={{ borderColor: "#0D9488", color: "#0F766E", background: "#FFFFFF", fontWeight: 700 }}
+                            onClick={() =>
+                              shareSingleBiodataPdf(
+                                submittedProfileObj,
+                                activeCustomFields,
+                                activeSupportTables,
+                                activeMasterTables
+                              )
+                            }
+                          >
+                            📤 {lang === "gu" ? "WhatsApp પર PDF શેર કરો" : "Share PDF to WhatsApp"}
+                          </button>
+                        </div>
+
+                        {/* Compact Submitted Summary Preview */}
+                        <div
+                          style={{
+                            background: "#FFFFFF",
+                            border: "1px solid #CBD5E1",
+                            borderRadius: 10,
+                            padding: "10px 12px",
+                            fontSize: "0.8rem",
+                            color: "#1E293B",
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                            gap: "6px 14px"
+                          }}
+                        >
+                          <div><strong>Profile ID:</strong> {submittedProfileObj.profileId}</div>
+                          <div><strong>Name:</strong> {submittedProfileObj.fullName}{submittedProfileObj.guFields?.fullName ? ` (${submittedProfileObj.guFields.fullName})` : ""}</div>
+                          <div><strong>Surname:</strong> {submittedProfileObj.surname || "-"}</div>
+                          <div><strong>Gender / DOB:</strong> {submittedProfileObj.gender} • {submittedProfileObj.dob || "-"}</div>
+                          <div><strong>Current City:</strong> {submittedProfileObj.city || "-"}</div>
+                          <div><strong>Native Village:</strong> {submittedProfileObj.nativeVillage || "-"}</div>
+                          <div><strong>Education:</strong> {submittedProfileObj.education || "-"}</div>
+                          <div><strong>Occupation:</strong> {submittedProfileObj.occupation || "-"}</div>
+                          <div><strong>Mobile:</strong> {submittedProfileObj.mobile || "-"}</div>
+                          {submittedProfileObj.fatherName && (
+                            <div style={{ gridColumn: "1 / -1" }}><strong>Father:</strong> {submittedProfileObj.fatherName}</div>
+                          )}
+                          {submittedProfileObj.motherName && (
+                            <div style={{ gridColumn: "1 / -1" }}><strong>Mother:</strong> {submittedProfileObj.motherName}</div>
+                          )}
+                          {submittedProfileObj.siblings && (
+                            <div style={{ gridColumn: "1 / -1" }}><strong>Siblings:</strong> {submittedProfileObj.siblings}</div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
                       <button
                         className="mat-btn mat-btn-primary"
                         onClick={() => {
                           setSubmittedProfileId("");
+                          setSubmittedProfileObj(null);
                           setForm(EMPTY_FORM);
                         }}
                       >

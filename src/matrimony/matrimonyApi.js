@@ -1865,6 +1865,34 @@ export const shareSingleBiodataWhatsAppText = (p, customFields = [], supportTabl
   return { ok: true };
 };
 
+export const sendSubmittedBiodataToUserWhatsApp = (p, customFields = [], supportTables = [], masterTables = {}) => {
+  if (!p) return { ok: false };
+  const rows = buildBilingualProfileRows(p, customFields, supportTables, masterTables);
+  const titleName = combineEnGu(p.fullName, p.guFields?.fullName);
+  const lines = [
+    `🎉 *Biodata Submitted Successfully!*`,
+    `*Profile ID:* ${p.profileId || "-"}`,
+    `──────────────`,
+    `*${titleName}*`,
+    ""
+  ];
+  rows.forEach(([lbl, val]) => {
+    if (!val || val === "-") return;
+    const enLabel = String(lbl || "").split(" / ")[0].trim();
+    lines.push(`• *${enLabel}:* ${val}`);
+  });
+  lines.push("");
+  lines.push(`Please keep your Profile ID (*${p.profileId || "-"}*) saved for future reference.`);
+  lines.push(`ભવિષ્યના સંદર્ભ માટે તમારું પ્રોફાઇલ ID (*${p.profileId || "-"}*) સાચવી રાખશો.`);
+  lines.push(`— *Community Matrimony Portal*`);
+  const phone = formatWhatsAppPhone(p.mobile);
+  const url = phone
+    ? `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`
+    : `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
+  window.open(url, "_blank", "noopener,noreferrer");
+  return { ok: true, hasPhone: Boolean(phone) };
+};
+
 export const shareSingleBiodataPdf = async (p, customFields = [], supportTables = [], masterTables = {}) => {
   if (!p) return { ok: false };
   const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
