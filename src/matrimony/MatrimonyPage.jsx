@@ -32,7 +32,9 @@ import {
   openProposedMatchesWhatsAppText,
   saveMatrimonyData,
   sendSubmittedBiodataToUserWhatsApp,
+  shareOrSendProposedMatchesImage,
   shareOrSendProposedMatchesPdf,
+  shareSingleBiodataImage,
   shareSingleBiodataPdf,
   shareSingleBiodataWhatsAppText,
   signInMatrimonyAdmin,
@@ -1527,6 +1529,26 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       } else {
         flashMatchShareNotice(
           `📄 Downloaded "${res.fileName}" and opened WhatsApp for ${matchBaseProfile.fullName}. Attach the downloaded PDF in the chat!`
+        );
+      }
+    }
+  };
+
+  const handleSendMatchesWhatsAppImage = async (profilesToSend) => {
+    if (!matchBaseProfile || !profilesToSend?.length) return;
+    const res = await shareOrSendProposedMatchesImage(
+      matchBaseProfile,
+      profilesToSend,
+      activeCustomFields,
+      activeSupportTables,
+      activeMasterTables
+    );
+    if (res?.ok) {
+      if (res.mode === "native-share") {
+        flashMatchShareNotice(`✅ Shared ${res.count || 1} biodata image(s) via device share sheet.`);
+      } else {
+        flashMatchShareNotice(
+          `🖼️ Downloaded ${res.count || 1} biodata image(s) and opened WhatsApp for ${matchBaseProfile.fullName}. Attach the image(s) in chat so the full biodata is visible!`
         );
       }
     }
@@ -5157,6 +5179,15 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
               >
                 📤 Share PDF
               </button>
+              <button
+                type="button"
+                className="mat-btn mat-btn-outline mat-btn-sm"
+                style={{ borderColor: "#B45309", color: "#92400E", background: "#FFFBEB", fontWeight: 700 }}
+                onClick={() => shareSingleBiodataImage(p, activeCustomFields, activeSupportTables, activeMasterTables)}
+                title="Share Biodata as Image on WhatsApp (visible directly in chat)"
+              >
+                🖼️ Share Image
+              </button>
             </div>
           </div>
         </div>
@@ -6292,6 +6323,21 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             }
                           >
                             📤 {lang === "gu" ? "WhatsApp પર PDF શેર કરો" : "Share PDF to WhatsApp"}
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline"
+                            style={{ borderColor: "#B45309", color: "#92400E", background: "#FFFBEB", fontWeight: 700 }}
+                            onClick={() =>
+                              shareSingleBiodataImage(
+                                submittedProfileObj,
+                                activeCustomFields,
+                                activeSupportTables,
+                                activeMasterTables
+                              )
+                            }
+                          >
+                            🖼️ {lang === "gu" ? "WhatsApp પર ઈમેજ શેર કરો" : "Share Image to WhatsApp"}
                           </button>
                         </div>
 
@@ -8599,6 +8645,18 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           </button>
                           <button
                             type="button"
+                            className="mat-btn mat-btn-outline mat-btn-sm"
+                            style={{ borderColor: "#B45309", color: "#92400E", background: "#FFFBEB", fontWeight: 700 }}
+                            onClick={() => {
+                              shareSingleBiodataImage(ap, activeCustomFields, activeSupportTables, activeMasterTables);
+                              closePopup();
+                            }}
+                            title="Share Biodata as Image on WhatsApp (visible directly in chat)"
+                          >
+                            🖼️ Share Image
+                          </button>
+                          <button
+                            type="button"
                             className="mat-btn mat-btn-danger mat-btn-sm"
                             onClick={() => {
                               closePopup();
@@ -9210,7 +9268,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           <button
                             type="button"
                             className="mat-btn mat-btn-teal mat-btn-sm"
-                            style={{ flex: 1, minWidth: 115, padding: "5px 8px", fontSize: "0.74rem", justifyContent: "center" }}
+                            style={{ flex: 1, minWidth: 105, padding: "5px 8px", fontSize: "0.74rem", justifyContent: "center" }}
                             disabled={checkedMatchProfiles.length === 0}
                             title={
                               checkedMatchProfiles.length === 0
@@ -9220,6 +9278,20 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             onClick={() => handleSendMatchesWhatsAppPdf(checkedMatchProfiles)}
                           >
                             📄 Send PDF ({checkedMatchProfiles.length})
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline mat-btn-sm"
+                            style={{ flex: 1, minWidth: 105, padding: "5px 8px", fontSize: "0.74rem", justifyContent: "center", borderColor: "#B45309", color: "#92400E", background: "#FFFBEB", fontWeight: 700 }}
+                            disabled={checkedMatchProfiles.length === 0}
+                            title={
+                              checkedMatchProfiles.length === 0
+                                ? "Tick 1 or more Proposed Matches below first"
+                                : `Send ${checkedMatchProfiles.length} selected match(es) to ${matchBaseProfile.fullName} as Biodata Image(s)`
+                            }
+                            onClick={() => handleSendMatchesWhatsAppImage(checkedMatchProfiles)}
+                          >
+                            🖼️ Send Image ({checkedMatchProfiles.length})
                           </button>
                         </div>
                         {matchShareNotice && (
@@ -9462,6 +9534,15 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             onClick={() => handleSendMatchesWhatsAppPdf([matchSelectedProfile])}
                           >
                             📄 Send PDF
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline mat-btn-sm"
+                            style={{ padding: "4px 9px", fontSize: "0.74rem", borderColor: "#B45309", color: "#92400E", background: "#FFFBEB", fontWeight: 700 }}
+                            onClick={() => handleSendMatchesWhatsAppImage([matchSelectedProfile])}
+                            title="Send Biodata as Image on WhatsApp (visible directly in chat)"
+                          >
+                            🖼️ Send Image
                           </button>
                           <button
                             type="button"
@@ -11275,6 +11356,15 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                 title="Share Bilingual PDF via WhatsApp / Device Share"
               >
                 📤 Share PDF
+              </button>
+              <button
+                type="button"
+                className="mat-btn mat-btn-outline"
+                style={{ borderColor: "#B45309", color: "#92400E", background: "#FFFBEB", fontWeight: 700 }}
+                onClick={() => shareSingleBiodataImage(adminViewProfile, activeCustomFields, activeSupportTables, activeMasterTables)}
+                title="Share Biodata as Image on WhatsApp (visible directly in chat)"
+              >
+                🖼️ Share Image
               </button>
             </div>
           </div>

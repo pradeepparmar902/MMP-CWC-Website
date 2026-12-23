@@ -1757,8 +1757,7 @@ const getMatrimonyPortalUrl = () => {
   return "https://mmp-cwc.com/#/matrimony";
 };
 
-const renderBilingualBiodataToPdfDoc = async (
-  doc,
+const renderBilingualBiodataCanvases = async (
   p,
   {
     headerTitle = "COMMUNITY MATRIMONY BIODATA  |  સમાજ લગ્ન પરિચય બાયોડેટા",
@@ -1766,8 +1765,7 @@ const renderBilingualBiodataToPdfDoc = async (
     subLine2 = "",
     customFields = [],
     supportTables = [],
-    masterTables = {},
-    isFirstPage = true
+    masterTables = {}
   } = {}
 ) => {
   const W = 1240;
@@ -1884,29 +1882,11 @@ const renderBilingualBiodataToPdfDoc = async (
     } catch {}
   }
 
-  const flushCanvasToPdf = (cvs, first, linkRect) => {
-    if (!first) doc.addPage();
-    const imgData = cvs.toDataURL("image/jpeg", 0.96);
-    doc.addImage(imgData, "JPEG", 0, 0, 595.28, 841.89);
-    if (linkRect && linkRect.url) {
-      const scaleX = 595.28 / W;
-      const scaleY = 841.89 / H;
-      doc.link(
-        linkRect.x * scaleX,
-        linkRect.y * scaleY,
-        linkRect.w * scaleX,
-        linkRect.h * scaleY,
-        { url: linkRect.url }
-      );
-    }
-  };
-
-  let addedFirst = false;
+  const pages = [];
 
   const ensureSpace = (neededH) => {
     if (y + neededH > bottomLimit) {
-      flushCanvasToPdf(canvas, isFirstPage && !addedFirst, footerLinkRect);
-      addedFirst = true;
+      pages.push({ canvas, footerLinkRect, W, H });
       pageNum++;
       ({ canvas, ctx, startY, footerLinkRect } = createPageCanvas(pageNum));
       y = startY;
@@ -1990,7 +1970,146 @@ const renderBilingualBiodataToPdfDoc = async (
     }
   }
 
-  flushCanvasToPdf(canvas, isFirstPage && !addedFirst, footerLinkRect);
+  pages.push({ canvas, footerLinkRect, W, H });
+  return pages;
+};
+
+const renderBilingualBiodataToPdfDoc = async (doc, p, options = {}) => {
+  const { isFirstPage = true } = options;
+  const pages = await renderBilingualBiodataCanvases(p, options);
+  pages.forEach(({ canvas, footerLinkRect, W, H }, idx) => {
+    if (!(isFirstPage && idx === 0)) doc.addPage();
+    const imgData = canvas.toDataURL("image/jpeg", 0.96);
+    doc.addImage(imgData, "JPEG", 0, 0, 595.28, 841.89);
+    if (footerLinkRect && footerLinkRect.url) {
+      const scaleX = 595.28 / W;
+      const scaleY = 841.89 / H;
+      doc.link(
+        footerLinkRect.x * scaleX,
+        footerLinkRect.y * scaleY,
+        footerLinkRect.w * scaleX,
+        footerLinkRect.h * scaleY,
+        { url: footerLinkRect.url }
+      );
+    }
+  });
+};
+
+const canvasToJpegBlob = (canvas, quality = 0.94) =>
+  new Promise((resolve) => {
+    if (canvas.toBlob) {
+      canvas.toBlob((blob) => resolve(blob), "image/jpeg", quality);
+    } else {
+      const dataUrl = canvas.toDataURL("image/jpeg", quality);
+      const byteStr = atob(dataUrl.split(",")[1]);
+      const arr = new Uint8Array(byteStr.length);
+      for (let i = 0; i < byteStr.length; i++) arr[i] = byteStr.charCodeAt(i);
+      resolve(new Blob([arr], { type: "image/jpeg" }));
+    }
+  });
+
+const downloadBlobFile = (blob, fileName) => {
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = blobUrl;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+};
+
+export const shareSingleBiodataImage = async (p, customFields = [], supportTables = [], masterTables = {}) => {
+  if (!p) return { ok: false };
+  const pages = await renderBilingualBiodataCanvases(p, {
+    headerTitle: "COMMUNITY MATRIMONY BIODATA  |  સમાજ લગ્ન પરિચય બાયોડેટા",
+    subLine1: `Profile ID: ${p.profileId || ""}   |   Status: ${(p.status || "pending").toUpperCase()}`,
+    subLine2: `${p.fullName || ""}${p.guFields?.fullName ? `  |  ${p.guFields.fullName}` : ""}`,
+    customFields,
+    supportTables,
+    masterTables
+  });
+
+  const baseName = `${p.profileId || "Biodata"}_${(p.surname || "Profile").replace(/\s+/g, "_")}`;
+  const imageFiles = [];
+  for (let i = 0; i < pages.length; i++) {
+    const blob = await canvasToJpegBlob(pages[i].canvas, 0.94);
+    const fName = pages.length > 1 ? `${baseName}_Page${i + 1}.jpg` : `${baseName}.jpg`;
+    imageFiles.push(new File([blob], fName, { type: "image/jpeg" }));
+  }
+
+  const titleName = combineEnGu(p.fullName, p.guFields?.fullName);
+  const coverMsg = `💍 Community Matrimony Biodata / સમાજ લગ્ન પરિચય બાયોડેટા\n${titleName} (${p.profileId || "-"})\n\n🌐 ${getMatrimonyPortalUrl()}`;
+
+  try {
+    if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: imageFiles })) {
+      await navigator.share({ title: imageFiles[0].name, text: coverMsg, files: imageFiles });
+      return { ok: true, mode: "native-share", fileName: imageFiles[0].name, count: imageFiles.length };
+    }
+  } catch (err) {
+    if (err && err.name === "AbortError") return { ok: false, cancelled: true };
+  }
+
+  imageFiles.forEach((f) => downloadBlobFile(f, f.name));
+  window.open(`https://wa.me/?text=${encodeURIComponent(coverMsg)}`, "_blank", "noopener,noreferrer");
+  return { ok: true, mode: "download-and-wa", fileName: imageFiles[0].name, count: imageFiles.length };
+};
+
+export const shareOrSendProposedMatchesImage = async (
+  baseProfile,
+  matchedProfiles = [],
+  customFields = [],
+  supportTables = [],
+  masterTables = {}
+) => {
+  const list = Array.isArray(matchedProfiles) ? matchedProfiles.filter(Boolean) : [];
+  if (list.length === 0) return { ok: false, reason: "No matches selected." };
+
+  const baseLabel = `${combineEnGu(baseProfile?.fullName, baseProfile?.guFields?.fullName)} (${baseProfile?.profileId || "-"})`;
+  const imageFiles = [];
+
+  for (let idx = 0; idx < list.length; idx++) {
+    const p = list[idx];
+    const pages = await renderBilingualBiodataCanvases(p, {
+      headerTitle:
+        list.length > 1
+          ? `PROPOSED MATCH ${idx + 1}/${list.length}  |  પ્રસ્તાવિત પરિચય ${idx + 1}/${list.length}`
+          : "PROPOSED MATCH BIODATA  |  પ્રસ્તાવિત લગ્ન પરિચય",
+      subLine1: `Prepared For / કોના માટે: ${baseLabel}`,
+      subLine2: `Match ID: ${p.profileId || ""}   |   Status: ${(p.status || "approved").toUpperCase()}`,
+      customFields,
+      supportTables,
+      masterTables
+    });
+    const baseName = `${p.profileId || `Match${idx + 1}`}_${(p.surname || "Profile").replace(/\s+/g, "_")}`;
+    for (let pi = 0; pi < pages.length; pi++) {
+      const blob = await canvasToJpegBlob(pages[pi].canvas, 0.94);
+      const fName = pages.length > 1 ? `${baseName}_Page${pi + 1}.jpg` : `${baseName}.jpg`;
+      imageFiles.push(new File([blob], fName, { type: "image/jpeg" }));
+    }
+  }
+
+  const summaryList = list
+    .map((p, i) => `${i + 1}. ${combineEnGu(p.fullName, p.guFields?.fullName)} (${p.profileId || "-"})`)
+    .join("\n");
+  const coverMsg = `🙏 Namaste / નમસ્તે ${combineEnGu(baseProfile?.fullName, baseProfile?.guFields?.fullName)},\n\nProposed Matrimony Biodata / પ્રસ્તાવિત લગ્ન પરિચય (${list.length}):\n${summaryList}\n\n— Community Matrimony Committee / સમાજ લગ્ન પરિચય સમિતિ\n🌐 ${getMatrimonyPortalUrl()}`;
+
+  try {
+    if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: imageFiles })) {
+      await navigator.share({ title: imageFiles[0].name, text: coverMsg, files: imageFiles });
+      return { ok: true, mode: "native-share", fileName: imageFiles[0].name, count: imageFiles.length };
+    }
+  } catch (err) {
+    if (err && err.name === "AbortError") return { ok: false, cancelled: true };
+  }
+
+  imageFiles.forEach((f) => downloadBlobFile(f, f.name));
+  const phone = formatWhatsAppPhone(baseProfile?.mobile);
+  const url = phone
+    ? `https://wa.me/${phone}?text=${encodeURIComponent(coverMsg)}`
+    : `https://wa.me/?text=${encodeURIComponent(coverMsg)}`;
+  window.open(url, "_blank", "noopener,noreferrer");
+  return { ok: true, mode: "download-and-wa", fileName: imageFiles[0].name, count: imageFiles.length, hasPhone: Boolean(phone) };
 };
 
 export const exportSingleBiodataPdf = async (p, customFields = [], supportTables = [], masterTables = {}) => {
