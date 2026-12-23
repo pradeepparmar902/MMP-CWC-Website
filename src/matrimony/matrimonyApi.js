@@ -1795,25 +1795,34 @@ const renderBilingualBiodataToPdfDoc = async (
     ctx.lineWidth = 1.5;
     ctx.strokeRect(25, 25, W - 50, H - 50);
 
-    // Top Header Banner (Deep Royal Teal + Rich Gold bottom bar — kept same as current)
-    const headerH = pageNum === 1 ? 174 : 98;
+    // Top Header Banner (Deep Royal Teal + Rich Gold bottom bar)
+    const headerH = pageNum === 1 ? 216 : 122;
     ctx.fillStyle = "#083344";
     ctx.fillRect(26, 26, W - 52, headerH);
     ctx.fillStyle = "#F59E0B";
     ctx.fillRect(26, 26 + headerH - 8, W - 52, 8);
 
-    ctx.fillStyle = "#FFFFFF";
-    ctx.font = `bold ${pageNum === 1 ? 33 : 26}px ${FONT_FAMILY}`;
     ctx.textBaseline = "top";
-    ctx.fillText(headerTitle, PAD, pageNum === 1 ? 48 : 50);
+    // Prominent Bold Organization Name at top of header
+    ctx.fillStyle = "#FDE68A";
+    ctx.font = `800 ${pageNum === 1 ? 34 : 26}px ${FONT_FAMILY}`;
+    ctx.fillText(
+      "MUMBAI MEGHWAL PANCHAYAT (CWC)  •  મુંબઈ મેઘવાળ પંચાયત (CWC)",
+      PAD,
+      pageNum === 1 ? 42 : 38
+    );
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = `700 ${pageNum === 1 ? 28 : 23}px ${FONT_FAMILY}`;
+    ctx.fillText(headerTitle, PAD, pageNum === 1 ? 90 : 78);
 
     if (pageNum === 1) {
       ctx.fillStyle = "#BAE6FD";
-      ctx.font = `700 22px ${FONT_FAMILY}`;
-      if (subLine1) ctx.fillText(subLine1, PAD, 98);
-      ctx.fillStyle = "#FDE68A";
+      ctx.font = `700 21px ${FONT_FAMILY}`;
+      if (subLine1) ctx.fillText(subLine1, PAD, 134);
+      ctx.fillStyle = "#FFFFFF";
       ctx.font = `700 24px ${FONT_FAMILY}`;
-      if (subLine2) ctx.fillText(subLine2, PAD, 134);
+      if (subLine2) ctx.fillText(subLine2, PAD, 168);
     }
 
     // Footer bar (kept same + clickable website link on right)
