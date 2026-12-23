@@ -2876,11 +2876,24 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     }
   };
 
-  const renderCustomFieldsForSection = (sectionKey) => {
-    const fields = activeCustomFields.filter((f) => (f.section || "extra") === sectionKey);
+  const renderCustomFieldsForSection = (sectionKey, { bilingual = false, primaryL = "en" } = {}) => {
+    const fields = activeCustomFields.filter(
+      (f) => (f.section || "extra") === sectionKey && !isFieldHidden(f.id)
+    );
     if (!fields.length) return null;
+    const isEnFirst = primaryL === "en";
     return fields.map((cf) => {
-      const lbl = lang === "gu" ? cf.labelGu || cf.labelEn : cf.labelEn;
+      const enLbl = String(cf.labelEn || cf.id || "").replace(/\s*\*+\s*$/g, "").trim();
+      const guLbl = String(cf.labelGu || "").replace(/\s*\*+\s*$/g, "").trim();
+      const lbl = bilingual
+        ? guLbl && guLbl !== enLbl
+          ? isEnFirst
+            ? `${enLbl}  •  ${guLbl}`
+            : `${guLbl}  •  ${enLbl}`
+          : enLbl
+        : lang === "gu"
+        ? guLbl || enLbl
+        : enLbl;
       const val = form.customFields?.[cf.id];
       const setVal = (nextVal) =>
         setForm((prev) => ({
@@ -2888,12 +2901,86 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
           customFields: { ...(prev.customFields || {}), [cf.id]: nextVal }
         }));
 
+      const renderCfLabelContent = () => (
+        <>
+          <span>{lbl}</span>
+          {cf.required && <span style={{ color: "#DC2626", fontWeight: 800 }}> *</span>}
+          {isAdmin && (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 6, verticalAlign: "middle" }}>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleToggleCustomFieldMandatory(cf.id);
+                }}
+                title={cf.required ? "Currently Mandatory — click to make Optional" : "Currently Optional — click to make Mandatory"}
+                style={{
+                  padding: "1px 6px",
+                  fontSize: "0.65rem",
+                  fontWeight: 700,
+                  borderRadius: 999,
+                  cursor: "pointer",
+                  lineHeight: 1.3,
+                  border: cf.required ? "1px solid #DC2626" : "1px solid #94A3B8",
+                  background: cf.required ? "#FEF2F2" : "#F8FAFC",
+                  color: cf.required ? "#B91C1C" : "#475569"
+                }}
+              >
+                {cf.required ? "* Mandatory" : "Optional"}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleOpenEditFieldModal(cf.id, sectionKey);
+                }}
+                title={`Edit "${enLbl}" field settings`}
+                style={{
+                  padding: "1px 5px",
+                  fontSize: "0.66rem",
+                  borderRadius: 6,
+                  cursor: "pointer",
+                  border: "1px solid #CBD5E1",
+                  background: "#FFFFFF",
+                  color: "#0D4B5E"
+                }}
+              >
+                ✏️
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleDeleteCustomFieldInline(cf.id);
+                }}
+                title={`Delete "${enLbl}" field`}
+                style={{
+                  padding: "1px 5px",
+                  fontSize: "0.66rem",
+                  borderRadius: 6,
+                  cursor: "pointer",
+                  border: "1px solid #FECACA",
+                  background: "#FEF2F2",
+                  color: "#DC2626"
+                }}
+              >
+                🗑️
+              </button>
+            </span>
+          )}
+        </>
+      );
+
       if (cf.type === "composite") {
         return (
-          <div key={cf.id} className="mat-field">
-            <label className="mat-label">
-              {lbl} {cf.required ? "*" : ""}
-            </label>
+          <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+            <label className="mat-label">{renderCfLabelContent()}</label>
             <CompositeSubFieldsInput
               value={val || ""}
               onChange={(combined, syncedMap = {}) => {
@@ -2908,7 +2995,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
               autoTitleCase={cf.autoTitleCase !== false}
               required={Boolean(cf.required)}
               resolveSubFieldOptions={getCustomFieldOptions}
-              lang={lang}
+              lang={bilingual ? primaryL : lang}
             />
           </div>
         );
@@ -2916,10 +3003,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
       if (cf.type === "checkbox") {
         return (
-          <div key={cf.id} className="mat-field" style={{ justifyContent: "center" }}>
-            <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: "0.85rem", fontWeight: 600 }}>
+          <div key={cf.id} className="mat-field" data-field-key={cf.id} style={{ justifyContent: "center" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: "0.85rem", fontWeight: 600, flexWrap: "wrap" }}>
               <input type="checkbox" checked={Boolean(val)} onChange={(e) => setVal(e.target.checked)} />
-              {lbl} {cf.required ? "*" : ""}
+              {renderCfLabelContent()}
             </label>
           </div>
         );
@@ -2952,10 +3039,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         };
 
         return (
-          <div key={cf.id} className="mat-field">
-            <label className="mat-label">
-              {lbl} {cf.required ? "*" : ""}
-            </label>
+          <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+            <label className="mat-label">{renderCfLabelContent()}</label>
             <MasterSelectInput
               value={val || ""}
               onChange={handleDropdownChange}
@@ -2963,8 +3048,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
               required={cf.required}
               placeholder={cf.placeholder || lbl}
               allowOther={isMasterAllowOther(cf.masterKey) || Boolean(cf.allowOther)}
-              lang={lang}
+              lang={bilingual ? primaryL : lang}
               optionLabels={getMasterOptionLabels(cf.masterKey)}
+              bilingualDisplay={bilingual ? (isEnFirst ? "enFirst" : "guFirst") : undefined}
             />
             {linkedTable && secondaryCols.length > 0 && val && cf.showExtractedOnForm && (
               <div
@@ -3001,10 +3087,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
           else setVal([...arr, opt]);
         };
         return (
-          <div key={cf.id} className="mat-field">
-            <label className="mat-label">
-              {lbl} {cf.required ? "*" : ""}
-            </label>
+          <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+            <label className="mat-label">{renderCfLabelContent()}</label>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: "6px 0" }}>
               {opts.map((opt) => {
                 const checked = arr.includes(opt);
@@ -3037,10 +3121,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       if (cf.type === "radio") {
         const opts = getCustomFieldOptions(cf);
         return (
-          <div key={cf.id} className="mat-field">
-            <label className="mat-label">
-              {lbl} {cf.required ? "*" : ""}
-            </label>
+          <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+            <label className="mat-label">{renderCfLabelContent()}</label>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", padding: "6px 0" }}>
               {opts.map((opt) => (
                 <label
@@ -3065,10 +3147,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       if (cf.type === "file") {
         const isImg = typeof val === "string" && (val.startsWith("data:image") || /\.(jpg|jpeg|png|webp)/i.test(val) || val.includes("drive.google.com/thumbnail"));
         return (
-          <div key={cf.id} className="mat-field">
-            <label className="mat-label">
-              {lbl} {cf.required ? "*" : ""}
-            </label>
+          <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+            <label className="mat-label">{renderCfLabelContent()}</label>
             <input
               type="file"
               accept="image/*,.pdf"
@@ -3094,10 +3174,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
       if (cf.type === "textarea") {
         return (
-          <div key={cf.id} className="mat-field">
-            <label className="mat-label">
-              {lbl} {cf.required ? "*" : ""}
-            </label>
+          <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+            <label className="mat-label">{renderCfLabelContent()}</label>
             <textarea
               rows={2}
               className="mat-textarea"
@@ -3121,10 +3199,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       };
 
       return (
-        <div key={cf.id} className="mat-field">
-          <label className="mat-label">
-            {lbl} {cf.required ? "*" : ""}
-          </label>
+        <div key={cf.id} className="mat-field" data-field-key={cf.id}>
+          <label className="mat-label">{renderCfLabelContent()}</label>
           <input
             type={inputTypeMap[cf.type] || "text"}
             className="mat-input"
@@ -3342,6 +3418,20 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       fieldConfig: nextFieldConfig
     });
     setOrderSavedMsg(nextReq ? `Marked field as Mandatory (*)` : `Marked field as Optional`);
+    setTimeout(() => setOrderSavedMsg(""), 3000);
+  };
+
+  const handleToggleCustomFieldMandatory = async (fieldId) => {
+    if (!isAdmin || !fieldId) return;
+    const nextCustomFields = activeCustomFields.map((f) =>
+      f.id === fieldId ? { ...f, required: !f.required } : f
+    );
+    await persistStore({
+      ...store,
+      customFields: nextCustomFields
+    });
+    const updated = nextCustomFields.find((f) => f.id === fieldId);
+    setOrderSavedMsg(updated?.required ? `Marked "${updated.labelEn || fieldId}" as Mandatory (*)` : `Marked "${updated?.labelEn || fieldId}" as Optional`);
     setTimeout(() => setOrderSavedMsg(""), 3000);
   };
 
@@ -3800,9 +3890,12 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     colSpan: "1"
   };
 
-  const handleOpenAddFieldModal = () => {
+  const handleOpenAddFieldModal = (defaultSection = "personal") => {
     setEditingModalFieldKey(null);
-    setQuickFieldDraft({ ...DEFAULT_QUICK_FIELD_DRAFT });
+    setQuickFieldDraft({
+      ...DEFAULT_QUICK_FIELD_DRAFT,
+      section: typeof defaultSection === "string" && defaultSection ? defaultSection : "personal"
+    });
     setShowQuickAddField(true);
   };
 
@@ -7418,8 +7511,18 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
                             {/* SECTION 1: PERSONAL DETAILS */}
                             <div className="mat-bf-section">
-                              <div className="mat-bf-section-title">
+                              <div className="mat-bf-section-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                                 <span>{isEnPrimary ? `${enT.secPersonal}  •  ${guT.secPersonal}` : `${guT.secPersonal}  •  ${enT.secPersonal}`}</span>
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    className="mat-btn mat-btn-outline mat-btn-sm"
+                                    style={{ padding: "2px 9px", fontSize: "0.72rem", borderColor: "#0D9488", color: "#0F766E", background: "#F0FDFA" }}
+                                    onClick={() => handleOpenAddFieldModal("personal")}
+                                  >
+                                    + Add Field
+                                  </button>
+                                )}
                               </div>
                               {renderPairedTextField("fullName", enT.lblFullName, guT.lblFullName, enT.phFullName, guT.phFullName, { required: true })}
                               <div className="mat-bf-shared-grid">
@@ -7526,13 +7629,24 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     </div>
                                   )}
                                 </div>
+                                {renderCustomFieldsForSection("personal", { bilingual: true, primaryL: primaryLang })}
                               </div>
                             </div>
 
                             {/* SECTION 2: COMMUNITY & LOCATION */}
                             <div className="mat-bf-section">
-                              <div className="mat-bf-section-title">
+                              <div className="mat-bf-section-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                                 <span>{isEnPrimary ? `${enT.secCommunity}  •  ${guT.secCommunity}` : `${guT.secCommunity}  •  ${enT.secCommunity}`}</span>
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    className="mat-btn mat-btn-outline mat-btn-sm"
+                                    style={{ padding: "2px 9px", fontSize: "0.72rem", borderColor: "#0D9488", color: "#0F766E", background: "#F0FDFA" }}
+                                    onClick={() => handleOpenAddFieldModal("community")}
+                                  >
+                                    + Add Field
+                                  </button>
+                                )}
                               </div>
                               <div className="mat-bf-shared-grid">
                                 {!isFieldHidden("city") && (
@@ -7610,6 +7724,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     />
                                   </div>
                                 )}
+                                {renderCustomFieldsForSection("community", { bilingual: true, primaryL: primaryLang })}
                               </div>
                               {!isFieldHidden("currentAddress") && renderPairedTextField("currentAddress", enT.lblCurrentAddress, guT.lblCurrentAddress, enT.phCurrentAddress, guT.phCurrentAddress, { multiline: true })}
                               {!isFieldHidden("isNri") && (
@@ -7626,8 +7741,18 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
                             {/* SECTION 3: EDUCATION & CAREER */}
                             <div className="mat-bf-section">
-                              <div className="mat-bf-section-title">
+                              <div className="mat-bf-section-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                                 <span>{isEnPrimary ? `${enT.secCareer}  •  ${guT.secCareer}` : `${guT.secCareer}  •  ${enT.secCareer}`}</span>
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    className="mat-btn mat-btn-outline mat-btn-sm"
+                                    style={{ padding: "2px 9px", fontSize: "0.72rem", borderColor: "#0D9488", color: "#0F766E", background: "#F0FDFA" }}
+                                    onClick={() => handleOpenAddFieldModal("career")}
+                                  >
+                                    + Add Field
+                                  </button>
+                                )}
                               </div>
                               <div className="mat-bf-shared-grid">
                                 {!isFieldHidden("education") && (
@@ -7675,14 +7800,25 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     />
                                   </div>
                                 )}
+                                {renderCustomFieldsForSection("career", { bilingual: true, primaryL: primaryLang })}
                               </div>
                               {!isFieldHidden("company") && renderPairedTextField("company", enT.lblCompany, guT.lblCompany, enT.phCompany, guT.phCompany)}
                             </div>
 
                             {/* SECTION 4: FAMILY & CONTACT */}
                             <div className="mat-bf-section">
-                              <div className="mat-bf-section-title">
+                              <div className="mat-bf-section-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                                 <span>{isEnPrimary ? `${enT.secFamily}  •  ${guT.secFamily}` : `${guT.secFamily}  •  ${enT.secFamily}`}</span>
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    className="mat-btn mat-btn-outline mat-btn-sm"
+                                    style={{ padding: "2px 9px", fontSize: "0.72rem", borderColor: "#0D9488", color: "#0F766E", background: "#F0FDFA" }}
+                                    onClick={() => handleOpenAddFieldModal("family")}
+                                  >
+                                    + Add Field
+                                  </button>
+                                )}
                               </div>
                               {renderFamilyPersonCard("father", { bilingual: true, primaryL: primaryLang })}
                               {renderFamilyPersonCard("mother", { bilingual: true, primaryL: primaryLang })}
@@ -7724,9 +7860,70 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     placeholder={isEnPrimary ? enT.phEmail : guT.phEmail}
                                   />
                                 </div>
+                                {renderCustomFieldsForSection("family", { bilingual: true, primaryL: primaryLang })}
                               </div>
                               {renderPairedTextField("notes", enT.lblNotes, guT.lblNotes, enT.phNotes, guT.phNotes, { multiline: true, isNotes: true })}
                             </div>
+
+                            {/* CUSTOM SECTIONS ADDED BY ADMIN */}
+                            {activeCustomSections.map((cs) => {
+                              const csFields = renderCustomFieldsForSection(cs.id, { bilingual: true, primaryL: primaryLang });
+                              if (!csFields && !isAdmin) return null;
+                              const csTitle =
+                                cs.titleGu && cs.titleGu !== cs.titleEn
+                                  ? isEnPrimary
+                                    ? `${cs.titleEn}  •  ${cs.titleGu}`
+                                    : `${cs.titleGu}  •  ${cs.titleEn}`
+                                  : cs.titleEn || cs.id;
+                              return (
+                                <div className="mat-bf-section" key={cs.id}>
+                                  <div className="mat-bf-section-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                                    <span>{csTitle}</span>
+                                    {isAdmin && (
+                                      <button
+                                        type="button"
+                                        className="mat-btn mat-btn-outline mat-btn-sm"
+                                        style={{ padding: "2px 9px", fontSize: "0.72rem", borderColor: "#0D9488", color: "#0F766E", background: "#F0FDFA" }}
+                                        onClick={() => handleOpenAddFieldModal(cs.id)}
+                                      >
+                                        + Add Field
+                                      </button>
+                                    )}
+                                  </div>
+                                  {csFields ? (
+                                    <div className="mat-bf-shared-grid">{csFields}</div>
+                                  ) : (
+                                    <div style={{ fontSize: "0.8rem", color: "#64748B", padding: "4px 2px" }}>
+                                      Click <strong>+ Add Field</strong> above to add fields to this section.
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+
+                            {/* ADDITIONAL CUSTOM FIELDS (SECTION: extra) */}
+                            {(() => {
+                              const extraFields = renderCustomFieldsForSection("extra", { bilingual: true, primaryL: primaryLang });
+                              if (!extraFields) return null;
+                              return (
+                                <div className="mat-bf-section">
+                                  <div className="mat-bf-section-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                                    <span>{isEnPrimary ? "Additional Details  •  વધારાની વિગતો" : "વધારાની વિગતો  •  Additional Details"}</span>
+                                    {isAdmin && (
+                                      <button
+                                        type="button"
+                                        className="mat-btn mat-btn-outline mat-btn-sm"
+                                        style={{ padding: "2px 9px", fontSize: "0.72rem", borderColor: "#0D9488", color: "#0F766E", background: "#F0FDFA" }}
+                                        onClick={() => handleOpenAddFieldModal("extra")}
+                                      >
+                                        + Add Field
+                                      </button>
+                                    )}
+                                  </div>
+                                  <div className="mat-bf-shared-grid">{extraFields}</div>
+                                </div>
+                              );
+                            })()}
                           </div>
                         );
                       })()
