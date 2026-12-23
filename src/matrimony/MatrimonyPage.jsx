@@ -3302,7 +3302,34 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     return defaultReq;
   };
 
+  const FIELD_TO_MASTER_KEY = {
+    surname: "surnames",
+    mosalSurname: "surnames",
+    nativeVillage: "nativeVillages",
+    mosalVillage: "nativeVillages",
+    education: "educations",
+    occupation: "occupations",
+    city: "cities",
+    height: "heights",
+    maritalStatus: "maritalStatuses",
+    diet: "diets",
+    income: "incomes",
+    gotra: "gotras",
+    managedBy: "managedBys"
+  };
+
+  const hiddenMasterKeySet = useMemo(
+    () => new Set(Array.isArray(activeMasterTables?.__hiddenKeys) ? activeMasterTables.__hiddenKeys : []),
+    [activeMasterTables]
+  );
+
   const isFieldHidden = (fieldKey) => {
+    const linkedMasterKey = FIELD_TO_MASTER_KEY[fieldKey];
+    if (linkedMasterKey && hiddenMasterKeySet.has(linkedMasterKey)) return true;
+    const cf = activeCustomFields.find((f) => f.id === fieldKey);
+    if (cf && cf.dataSource === "master" && hiddenMasterKeySet.has(cf.dataSourceKey || cf.masterKey)) {
+      return true;
+    }
     if (isCoreLockedField(fieldKey)) return false;
     return Boolean(activeFieldConfig?.[fieldKey]?.hidden);
   };

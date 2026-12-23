@@ -58,6 +58,30 @@ export default function MasterDataAndFormBuilder({
     [masterTables]
   );
 
+  const hiddenMasterKeys = useMemo(
+    () => (Array.isArray(masterTables?.__hiddenKeys) ? masterTables.__hiddenKeys : []),
+    [masterTables]
+  );
+
+  const handleToggleHideMasterTable = async (key) => {
+    if (!key || !onSaveMasterTables) return;
+    const isCurrentlyHidden = hiddenMasterKeys.includes(key);
+    const nextHidden = isCurrentlyHidden
+      ? hiddenMasterKeys.filter((k) => k !== key)
+      : [...hiddenMasterKeys, key];
+    const nextMT = {
+      ...masterTables,
+      __hiddenKeys: nextHidden
+    };
+    await onSaveMasterTables(nextMT, masterData);
+    const label = getMasterDisplay(key).label;
+    flashMsg(
+      isCurrentlyHidden
+        ? `👁️ Unhidden "${label}" — dropdown is now visible on Submit Biodata form!`
+        : `🙈 Hidden "${label}" — dropdown is now hidden on Submit Biodata form!`
+    );
+  };
+
   const allMasterKeys = useMemo(() => {
     const deletedSet = new Set(deletedBuiltInKeys);
     const builtIn = Object.keys(MASTER_LIST_LABELS).filter((k) => !deletedSet.has(k));
@@ -703,6 +727,27 @@ export default function MasterDataAndFormBuilder({
           </div>
 
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            {activeMasterKey && onSaveMasterTables && (
+              <button
+                type="button"
+                className="mat-btn mat-btn-outline mat-btn-sm"
+                style={{
+                  borderColor: hiddenMasterKeys.includes(activeMasterKey) ? "#DC2626" : "#15803D",
+                  color: hiddenMasterKeys.includes(activeMasterKey) ? "#B91C1C" : "#15803D",
+                  background: hiddenMasterKeys.includes(activeMasterKey) ? "#FEF2F2" : "#F0FDF4",
+                  fontWeight: 700
+                }}
+                disabled={saving}
+                onClick={() => handleToggleHideMasterTable(activeMasterKey)}
+                title={
+                  hiddenMasterKeys.includes(activeMasterKey)
+                    ? "Click to Unhide this dropdown on the front-side Submit Biodata form"
+                    : "Click to Hide this dropdown on the front-side Submit Biodata form"
+                }
+              >
+                {hiddenMasterKeys.includes(activeMasterKey) ? "🙈 Hidden (Click to Unhide)" : "👁️ Visible (Hide)"}
+              </button>
+            )}
             {onRefresh && (
               <button
                 type="button"
@@ -1219,40 +1264,99 @@ export default function MasterDataAndFormBuilder({
               const rowCount = (tblView.rows || []).length;
               const colCount = (tblView.columns || []).length;
               const isSelected = openedWorkspace?.kind === "master" && openedWorkspace.key === key;
+              const isHidden = hiddenMasterKeys.includes(key);
 
               return (
-                <button
+                <div
                   key={key}
-                  type="button"
                   onClick={() => {
                     setOpenedWorkspace({ kind: "master", key });
                     setTableSearch("");
                     setRowDraft({});
                   }}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setOpenedWorkspace({ kind: "master", key });
+                      setTableSearch("");
+                      setRowDraft({});
+                    }
+                  }}
                   style={{
                     textAlign: "left",
                     width: "100%",
-                    background: isSelected ? "#FFFBEB" : "#FFFFFF",
-                    border: isSelected ? "2px solid #D97706" : "1px solid #CBD5E1",
+                    background: isHidden ? "#F1F5F9" : isSelected ? "#FFFBEB" : "#FFFFFF",
+                    border: isSelected
+                      ? "2px solid #D97706"
+                      : isHidden
+                      ? "1px dashed #94A3B8"
+                      : "1px solid #CBD5E1",
                     borderRadius: 10,
-                    padding: "9px 11px",
+                    padding: "8px 10px",
                     cursor: "pointer",
-                    fontFamily: "inherit"
+                    fontFamily: "inherit",
+                    opacity: isHidden ? 0.78 : 1
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                    <span style={{ fontWeight: 700, fontSize: "0.83rem", color: isSelected ? "#92400E" : "#0D4B5E" }}>
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        fontSize: "0.82rem",
+                        color: isHidden ? "#64748B" : isSelected ? "#92400E" : "#0D4B5E",
+                        textDecoration: isHidden ? "line-through" : "none",
+                        flex: 1,
+                        minWidth: 0
+                      }}
+                    >
                       {meta.icon} {meta.label}
                     </span>
-                    <span className="mat-badge male">{rowCount}</span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
+                      <span className="mat-badge male">{rowCount}</span>
+                      {onSaveMasterTables && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleHideMasterTable(key);
+                          }}
+                          title={
+                            isHidden
+                              ? `Unhide "${meta.label}" dropdown on front-side form`
+                              : `Hide "${meta.label}" dropdown on front-side form`
+                          }
+                          style={{
+                            border: isHidden ? "1px solid #DC2626" : "1px solid #CBD5E1",
+                            background: isHidden ? "#FEF2F2" : "#F8FAFC",
+                            color: isHidden ? "#B91C1C" : "#0F766E",
+                            borderRadius: 6,
+                            padding: "2px 6px",
+                            fontSize: "0.7rem",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            lineHeight: 1.2
+                          }}
+                        >
+                          {isHidden ? "🙈 Show" : "👁️ Hide"}
+                        </button>
+                      )}
+                    </div>
                   </div>
+                  {isHidden && (
+                    <div style={{ fontSize: "0.68rem", color: "#B91C1C", marginTop: 2, fontWeight: 700 }}>
+                      Hidden on Submit Biodata form
+                    </div>
+                  )}
                   {colCount > 1 && (
                     <div style={{ fontSize: "0.7rem", color: "#15803D", marginTop: 2, fontWeight: 600 }}>
                       {colCount} cols: {tblView.primaryColumn} →{" "}
                       {tblView.columns.filter((c) => c !== tblView.primaryColumn).join(", ")}
                     </div>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>
