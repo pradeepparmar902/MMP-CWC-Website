@@ -1651,7 +1651,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       siblings: getBuiltInLabel("siblings", t.lblSiblings),
       managedBy: getBuiltInLabel("managedBy", t.lblManagedBy),
       mobile: getBuiltInLabel("mobile", t.lblMobile),
-      email: getBuiltInLabel("email", t.lblEmail)
+      email: getBuiltInLabel("email", t.lblEmail),
+      notes: getBuiltInLabel("notes", t.lblNotes)
     };
 
     const isCompositeIncomplete = (rawVal, subFields, sep = " ") => {
@@ -1681,7 +1682,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     }
 
     // If Surname is hidden because it's synced from Candidate Full Name, still make sure we got a surname
-    if (isFieldHidden("surname") && !effectiveSurname) {
+    if (isFieldHidden("surname") && isSurnameSyncedFromComposite && isBuiltInRequired("surname") && !effectiveSurname) {
       missingMap.fullName = `${String(BUILTIN_LABEL_MAP.fullName || "Candidate Full Name").replace(/\s*\*$/, "").trim()} (Surname)`;
     }
 
@@ -2362,7 +2363,13 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         }}
       >
         <div className="mat-bf-pair-head" style={{ color: who === "father" ? "#0C4A6E" : "#9D174D" }}>
-          <span>{who === "father" ? "👨" : "👩"} {heading}</span>
+          <span>
+            {who === "father" ? "👨" : "👩"} {heading.replace(/\s*\*$/, "")}
+            {isBuiltInRequired(who === "father" ? "fatherName" : "motherName") && (
+              <span style={{ color: "#DC2626", fontWeight: 800 }}> *</span>
+            )}
+            {renderAdminMandatoryPill(who === "father" ? "fatherName" : "motherName")}
+          </span>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {renderDualInput(
@@ -2417,7 +2424,13 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         style={{ background: "#FFFBEB", borderColor: "#FDE68A" }}
       >
         <div className="mat-bf-pair-head" style={{ color: "#92400E" }}>
-          <span>👨‍👩‍👧‍👦 {heading} ({list.length})</span>
+          <span>
+            👨‍👩‍👧‍👦 {heading.replace(/\s*\*$/, "")} ({list.length})
+            {isBuiltInRequired("siblings") && (
+              <span style={{ color: "#DC2626", fontWeight: 800 }}> *</span>
+            )}
+            {renderAdminMandatoryPill("siblings")}
+          </span>
           <button
             type="button"
             className="mat-btn mat-btn-primary mat-btn-sm"
@@ -3295,11 +3308,73 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     return CORE_LOCKED_FIELDS.has(fieldKey);
   };
 
-  const isBuiltInRequired = (fieldKey, defaultReq = false) => {
-    if (isCoreLockedField(fieldKey)) return true;
+  const BUILTIN_DEFAULT_REQUIRED = {
+    fullName: true,
+    surname: true,
+    gender: true,
+    dob: true,
+    maritalStatus: true,
+    nativeVillage: true,
+    city: true,
+    mobile: true
+  };
+
+  const isBuiltInRequired = (fieldKey, defaultReq) => {
     const cfg = activeFieldConfig?.[fieldKey];
     if (cfg && typeof cfg.required === "boolean") return cfg.required;
-    return defaultReq;
+    if (typeof defaultReq === "boolean") return defaultReq;
+    return Boolean(BUILTIN_DEFAULT_REQUIRED[fieldKey]);
+  };
+
+  const handleToggleFieldMandatory = async (fieldKey) => {
+    if (!isAdmin || !fieldKey) return;
+    const curReq = isBuiltInRequired(fieldKey);
+    const nextReq = !curReq;
+    const nextFieldConfig = {
+      ...activeFieldConfig,
+      [fieldKey]: {
+        ...(activeFieldConfig?.[fieldKey] || {}),
+        required: nextReq
+      }
+    };
+    await persistStore({
+      ...store,
+      fieldConfig: nextFieldConfig
+    });
+    setOrderSavedMsg(nextReq ? `Marked field as Mandatory (*)` : `Marked field as Optional`);
+    setTimeout(() => setOrderSavedMsg(""), 3000);
+  };
+
+  const renderAdminMandatoryPill = (fieldKey) => {
+    if (!isAdmin) return null;
+    const isReq = isBuiltInRequired(fieldKey);
+    return (
+      <button
+        type="button"
+        disabled={saving}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          handleToggleFieldMandatory(fieldKey);
+        }}
+        title={isReq ? "Currently Mandatory — click to make Optional" : "Currently Optional — click to make Mandatory"}
+        style={{
+          marginLeft: 6,
+          padding: "1px 7px",
+          fontSize: "0.66rem",
+          fontWeight: 700,
+          borderRadius: 999,
+          cursor: "pointer",
+          lineHeight: 1.35,
+          verticalAlign: "middle",
+          border: isReq ? "1px solid #DC2626" : "1px solid #94A3B8",
+          background: isReq ? "#FEF2F2" : "#F8FAFC",
+          color: isReq ? "#B91C1C" : "#475569"
+        }}
+      >
+        {isReq ? "* Mandatory" : "Optional"}
+      </button>
+    );
   };
 
   const FIELD_TO_MASTER_KEY = {
@@ -7068,10 +7143,19 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             guFields: { ...(prev.guFields || {}), [k]: v }
                           }));
                         const guVal = (k) => form.guFields?.[k] || "";
+                        const stripStar = (str) => String(str || "").replace(/\s*\*+\s*$/g, "").trim();
                         const biLabel = (fieldKey, enFb, guFb) => {
-                          const eL = getBuiltInLabel(fieldKey, enFb, "en");
-                          const gL = getBuiltInLabel(fieldKey, guFb, "gu");
-                          return isEnPrimary ? `${eL}  •  ${gL}` : `${gL}  •  ${eL}`;
+                          const eL = stripStar(getBuiltInLabel(fieldKey, enFb, "en"));
+                          const gL = stripStar(getBuiltInLabel(fieldKey, guFb, "gu"));
+                          const isReq = isBuiltInRequired(fieldKey);
+                          const text = isEnPrimary ? `${eL}  •  ${gL}` : `${gL}  •  ${eL}`;
+                          return (
+                            <>
+                              <span>{text}</span>
+                              {isReq && <span style={{ color: "#DC2626", fontWeight: 800 }}> *</span>}
+                              {renderAdminMandatoryPill(fieldKey)}
+                            </>
+                          );
                         };
 
                         const handlePairedChange = (fieldKey, sideLang, val) => {
@@ -7110,9 +7194,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           guPh,
                           opts = {}
                         ) => {
-                          const { required = false, multiline = false, isNotes = false } = opts;
-                          const eLabel = isNotes ? enFb : getBuiltInLabel(fieldKey, enFb, "en");
-                          const gLabel = isNotes ? guFb : getBuiltInLabel(fieldKey, guFb, "gu");
+                          const { multiline = false, isNotes = false } = opts;
+                          const isReq = isBuiltInRequired(fieldKey);
+                          const eLabel = stripStar(isNotes ? enFb : getBuiltInLabel(fieldKey, enFb, "en"));
+                          const gLabel = stripStar(isNotes ? guFb : getBuiltInLabel(fieldKey, guFb, "gu"));
                           const isBusy = Boolean(translatingFields[`split_${fieldKey}`]);
 
                           const firstSide = isEnPrimary ? "en" : "gu";
@@ -7205,7 +7290,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                 ) : (
                                   <input
                                     className="mat-input"
-                                    required={required && side === "en"}
+                                    required={isReq && side === "en"}
                                     value={val}
                                     onChange={(e) => handlePairedChange(fieldKey, side, e.target.value)}
                                     onBlur={handleBlurEnsureTranslate}
@@ -7217,9 +7302,17 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           };
 
                           return (
-                            <div className="mat-bf-pair-card" key={fieldKey}>
+                            <div
+                              className="mat-bf-pair-card"
+                              key={fieldKey}
+                              style={missingFields?.[fieldKey] ? { borderColor: "#DC2626", boxShadow: "0 0 0 2px rgba(220,38,38,0.18)" } : undefined}
+                            >
                               <div className="mat-bf-pair-head">
-                                <span>{isEnPrimary ? `${eLabel}  •  ${gLabel}` : `${gLabel}  •  ${eLabel}`}</span>
+                                <span>
+                                  {isEnPrimary ? `${eLabel}  •  ${gLabel}` : `${gLabel}  •  ${eLabel}`}
+                                  {isReq && <span style={{ color: "#DC2626", fontWeight: 800 }}> *</span>}
+                                  {renderAdminMandatoryPill(fieldKey)}
+                                </span>
                               </div>
                               <div className="mat-bf-pair-inputs">
                                 {renderSideBox(firstSide, true)}
@@ -7333,7 +7426,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   <div className="mat-field">
                                     <label className="mat-label">{biLabel("surname", enT.lblSurname, guT.lblSurname)}</label>
                                     <MasterSelectInput
-                                      required
+                                      required={isBuiltInRequired("surname")}
                                       value={form.surname}
                                       onChange={(val) => handleMasterFieldSelect("surname", "surnames", val)}
                                       options={activeMasterData.surnames}
@@ -7366,7 +7459,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   <input
                                     type="date"
                                     className="mat-input"
-                                    required
+                                    required={isBuiltInRequired("dob")}
                                     value={form.dob}
                                     onChange={(e) => setForm({ ...form, dob: e.target.value })}
                                   />
@@ -7614,7 +7707,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   <input
                                     type="tel"
                                     className="mat-input"
-                                    required
+                                    required={isBuiltInRequired("mobile")}
                                     value={form.mobile}
                                     onChange={(e) => setForm({ ...form, mobile: e.target.value })}
                                     placeholder={isEnPrimary ? enT.phMobile : guT.phMobile}
