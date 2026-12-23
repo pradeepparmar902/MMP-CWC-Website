@@ -1808,6 +1808,59 @@ export const exportSingleBiodataPdf = async (p, customFields = [], supportTables
   doc.save(`${p.profileId || "Biodata"}_${(p.surname || "Profile").replace(/\s+/g, "_")}.pdf`);
 };
 
+export const shareSingleBiodataWhatsAppText = (p, customFields = [], supportTables = [], masterTables = {}) => {
+  if (!p) return { ok: false };
+  const rows = buildBilingualProfileRows(p, customFields, supportTables, masterTables);
+  const titleName = combineEnGu(p.fullName, p.guFields?.fullName);
+  const lines = [
+    `💍 *Community Matrimony Biodata / સમાજ લગ્ન પરિચય બાયોડેટા*`,
+    `━━━━━━━━━━━━━━━━━━`,
+    `*${titleName} (${p.profileId || "-"})*`,
+    ""
+  ];
+  rows.forEach(([lbl, val]) => {
+    if (!val || val === "-") return;
+    lines.push(`• *${lbl}:* ${val}`);
+  });
+  lines.push("");
+  lines.push(`— *Community Matrimony Portal / સમાજ લગ્ન પરિચય પોર્ટલ*`);
+  const url = `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
+  window.open(url, "_blank", "noopener,noreferrer");
+  return { ok: true };
+};
+
+export const shareSingleBiodataPdf = async (p, customFields = [], supportTables = [], masterTables = {}) => {
+  if (!p) return { ok: false };
+  const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+  await renderBilingualBiodataToPdfDoc(doc, p, {
+    headerTitle: "COMMUNITY MATRIMONY BIODATA  |  સમાજ લગ્ન પરિચય બાયોડેટા",
+    subLine1: `Profile ID: ${p.profileId || ""}   |   Status: ${(p.status || "pending").toUpperCase()}`,
+    subLine2: `${p.fullName || ""}${p.guFields?.fullName ? `  |  ${p.guFields.fullName}` : ""}`,
+    customFields,
+    supportTables,
+    masterTables,
+    isFirstPage: true
+  });
+  const fileName = `${p.profileId || "Biodata"}_${(p.surname || "Profile").replace(/\s+/g, "_")}.pdf`;
+  const titleName = combineEnGu(p.fullName, p.guFields?.fullName);
+  const coverMsg = `💍 Community Matrimony Biodata / સમાજ લગ્ન પરિચય બાયોડેટા\n${titleName} (${p.profileId || "-"})\n\nPlease find attached the English & Gujarati PDF biodata / અહીં અંગ્રેજી અને ગુજરાતી બાયોડેટા PDF મોકલેલ છે.`;
+
+  try {
+    const pdfBlob = doc.output("blob");
+    const pdfFile = new File([pdfBlob], fileName, { type: "application/pdf" });
+    if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+      await navigator.share({ title: fileName, text: coverMsg, files: [pdfFile] });
+      return { ok: true, mode: "native-share", fileName };
+    }
+  } catch (err) {
+    if (err && err.name === "AbortError") return { ok: false, cancelled: true };
+  }
+
+  doc.save(fileName);
+  window.open(`https://wa.me/?text=${encodeURIComponent(coverMsg)}`, "_blank", "noopener,noreferrer");
+  return { ok: true, mode: "download-and-wa", fileName };
+};
+
 const formatWhatsAppPhone = (mobile = "") => {
   const digits = String(mobile || "").replace(/\D/g, "");
   if (!digits) return "";

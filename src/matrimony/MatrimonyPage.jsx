@@ -32,6 +32,8 @@ import {
   openProposedMatchesWhatsAppText,
   saveMatrimonyData,
   shareOrSendProposedMatchesPdf,
+  shareSingleBiodataPdf,
+  shareSingleBiodataWhatsAppText,
   signInMatrimonyAdmin,
   signOutMatrimonyAdmin,
   translateMatrimonyText,
@@ -5132,6 +5134,23 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
               >
                 📄 PDF
               </button>
+              <button
+                type="button"
+                className="mat-btn mat-btn-success mat-btn-sm"
+                onClick={() => shareSingleBiodataWhatsAppText(p, activeCustomFields, activeSupportTables, activeMasterTables)}
+                title="Share Biodata on WhatsApp as English & Gujarati Text"
+              >
+                📤 WA Text
+              </button>
+              <button
+                type="button"
+                className="mat-btn mat-btn-outline mat-btn-sm"
+                style={{ borderColor: "#0D9488", color: "#0F766E", fontWeight: 700 }}
+                onClick={() => shareSingleBiodataPdf(p, activeCustomFields, activeSupportTables, activeMasterTables)}
+                title="Share Bilingual PDF via WhatsApp / Device Share"
+              >
+                📤 Share PDF
+              </button>
             </div>
           </div>
         </div>
@@ -8410,6 +8429,29 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           </button>
                           <button
                             type="button"
+                            className="mat-btn mat-btn-success mat-btn-sm"
+                            onClick={() => {
+                              shareSingleBiodataWhatsAppText(ap, activeCustomFields, activeSupportTables, activeMasterTables);
+                              closePopup();
+                            }}
+                            title="Share Biodata on WhatsApp as English & Gujarati Text"
+                          >
+                            📤 Share WA Text
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline mat-btn-sm"
+                            style={{ borderColor: "#0D9488", color: "#0F766E", fontWeight: 700 }}
+                            onClick={() => {
+                              shareSingleBiodataPdf(ap, activeCustomFields, activeSupportTables, activeMasterTables);
+                              closePopup();
+                            }}
+                            title="Share Bilingual PDF via WhatsApp / Device Share"
+                          >
+                            📤 Share PDF
+                          </button>
+                          <button
+                            type="button"
                             className="mat-btn mat-btn-danger mat-btn-sm"
                             onClick={() => {
                               closePopup();
@@ -11069,6 +11111,23 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
               </button>
               <button className="mat-btn mat-btn-teal" onClick={() => exportSingleBiodataPdf(adminViewProfile, activeCustomFields, activeSupportTables, activeMasterTables)}>
                 📄 {t.downloadBiodata}
+              </button>
+              <button
+                type="button"
+                className="mat-btn mat-btn-success"
+                onClick={() => shareSingleBiodataWhatsAppText(adminViewProfile, activeCustomFields, activeSupportTables, activeMasterTables)}
+                title="Share Biodata on WhatsApp as English & Gujarati Text"
+              >
+                📤 Share WA Text
+              </button>
+              <button
+                type="button"
+                className="mat-btn mat-btn-outline"
+                style={{ borderColor: "#0D9488", color: "#0F766E", fontWeight: 700 }}
+                onClick={() => shareSingleBiodataPdf(adminViewProfile, activeCustomFields, activeSupportTables, activeMasterTables)}
+                title="Share Bilingual PDF via WhatsApp / Device Share"
+              >
+                📤 Share PDF
               </button>
             </div>
           </div>
