@@ -2640,6 +2640,24 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     const activeL = bilingual ? primaryL : lang;
     const isEnFirst = activeL === "en";
     const list = Array.isArray(form.siblingsList) ? form.siblingsList : [];
+    const isNoSiblings = list.length === 0 && /^no\s+brother\s+or\s+sister$/i.test(String(form.siblings || "").trim());
+    const handleToggleNoSiblings = () => {
+      if (isNoSiblings) {
+        setForm((prev) => ({
+          ...prev,
+          siblingsList: [],
+          siblings: "",
+          guFields: { ...(prev.guFields || {}), siblings: "" }
+        }));
+      } else {
+        setForm((prev) => ({
+          ...prev,
+          siblingsList: [],
+          siblings: "No Brother or Sister",
+          guFields: { ...(prev.guFields || {}), siblings: "કોઈ ભાઈ-બહેન નથી" }
+        }));
+      }
+    };
     const heading = bilingual
       ? (isEnFirst ? `${enT.lblSiblings}  •  ${guT.lblSiblings}` : `${guT.lblSiblings}  •  ${enT.lblSiblings}`)
       : (lang === "gu" ? guT.lblSiblings : enT.lblSiblings);
@@ -2647,7 +2665,12 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     return (
       <div
         className="mat-bf-pair-card"
-        style={{ background: "#FFFBEB", borderColor: "#FDE68A" }}
+        data-field-key="siblings"
+        style={{
+          background: "#FFFBEB",
+          borderColor: validationErrors?.siblings ? "#DC2626" : "#FDE68A",
+          boxShadow: validationErrors?.siblings ? "0 0 0 2px rgba(220,38,38,0.18)" : undefined
+        }}
       >
         <div className="mat-bf-pair-head" style={{ color: "#92400E" }}>
           <span>
@@ -2657,29 +2680,68 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
             )}
             {renderAdminMandatoryPill("siblings")}
           </span>
-          <button
-            type="button"
-            className="mat-btn mat-btn-primary mat-btn-sm"
-            style={{ padding: "4px 10px", fontSize: "0.75rem" }}
-            onClick={() => updateSiblingsList((prev) => [...prev, createEmptySibling()])}
-          >
-            {bilingual
-              ? (isEnFirst ? "+ Add Brother / Sister (+ ભાઈ / બહેન)" : "+ ભાઈ / બહેન ઉમેરો (+ Add)")
-              : (lang === "gu" ? "+ ભાઈ / બહેન ઉમેરો" : "+ Add Brother / Sister")}
-          </button>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <button
+              type="button"
+              className="mat-btn mat-btn-outline mat-btn-sm"
+              style={{
+                padding: "4px 10px",
+                fontSize: "0.75rem",
+                fontWeight: 700,
+                borderColor: isNoSiblings ? "#15803D" : "#94A3B8",
+                background: isNoSiblings ? "#DCFCE7" : "#FFFFFF",
+                color: isNoSiblings ? "#166534" : "#334155"
+              }}
+              onClick={handleToggleNoSiblings}
+            >
+              {isNoSiblings ? "✓ " : ""}
+              {bilingual
+                ? (isEnFirst ? "No Sibling (કોઈ ભાઈ-બહેન નથી)" : "કોઈ ભાઈ-બહેન નથી (No Sibling)")
+                : (lang === "gu" ? "કોઈ ભાઈ-બહેન નથી" : "No Sibling")}
+            </button>
+            <button
+              type="button"
+              className="mat-btn mat-btn-primary mat-btn-sm"
+              style={{ padding: "4px 10px", fontSize: "0.75rem" }}
+              onClick={() => updateSiblingsList((prev) => [...prev, createEmptySibling()])}
+            >
+              {bilingual
+                ? (isEnFirst ? "+ Add Brother / Sister (+ ભાઈ / બહેન)" : "+ ભાઈ / બહેન ઉમેરો (+ Add)")
+                : (lang === "gu" ? "+ ભાઈ / બહેન ઉમેરો" : "+ Add Brother / Sister")}
+            </button>
+          </div>
         </div>
 
         {list.length === 0 ? (
-          <div style={{ fontSize: "0.8rem", color: "#78350F", padding: "6px 2px" }}>
-            {lang === "gu" && !bilingual
-              ? "ભાઈ કે બહેનની વિગત ઉમેરવા માટે ઉપર '+ ભાઈ / બહેન ઉમેરો' બટન દબાવો."
-              : "Click '+ Add Brother / Sister' above to add sibling details (you can add multiple)."}
-            {form.siblings && (
-              <div style={{ marginTop: 4, fontSize: "0.76rem", color: "#475569" }}>
-                <strong>Saved Note:</strong> {form.siblings}
-              </div>
-            )}
-          </div>
+          isNoSiblings ? (
+            <div
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                background: "#DCFCE7",
+                border: "1px solid #86EFAC",
+                color: "#166534",
+                borderRadius: 8,
+                padding: "7px 12px",
+                fontSize: "0.82rem",
+                fontWeight: 700
+              }}
+            >
+              <span>✓ No Brother or Sister  •  કોઈ ભાઈ-બહેન નથી</span>
+            </div>
+          ) : (
+            <div style={{ fontSize: "0.8rem", color: "#78350F", padding: "6px 2px" }}>
+              {lang === "gu" && !bilingual
+                ? "ભાઈ કે બહેનની વિગત ઉમેરવા માટે '+ ભાઈ / બહેન ઉમેરો' અથવા જો કોઈ ભાઈ-બહેન ન હોય તો 'કોઈ ભાઈ-બહેન નથી' દબાવો."
+                : "Click '+ Add Brother / Sister' to add siblings, or click 'No Sibling' if the candidate has no brother or sister."}
+              {form.siblings && (
+                <div style={{ marginTop: 4, fontSize: "0.76rem", color: "#475569" }}>
+                  <strong>Saved Note:</strong> {form.siblings}
+                </div>
+              )}
+            </div>
+          )
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {list.map((sib, idx) => {
