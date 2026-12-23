@@ -694,11 +694,15 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   const [closedFeedback, setClosedFeedback] = useState("");
   const [menuReorderOpen, setMenuReorderOpen] = useState(false);
   const [menuOrderDraft, setMenuOrderDraft] = useState([]);
-  const [formViewMode, setFormViewMode] = useState("single"); // "single" | "split" | "labels"
+  const [formViewMode, setFormViewMode] = useState("split"); // "split" (default bilingual) | "labels"
   const [bilingualLabelsDraft, setBilingualLabelsDraft] = useState(null);
   const [bilingualLabelsSavedMsg, setBilingualLabelsSavedMsg] = useState("");
   const [autoTranslateEnabled, setAutoTranslateEnabled] = useState(true);
-  const [bilingualPrimaryLang, setBilingualPrimaryLang] = useState("en"); // "en" | "gu"
+  const [bilingualPrimaryLang, setBilingualPrimaryLang] = useState(() => (lang === "gu" ? "gu" : "en")); // "en" | "gu"
+
+  useEffect(() => {
+    setBilingualPrimaryLang(lang === "gu" ? "gu" : "en");
+  }, [lang]);
   const [translatingFields, setTranslatingFields] = useState({});
   const autoTranslateTimersRef = useRef({});
   const autoTranslateSeqRef = useRef({});
@@ -6241,90 +6245,6 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                         📝 {editingProfileId ? `${t.edit}: ${editingProfileId}` : t.regFormTitle}
                       </span>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                        <div
-                          role="group"
-                          aria-label="Form Language Mode"
-                          style={{
-                            display: "inline-flex",
-                            border: "1px solid #CBD5E1",
-                            borderRadius: 8,
-                            overflow: "hidden",
-                            background: "#F8FAFC"
-                          }}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormViewMode("single");
-                              handleSetLang("en");
-                            }}
-                            style={{
-                              border: "none",
-                              padding: "4px 10px",
-                              fontSize: "0.75rem",
-                              fontWeight: 700,
-                              cursor: "pointer",
-                              background: formViewMode === "single" && lang === "en" ? "#0D4B5E" : "transparent",
-                              color: formViewMode === "single" && lang === "en" ? "#FFFFFF" : "#334155"
-                            }}
-                          >
-                            English
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormViewMode("single");
-                              handleSetLang("gu");
-                            }}
-                            style={{
-                              border: "none",
-                              padding: "4px 10px",
-                              fontSize: "0.75rem",
-                              fontWeight: 700,
-                              cursor: "pointer",
-                              background: formViewMode === "single" && lang === "gu" ? "#0D4B5E" : "transparent",
-                              color: formViewMode === "single" && lang === "gu" ? "#FFFFFF" : "#334155"
-                            }}
-                          >
-                            ગુજરાતી
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setFormViewMode("split")}
-                            title="Show Left (English) and Right (Gujarati) side-by-side"
-                            style={{
-                              border: "none",
-                              borderLeft: "1px solid #CBD5E1",
-                              padding: "4px 10px",
-                              fontSize: "0.75rem",
-                              fontWeight: 700,
-                              cursor: "pointer",
-                              background: formViewMode === "split" ? "#0369A1" : "transparent",
-                              color: formViewMode === "split" ? "#FFFFFF" : "#0369A1"
-                            }}
-                          >
-                            ⇄ EN | ગુજરાતી
-                          </button>
-                          {isAdmin && (
-                            <button
-                              type="button"
-                              onClick={handleOpenBilingualLabels}
-                              title="Edit all English (Left) and Gujarati (Right) form labels side-by-side"
-                              style={{
-                                border: "none",
-                                borderLeft: "1px solid #CBD5E1",
-                                padding: "4px 10px",
-                                fontSize: "0.75rem",
-                                fontWeight: 700,
-                                cursor: "pointer",
-                                background: formViewMode === "labels" ? "#D97706" : "transparent",
-                                color: formViewMode === "labels" ? "#FFFFFF" : "#B45309"
-                              }}
-                            >
-                              🏷️ Edit Labels
-                            </button>
-                          )}
-                        </div>
                         {orderSavedMsg && (
                           <span style={{ fontSize: "0.78rem", color: "#15803D", fontWeight: 700 }}>
                             ✓ {orderSavedMsg}
@@ -6332,6 +6252,21 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                         )}
                         {isAdmin && !reorderMode && (
                           <>
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-outline mat-btn-sm"
+                              style={{
+                                borderColor: "#D97706",
+                                color: formViewMode === "labels" ? "#FFFFFF" : "#B45309",
+                                background: formViewMode === "labels" ? "#D97706" : "#FFFBEB"
+                              }}
+                              onClick={() =>
+                                formViewMode === "labels" ? setFormViewMode("split") : handleOpenBilingualLabels()
+                              }
+                              title="Edit all English & Gujarati form labels side-by-side"
+                            >
+                              🏷️ {formViewMode === "labels" ? "Back to Form" : "Edit Labels"}
+                            </button>
                             <button
                               type="button"
                               className="mat-btn mat-btn-primary mat-btn-sm"
@@ -6349,7 +6284,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             <button
                               type="button"
                               className="mat-btn mat-btn-teal mat-btn-sm"
-                              onClick={handleToggleReorderMode}
+                              onClick={() => {
+                                setFormViewMode("split");
+                                handleToggleReorderMode();
+                              }}
                             >
                               ⚙️ {t.editReorderFields || "Edit / Reorder Fields"}
                             </button>
@@ -6565,7 +6503,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             <button
                               type="button"
                               className="mat-btn mat-btn-outline mat-btn-sm"
-                              onClick={() => setFormViewMode("single")}
+                              onClick={() => setFormViewMode("split")}
                             >
                               ← Back to Form
                             </button>
@@ -6909,7 +6847,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           </button>
                         </div>
                       </div>
-                    ) : formViewMode === "split" ? (
+                    ) : !reorderMode && formViewMode === "split" ? (
                       /* MODE B: UNIFIED FIELD-BY-FIELD BILINGUAL FORM (PRIMARY + TRANSLATED SIDE-BY-SIDE ON DESKTOP, PAIRED ON MOBILE) */
                       (() => {
                         const enT = MATRIMONY_TRANSLATIONS.en;
@@ -7061,7 +6999,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                 >
                                   <button
                                     type="button"
-                                    onClick={() => setBilingualPrimaryLang("en")}
+                                    onClick={() => {
+                                      setBilingualPrimaryLang("en");
+                                      handleSetLang("en");
+                                    }}
                                     style={{
                                       border: "none",
                                       padding: "4px 10px",
@@ -7076,7 +7017,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => setBilingualPrimaryLang("gu")}
+                                    onClick={() => {
+                                      setBilingualPrimaryLang("gu");
+                                      handleSetLang("gu");
+                                    }}
                                     style={{
                                       border: "none",
                                       borderLeft: "1px solid #0284C7",
