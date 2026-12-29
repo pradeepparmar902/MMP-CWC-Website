@@ -6172,7 +6172,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   };
 
   // Shared full-profile sheet used identically in Matchmaker Column 1 (Base) and Column 3 (Selected Match)
-  const renderFullProfileSheet = (p) => {
+  const renderFullProfileSheet = (p, { compactActions = false } = {}) => {
     if (!p) return null;
     const age = calculateAge(p.dob);
     const cleanPhone = String(p.mobile || "").replace(/\D/g, "");
@@ -6242,10 +6242,23 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
             <div style={{ fontSize: "0.8rem", color: "#334155", marginTop: 4, fontWeight: 600 }}>
               📞 {p.mobile || "-"}
             </div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+            <div
+              style={{
+                display: "flex",
+                gap: 5,
+                flexWrap: "nowrap",
+                overflowX: "auto",
+                marginTop: 8,
+                paddingBottom: 2
+              }}
+            >
               {cleanPhone && (
                 <>
-                  <a href={`tel:${cleanPhone}`} className="mat-btn mat-btn-outline mat-btn-sm" style={{ textDecoration: "none" }}>
+                  <a
+                    href={`tel:${cleanPhone}`}
+                    className="mat-btn mat-btn-outline mat-btn-sm"
+                    style={{ textDecoration: "none", padding: "4px 8px", fontSize: "0.72rem", whiteSpace: "nowrap" }}
+                  >
                     📞 {t.call}
                   </a>
                   <a
@@ -6253,53 +6266,52 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     target="_blank"
                     rel="noreferrer"
                     className="mat-btn mat-btn-success mat-btn-sm"
-                    style={{ textDecoration: "none" }}
+                    style={{ textDecoration: "none", padding: "4px 8px", fontSize: "0.72rem", whiteSpace: "nowrap" }}
                   >
-                    💬 {t.whatsapp}
+                    💬 Chat
                   </a>
                 </>
               )}
               <button
                 type="button"
                 className="mat-btn mat-btn-outline mat-btn-sm"
+                style={{ padding: "4px 8px", fontSize: "0.72rem", whiteSpace: "nowrap" }}
                 onClick={() => handleStartEditProfile(p)}
                 title="Edit & Correct Profile Data"
               >
                 ✏️ {t.edit}
               </button>
-              <button
-                type="button"
-                className="mat-btn mat-btn-teal mat-btn-sm"
-                onClick={() => exportSingleBiodataPdf(p, activeCustomFields, activeSupportTables, activeMasterTables)}
-              >
-                📄 PDF
-              </button>
-              <button
-                type="button"
-                className="mat-btn mat-btn-success mat-btn-sm"
-                onClick={() => shareSingleBiodataWhatsAppText(p, activeCustomFields, activeSupportTables, activeMasterTables)}
-                title="Share Biodata on WhatsApp as English & Gujarati Text"
-              >
-                📤 WA Text
-              </button>
-              <button
-                type="button"
-                className="mat-btn mat-btn-outline mat-btn-sm"
-                style={{ borderColor: "#0D9488", color: "#0F766E", fontWeight: 700 }}
-                onClick={() => shareSingleBiodataPdf(p, activeCustomFields, activeSupportTables, activeMasterTables)}
-                title="Share Bilingual PDF via WhatsApp / Device Share"
-              >
-                📤 Share PDF
-              </button>
-              <button
-                type="button"
-                className="mat-btn mat-btn-outline mat-btn-sm"
-                style={{ borderColor: "#B45309", color: "#92400E", background: "#FFFBEB", fontWeight: 700 }}
-                onClick={() => shareSingleBiodataImage(p, activeCustomFields, activeSupportTables, activeMasterTables)}
-                title="Share Biodata as Image on WhatsApp (visible directly in chat)"
-              >
-                🖼️ Share Image
-              </button>
+              {!compactActions && (
+                <>
+                  <button
+                    type="button"
+                    className="mat-btn mat-btn-teal mat-btn-sm"
+                    style={{ padding: "4px 8px", fontSize: "0.72rem", whiteSpace: "nowrap" }}
+                    onClick={() => shareSingleBiodataPdf(p, activeCustomFields, activeSupportTables, activeMasterTables)}
+                    title="Share / Download Bilingual PDF"
+                  >
+                    📄 PDF
+                  </button>
+                  <button
+                    type="button"
+                    className="mat-btn mat-btn-outline mat-btn-sm"
+                    style={{ borderColor: "#B45309", color: "#92400E", background: "#FFFBEB", fontWeight: 700, padding: "4px 8px", fontSize: "0.72rem", whiteSpace: "nowrap" }}
+                    onClick={() => shareSingleBiodataImage(p, activeCustomFields, activeSupportTables, activeMasterTables)}
+                    title="Share Biodata as Image on WhatsApp (visible directly in chat)"
+                  >
+                    🖼️ Image
+                  </button>
+                  <button
+                    type="button"
+                    className="mat-btn mat-btn-success mat-btn-sm"
+                    style={{ padding: "4px 8px", fontSize: "0.72rem", whiteSpace: "nowrap" }}
+                    onClick={() => shareSingleBiodataWhatsAppText(p, activeCustomFields, activeSupportTables, activeMasterTables)}
+                    title="Share Biodata on WhatsApp as English & Gujarati Text"
+                  >
+                    📤 WA
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -11150,39 +11162,41 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           flexWrap: "wrap"
                         }}
                       >
-                        <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#065F46" }}>
+                        <span style={{ fontSize: "0.74rem", fontWeight: 700, color: "#065F46", width: "100%" }}>
                           📤 Send {matchSelectedProfile.profileId} to {matchBaseProfile.fullName}:
                         </span>
-                        <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+                        <div style={{ display: "flex", gap: 5, flexWrap: "nowrap", overflowX: "auto", width: "100%", paddingBottom: 2 }}>
                           <button
                             type="button"
                             className="mat-btn mat-btn-success mat-btn-sm"
-                            style={{ padding: "4px 9px", fontSize: "0.74rem" }}
+                            style={{ padding: "4px 8px", fontSize: "0.72rem", whiteSpace: "nowrap" }}
                             onClick={() => handleSendMatchesWhatsAppText([matchSelectedProfile])}
+                            title="Send as WhatsApp Text & log proposal"
                           >
-                            💬 WhatsApp Text
+                            💬 WA Text
                           </button>
                           <button
                             type="button"
                             className="mat-btn mat-btn-teal mat-btn-sm"
-                            style={{ padding: "4px 9px", fontSize: "0.74rem" }}
+                            style={{ padding: "4px 8px", fontSize: "0.72rem", whiteSpace: "nowrap" }}
                             onClick={() => handleSendMatchesWhatsAppPdf([matchSelectedProfile])}
+                            title="Send as Bilingual PDF & log proposal"
                           >
-                            📄 Send PDF
+                            📄 PDF
                           </button>
                           <button
                             type="button"
                             className="mat-btn mat-btn-outline mat-btn-sm"
-                            style={{ padding: "4px 9px", fontSize: "0.74rem", borderColor: "#B45309", color: "#92400E", background: "#FFFBEB", fontWeight: 700 }}
+                            style={{ padding: "4px 8px", fontSize: "0.72rem", borderColor: "#B45309", color: "#92400E", background: "#FFFBEB", fontWeight: 700, whiteSpace: "nowrap" }}
                             onClick={() => handleSendMatchesWhatsAppImage([matchSelectedProfile])}
-                            title="Send Biodata as Image on WhatsApp (visible directly in chat)"
+                            title="Send Biodata as Image on WhatsApp (visible directly in chat) & log proposal"
                           >
-                            🖼️ Send Image
+                            🖼️ Image
                           </button>
                           <button
                             type="button"
                             className="mat-btn mat-btn-outline mat-btn-sm"
-                            style={{ padding: "4px 9px", fontSize: "0.74rem", borderColor: "#7C3AED", color: "#5B21B6", background: "#F5F3FF", fontWeight: 700 }}
+                            style={{ padding: "4px 8px", fontSize: "0.72rem", borderColor: "#7C3AED", color: "#5B21B6", background: "#F5F3FF", fontWeight: 700, whiteSpace: "nowrap" }}
                             disabled={saving}
                             onClick={async () => {
                               await handleLogMatchProposals(matchBaseProfile, [matchSelectedProfile], "Shortlisted / Manual");
@@ -11190,12 +11204,12 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             }}
                             title="Log this match as Shortlisted / Informed in Proposal Tracker"
                           >
-                            📌 Shortlist &amp; Log
+                            📌 Shortlist
                           </button>
                           <button
                             type="button"
                             className="mat-btn mat-btn-outline mat-btn-sm"
-                            style={{ padding: "4px 9px", fontSize: "0.74rem", borderColor: "#0D9488", color: "#0F766E", fontWeight: 700 }}
+                            style={{ padding: "4px 8px", fontSize: "0.72rem", borderColor: "#0D9488", color: "#0F766E", fontWeight: 700, whiteSpace: "nowrap" }}
                             title="Mark both candidates as Engaged (Portal Match) and move to Closed section"
                             onClick={() => {
                               if (
@@ -11213,14 +11227,14 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               }
                             }}
                           >
-                            🤝 Mark Both Engaged
+                            🤝 Engaged
                           </button>
                         </div>
                       </div>
                     )}
 
                     {matchSelectedProfile ? (
-                      renderFullProfileSheet(matchSelectedProfile)
+                      renderFullProfileSheet(matchSelectedProfile, { compactActions: true })
                     ) : (
                       <div style={{ padding: 36, textAlign: "center", color: "#64748B", fontSize: "0.86rem" }}>
                         Click any candidate box in Column 2 to view complete side-by-side details here.
