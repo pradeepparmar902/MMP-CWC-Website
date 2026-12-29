@@ -265,7 +265,10 @@ function MasterSelectInput({
   lang = "en",
   optionLabels = null,
   bilingualDisplay = false, // false | "enFirst" | "guFirst"
-  noSpaces = false
+  noSpaces = false,
+  guValue = "",
+  onGuChange = null,
+  autoTranslateEnabled = true
 }) {
   const list = Array.isArray(options) ? options : [];
   const rawVal = String(value || "");
@@ -279,8 +282,53 @@ function MasterSelectInput({
   const [otherSelected, setOtherSelected] = useState(false);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [otherTranslating, setOtherTranslating] = useState(false);
   const containerRef = useRef(null);
   const searchInputRef = useRef(null);
+  const otherTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (otherTimerRef.current) clearTimeout(otherTimerRef.current);
+    };
+  }, []);
+
+  const runOtherTranslate = async (srcText, dir) => {
+    if (!onGuChange) return;
+    const cleanSrc = String(srcText || "").trim();
+    if (!cleanSrc) return;
+    setOtherTranslating(true);
+    try {
+      const targetLang = dir === "enToGu" ? "gu" : "en";
+      const sourceLang = dir === "enToGu" ? "en" : "gu";
+      const res = await translateMatrimonyText(cleanSrc, targetLang, sourceLang);
+      const out = noSpaces ? String(res || "").replace(/\s+/g, "") : String(res || "").trim();
+      if (out) {
+        if (dir === "enToGu") {
+          onGuChange(out);
+        } else {
+          onChange(`OT-${out}`);
+        }
+      }
+    } catch {
+      // ignore transient translate errors
+    } finally {
+      setOtherTranslating(false);
+    }
+  };
+
+  const scheduleOtherTranslate = (srcText, dir) => {
+    if (!onGuChange || !autoTranslateEnabled) return;
+    if (otherTimerRef.current) clearTimeout(otherTimerRef.current);
+    const cleanSrc = String(srcText || "").trim();
+    if (!cleanSrc) {
+      if (dir === "enToGu") onGuChange("");
+      return;
+    }
+    otherTimerRef.current = setTimeout(() => {
+      runOtherTranslate(cleanSrc, dir);
+    }, 450);
+  };
 
   useEffect(() => {
     if (!allowOther && otherSelected) setOtherSelected(false);
@@ -604,25 +652,131 @@ function MasterSelectInput({
               </span>
             )}
           </div>
-          <input
-            className="mat-input"
-            required={required}
-            value={rawVal.replace(/^OT-/i, "").replace(/\s*\*$/, "")}
-            onKeyDown={(e) => {
-              if (noSpaces && e.key === " ") e.preventDefault();
-            }}
-            onChange={(e) => {
-              const rawTyped = e.target.value.replace(/^OT-/i, "");
-              const typed = noSpaces ? rawTyped.replace(/\s+/g, "") : rawTyped;
-              onChange(typed.trim() ? `OT-${typed}` : "");
-            }}
-            style={
-              hasError && !cleanVal
-                ? { borderColor: "#DC2626", boxShadow: "0 0 0 2px rgba(220,38,38,0.18)" }
-                : undefined
-            }
-            placeholder={`${tr.phOtherPrefix || "Enter other"} ${placeholder.toLowerCase()}...`}
-          />
+          {onGuChange ? (() => {
+            const isEnPrimaryOther = lang !== "gu";
+            const enTyped = rawVal.replace(/^OT-/i, "").replace(/\s*\*$/, "");
+            const guTyped = String(guValue || "").replace(/^OT-/i, "").trim();
+            const firstVal = isEnPrimaryOther ? enTyped : guTyped;
+            const secondVal = isEnPrimaryOther ? guTyped : enTyped;
+            const handleFirstOtherChange = (rawIn) => {
+              const cleaned = noSpaces
+                ? String(rawIn || "").replace(/^OT-/i, "").replace(/\s+/g, "")
+                : String(rawIn || "").replace(/^OT-/i, "");
+              if (isEnPrimaryOther) {
+                onChange(cleaned.trim() ? `OT-${cleaned}` : "");
+                scheduleOtherTranslate(cleaned, "enToGu");
+              } else {
+                onGuChange(cleaned);
+                if (!cleaned.trim()) onChange("");
+                scheduleOtherTranslate(cleaned, "guToEn");
+              }
+            };
+            const handleSecondOtherChange = (rawIn) => {
+              const cleaned = noSpaces
+                ? String(rawIn || "").replace(/^OT-/i, "").replace(/\s+/g, "")
+                : String(rawIn || "").replace(/^OT-/i, "");
+              if (isEnPrimaryOther) {
+                onGuChange(cleaned);
+              } else {
+                onChange(cleaned.trim() ? `OT-${cleaned}` : "");
+              }
+            };
+            const triggerManualTranslate = () => {
+              if (String(firstVal).trim()) {
+                runOtherTranslate(firstVal, isEnPrimaryOther ? "enToGu" : "guToEn");
+              } else if (String(secondVal).trim()) {
+                runOtherTranslate(secondVal, isEnPrimaryOther ? "guToEn" : "enToGu");
+              }
+            };
+            return (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <input
+                  className="mat-input"
+                  required={required}
+                  value={firstVal}
+                  onKeyDown={(e) => {
+                    if (noSpaces && e.key === " ") e.preventDefault();
+                  }}
+                  onChange={(e) => handleFirstOtherChange(e.target.value)}
+                  onBlur={() => {
+                    if (autoTranslateEnabled && String(firstVal).trim() && !String(secondVal).trim()) {
+                      runOtherTranslate(firstVal, isEnPrimaryOther ? "enToGu" : "guToEn");
+                    }
+                  }}
+                  style={
+                    hasError && !cleanVal
+                      ? { borderColor: "#DC2626", boxShadow: "0 0 0 2px rgba(220,38,38,0.18)" }
+                      : { borderColor: "#7DD3FC", background: "#FFFFFF" }
+                  }
+                  placeholder={
+                    isEnPrimaryOther
+                      ? `English: Enter other ${placeholder.toLowerCase()}...`
+                      : `ગુજરાતી: અન્ય ${placeholder} લખો...`
+                  }
+                />
+                <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                  <input
+                    className="mat-input"
+                    value={secondVal}
+                    onKeyDown={(e) => {
+                      if (noSpaces && e.key === " ") e.preventDefault();
+                    }}
+                    onChange={(e) => handleSecondOtherChange(e.target.value)}
+                    style={{
+                      flex: 1,
+                      padding: "6px 8px",
+                      fontSize: "0.82rem",
+                      borderColor: "#FDE68A",
+                      background: "#FFFDF5"
+                    }}
+                    placeholder={
+                      isEnPrimaryOther
+                        ? "ગુજરાતી (ઓટો — સુધારી શકાય)"
+                        : "English (Auto — editable)"
+                    }
+                  />
+                  <button
+                    type="button"
+                    onClick={triggerManualTranslate}
+                    title="Translate now"
+                    style={{
+                      border: "1px solid #F59E0B",
+                      background: "#FEF3C7",
+                      color: "#92400E",
+                      borderRadius: 6,
+                      padding: "6px 8px",
+                      fontSize: "0.75rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      flexShrink: 0
+                    }}
+                  >
+                    {otherTranslating ? "⏳" : "🌐"}
+                  </button>
+                </div>
+              </div>
+            );
+          })() : (
+            <input
+              className="mat-input"
+              required={required}
+              value={rawVal.replace(/^OT-/i, "").replace(/\s*\*$/, "")}
+              onKeyDown={(e) => {
+                if (noSpaces && e.key === " ") e.preventDefault();
+              }}
+              onChange={(e) => {
+                const rawTyped = e.target.value.replace(/^OT-/i, "");
+                const typed = noSpaces ? rawTyped.replace(/\s+/g, "") : rawTyped;
+                onChange(typed.trim() ? `OT-${typed}` : "");
+              }}
+              style={
+                hasError && !cleanVal
+                  ? { borderColor: "#DC2626", boxShadow: "0 0 0 2px rgba(220,38,38,0.18)" }
+                  : undefined
+              }
+              placeholder={`${tr.phOtherPrefix || "Enter other"} ${placeholder.toLowerCase()}...`}
+            />
+          )}
           {hasError && !cleanVal && (
             <div style={{ fontSize: "0.72rem", color: "#DC2626", marginTop: 4, fontWeight: 700 }}>
               ⚠️ {lang === "gu" ? "અન્ય વિગત ભરવી ફરજિયાત છે" : 'Please fill in this mandatory "Other" field'}
@@ -8307,9 +8461,14 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               {(() => {
                                 if (!canShowFieldInBilingualForm("fullName")) return null;
                                 const surnameLabelsMap = getMasterOptionLabels("surnames");
-                                const lookupSurGu = (rawSur) => {
-                                  const clean = String(rawSur || "").replace(/^OT-/i, "").trim();
+                                const lookupSurGu = (rawSur, customSurGu = "") => {
+                                  const rawStr = String(rawSur || "").trim();
+                                  const clean = rawStr.replace(/^OT-/i, "").trim();
                                   if (!clean) return "";
+                                  if (/^OT-/i.test(rawStr)) {
+                                    const guCustom = String(customSurGu || form.guFields?.surname || "").replace(/^OT-/i, "").trim();
+                                    if (guCustom) return guCustom;
+                                  }
                                   return (
                                     surnameLabelsMap?.[clean] ||
                                     surnameLabelsMap?.[clean.toUpperCase()] ||
@@ -8577,6 +8736,12 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                             value={form.surname}
                                             onChange={handleStructuredSurnameChange}
                                             noSpaces={true}
+                                            guValue={guVal("surname")}
+                                            onGuChange={(v) => {
+                                              setGuField("surname", v);
+                                              setForm((prev) => applyNamePartsState({ ...prev, guFields: { ...(prev.guFields || {}), surname: v } }, {}));
+                                            }}
+                                            autoTranslateEnabled={autoTranslateEnabled}
                                             options={activeMasterData.surnames}
                                             placeholder={isEnPrimary ? enT.surname : guT.surname}
                                             allowOther={isMasterAllowOther("surnames", "surname")}
@@ -8653,6 +8818,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                       hasError={Boolean(validationErrors?.height)}
                                       value={form.height}
                                       onChange={(val) => setForm({ ...form, height: val })}
+                                      guValue={guVal("height")}
+                                      onGuChange={(v) => setGuField("height", v)}
+                                      autoTranslateEnabled={autoTranslateEnabled}
                                       options={activeMasterData.heights}
                                       placeholder={isEnPrimary ? enT.height : guT.height}
                                       allowOther={isMasterAllowOther("heights", "height")}
@@ -8670,6 +8838,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                       hasError={Boolean(validationErrors?.maritalStatus)}
                                       value={form.maritalStatus}
                                       onChange={(val) => setForm({ ...form, maritalStatus: val })}
+                                      guValue={guVal("maritalStatus")}
+                                      onGuChange={(v) => setGuField("maritalStatus", v)}
+                                      autoTranslateEnabled={autoTranslateEnabled}
                                       options={activeMasterData.maritalStatuses}
                                       placeholder={isEnPrimary ? enT.maritalStatus : guT.maritalStatus}
                                       allowOther={isMasterAllowOther("maritalStatuses", "maritalStatus")}
@@ -8687,6 +8858,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                       hasError={Boolean(validationErrors?.diet)}
                                       value={form.diet}
                                       onChange={(val) => setForm({ ...form, diet: val })}
+                                      guValue={guVal("diet")}
+                                      onGuChange={(v) => setGuField("diet", v)}
+                                      autoTranslateEnabled={autoTranslateEnabled}
                                       options={activeMasterData.diets}
                                       placeholder={isEnPrimary ? enT.lblDiet : guT.lblDiet}
                                       allowOther={isMasterAllowOther("diets", "diet")}
@@ -8742,6 +8916,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                       hasError={Boolean(validationErrors?.city)}
                                       value={form.city}
                                       onChange={(val) => handleMasterFieldSelect("city", "cities", val)}
+                                      guValue={guVal("city")}
+                                      onGuChange={(v) => setGuField("city", v)}
+                                      autoTranslateEnabled={autoTranslateEnabled}
                                       options={activeMasterData.cities}
                                       placeholder={isEnPrimary ? enT.city : guT.city}
                                       allowOther={isMasterAllowOther("cities", "city")}
@@ -8759,6 +8936,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                       hasError={Boolean(validationErrors?.nativeVillage)}
                                       value={form.nativeVillage}
                                       onChange={(val) => handleMasterFieldSelect("nativeVillage", "nativeVillages", val)}
+                                      guValue={guVal("nativeVillage")}
+                                      onGuChange={(v) => setGuField("nativeVillage", v)}
+                                      autoTranslateEnabled={autoTranslateEnabled}
                                       options={activeMasterData.nativeVillages}
                                       placeholder={isEnPrimary ? enT.nativeVillage : guT.nativeVillage}
                                       allowOther={isMasterAllowOther("nativeVillages", "nativeVillage")}
@@ -8776,6 +8956,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                       hasError={Boolean(validationErrors?.mosalSurname)}
                                       value={form.mosalSurname}
                                       onChange={(val) => handleMosalPartChange("mosalSurname", val)}
+                                      guValue={guVal("mosalSurname")}
+                                      onGuChange={(v) => setGuField("mosalSurname", v)}
+                                      autoTranslateEnabled={autoTranslateEnabled}
                                       options={activeMasterData.surnames}
                                       placeholder={isEnPrimary ? enT.mosalSurname : guT.mosalSurname}
                                       allowOther={isMasterAllowOther("surnames", "mosalSurname")}
@@ -8793,6 +8976,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                       hasError={Boolean(validationErrors?.mosalVillage)}
                                       value={form.mosalVillage}
                                       onChange={(val) => handleMosalPartChange("mosalVillage", val)}
+                                      guValue={guVal("mosalVillage")}
+                                      onGuChange={(v) => setGuField("mosalVillage", v)}
+                                      autoTranslateEnabled={autoTranslateEnabled}
                                       options={activeMasterData.nativeVillages}
                                       placeholder={isEnPrimary ? enT.mosalVillage : guT.mosalVillage}
                                       allowOther={isMasterAllowOther("nativeVillages", "mosalVillage")}
@@ -8810,6 +8996,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                       hasError={Boolean(validationErrors?.gotra)}
                                       value={form.gotra}
                                       onChange={(val) => handleMasterFieldSelect("gotra", "gotras", val)}
+                                      guValue={guVal("gotra")}
+                                      onGuChange={(v) => setGuField("gotra", v)}
+                                      autoTranslateEnabled={autoTranslateEnabled}
                                       options={activeMasterData.gotras}
                                       placeholder={isEnPrimary ? enT.lblGotra : guT.lblGotra}
                                       allowOther={isMasterAllowOther("gotras", "gotra")}
@@ -8858,6 +9047,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                       hasError={Boolean(validationErrors?.education)}
                                       value={form.education}
                                       onChange={(val) => handleMasterFieldSelect("education", "educations", val)}
+                                      guValue={guVal("education")}
+                                      onGuChange={(v) => setGuField("education", v)}
+                                      autoTranslateEnabled={autoTranslateEnabled}
                                       options={activeMasterData.educations}
                                       placeholder={isEnPrimary ? enT.education : guT.education}
                                       allowOther={isMasterAllowOther("educations", "education")}
@@ -8875,6 +9067,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                       hasError={Boolean(validationErrors?.occupation)}
                                       value={form.occupation}
                                       onChange={(val) => handleMasterFieldSelect("occupation", "occupations", val)}
+                                      guValue={guVal("occupation")}
+                                      onGuChange={(v) => setGuField("occupation", v)}
+                                      autoTranslateEnabled={autoTranslateEnabled}
                                       options={activeMasterData.occupations}
                                       placeholder={isEnPrimary ? enT.occupation : guT.occupation}
                                       allowOther={isMasterAllowOther("occupations", "occupation")}
@@ -8892,6 +9087,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                       hasError={Boolean(validationErrors?.income)}
                                       value={form.income}
                                       onChange={(val) => setForm({ ...form, income: val })}
+                                      guValue={guVal("income")}
+                                      onGuChange={(v) => setGuField("income", v)}
+                                      autoTranslateEnabled={autoTranslateEnabled}
                                       options={activeMasterData.incomes}
                                       placeholder={isEnPrimary ? enT.lblIncome : guT.lblIncome}
                                       allowOther={isMasterAllowOther("incomes", "income")}
@@ -8934,6 +9132,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                       hasError={Boolean(validationErrors?.managedBy)}
                                       value={form.managedBy}
                                       onChange={(val) => setForm({ ...form, managedBy: val })}
+                                      guValue={guVal("managedBy")}
+                                      onGuChange={(v) => setGuField("managedBy", v)}
+                                      autoTranslateEnabled={autoTranslateEnabled}
                                       options={activeMasterData.managedBys}
                                       placeholder={isEnPrimary ? enT.lblManagedBy : guT.lblManagedBy}
                                       allowOther={isMasterAllowOther("managedBys", "managedBy")}
