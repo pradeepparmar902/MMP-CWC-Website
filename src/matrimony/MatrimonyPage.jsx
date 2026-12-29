@@ -152,8 +152,27 @@ const formatSiblingsListSummary = (list = [], langMode = "en") => {
     .join("; ");
 };
 
+const parseFullNameParts = (fullName = "", surname = "") => {
+  const cleanFull = String(fullName || "").trim();
+  const cleanSur = String(surname || "").replace(/^OT-/i, "").trim();
+  if (!cleanFull) return { firstName: "", middleName: "" };
+  const tokens = cleanFull.split(/\s+/).filter(Boolean);
+  if (
+    cleanSur &&
+    tokens.length >= 2 &&
+    tokens[tokens.length - 1].toLowerCase() === cleanSur.toLowerCase()
+  ) {
+    tokens.pop();
+  }
+  const firstName = tokens[0] || "";
+  const middleName = tokens.slice(1).join(" ");
+  return { firstName, middleName };
+};
+
 const EMPTY_FORM = {
   fullName: "",
+  firstName: "",
+  middleName: "",
   surname: "",
   gender: "Male",
   dob: "",
@@ -3090,9 +3109,13 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   const handleStartEditProfile = (profile) => {
     if (!isAdmin || !profile) return;
     const parsedLegacy = parseLegacyMosal(profile.mosal);
+    const parsedEnName = parseFullNameParts(profile.fullName, profile.surname);
+    const parsedGuName = parseFullNameParts(profile.guFields?.fullName || "", "");
     setForm({
       ...EMPTY_FORM,
       ...profile,
+      firstName: profile.firstName || parsedEnName.firstName,
+      middleName: profile.middleName || parsedEnName.middleName,
       mosalSurname: profile.mosalSurname || parsedLegacy.mosalSurname,
       mosalVillage: profile.mosalVillage || parsedLegacy.mosalVillage,
       fatherDetails: profile.fatherDetails
@@ -3103,7 +3126,11 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         : { ...EMPTY_FAMILY_PERSON, name: profile.motherName || "", nameGu: profile.guFields?.motherName || "" },
       siblingsList: Array.isArray(profile.siblingsList) ? profile.siblingsList : [],
       customFields: { ...(profile.customFields || {}) },
-      guFields: { ...(profile.guFields || {}) }
+      guFields: {
+        ...(profile.guFields || {}),
+        firstName: profile.guFields?.firstName || parsedGuName.firstName,
+        middleName: profile.guFields?.middleName || parsedGuName.middleName
+      }
     });
     setEditingProfileId(profile.profileId);
     setEditingReturnTab(activeTab === "register" ? "adminProfiles" : activeTab);
@@ -8093,25 +8120,300 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   </button>
                                 )}
                               </div>
-                              {renderPairedTextField("fullName", enT.lblFullName, guT.lblFullName, enT.phFullName, guT.phFullName, { required: true })}
-                              <div className="mat-bf-shared-grid">
-                                {canShowFieldInBilingualForm("surname") && (
-                                  <div className={`mat-field${validationErrors?.surname ? " mat-field-invalid" : ""}`} data-field-key="surname" style={getAdminHiddenStyle("surname")}>
-                                    <label className="mat-label">{biLabel("surname", enT.lblSurname, guT.lblSurname)}</label>
-                                    <MasterSelectInput
-                                      required={isBuiltInRequired("surname")}
-                                      hasError={Boolean(validationErrors?.surname)}
-                                      value={form.surname}
-                                      onChange={(val) => handleMasterFieldSelect("surname", "surnames", val)}
-                                      options={activeMasterData.surnames}
-                                      placeholder={isEnPrimary ? enT.surname : guT.surname}
-                                      allowOther={isMasterAllowOther("surnames", "surname")}
-                                      lang={primaryLang}
-                                      optionLabels={getMasterOptionLabels("surnames")}
-                                      bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
-                                    />
+                              {(() => {
+                                if (!canShowFieldInBilingualForm("fullName")) return null;
+                                const surnameLabelsMap = getMasterOptionLabels("surnames");
+                                const lookupSurGu = (rawSur) => {
+                                  const clean = String(rawSur || "").replace(/^OT-/i, "").trim();
+                                  if (!clean) return "";
+                                  return (
+                                    surnameLabelsMap?.[clean] ||
+                                    surnameLabelsMap?.[clean.toUpperCase()] ||
+                                    clean
+                                  );
+                                };
+                                const rebuildCombinedNames = (nextFirstEn, nextMidEn, nextSur, nextFirstGu, nextMidGu) => {
+                                  const cleanSurEn = String(nextSur || "").replace(/^OT-/i, "").trim();
+                                  const cleanSurGu = lookupSurGu(nextSur);
+                                  const combinedEn = [nextFirstEn, nextMidEn, cleanSurEn]
+                                    .map((s) => String(s || "").trim())
+                                    .filter(Boolean)
+                                    .join(" ");
+                                  const combinedGu = [nextFirstGu, nextMidGu, cleanSurGu]
+                                    .map((s) => String(s || "").trim())
+                                    .filter(Boolean)
+                                    .join(" ");
+                                  return { combinedEn, combinedGu };
+                                };
+
+                                const handleNamePartChange = (partKey, sideLang, val) => {
+                                  const isPrimaryInput = sideLang === primaryLang;
+                                  setForm((prev) => {
+                                    const nextFirstEn = partKey === "firstName" && sideLang === "en" ? val : prev.firstName || "";
+                                    const nextMidEn = partKey === "middleName" && sideLang === "en" ? val : prev.middleName || "";
+                                    const nextFirstGu = partKey === "firstName" && sideLang === "gu" ? val : prev.guFields?.firstName || "";
+                                    const nextMidGu = partKey === "middleName" && sideLang === "gu" ? val : prev.guFields?.middleName || "";
+                                    const { combinedEn, combinedGu } = rebuildCombinedNames(
+                                      nextFirstEn,
+                                      nextMidEn,
+                                      prev.surname || "",
+                                      nextFirstGu,
+                                      nextMidGu
+                                    );
+                                    return {
+                                      ...prev,
+                                      firstName: nextFirstEn,
+                                      middleName: nextMidEn,
+                                      fullName: combinedEn,
+                                      guFields: {
+                                        ...(prev.guFields || {}),
+                                        firstName: nextFirstGu,
+                                        middleName: nextMidGu,
+                                        fullName: combinedGu
+                                      }
+                                    };
+                                  });
+
+                                  if (!autoTranslateEnabled) return;
+                                  const otherVal = sideLang === "en" ? guVal(partKey) : form[partKey] || "";
+                                  if (isPrimaryInput || !String(otherVal).trim()) {
+                                    const dir = sideLang === "en" ? "enToGu" : "guToEn";
+                                    scheduleAutoTranslate(`split_${partKey}`, val, dir, (translated) => {
+                                      setForm((prev) => {
+                                        const nextFirstEn = partKey === "firstName" && sideLang === "gu" ? translated : prev.firstName || "";
+                                        const nextMidEn = partKey === "middleName" && sideLang === "gu" ? translated : prev.middleName || "";
+                                        const nextFirstGu = partKey === "firstName" && sideLang === "en" ? translated : prev.guFields?.firstName || "";
+                                        const nextMidGu = partKey === "middleName" && sideLang === "en" ? translated : prev.guFields?.middleName || "";
+                                        const { combinedEn, combinedGu } = rebuildCombinedNames(
+                                          nextFirstEn,
+                                          nextMidEn,
+                                          prev.surname || "",
+                                          nextFirstGu,
+                                          nextMidGu
+                                        );
+                                        return {
+                                          ...prev,
+                                          firstName: nextFirstEn,
+                                          middleName: nextMidEn,
+                                          fullName: combinedEn,
+                                          guFields: {
+                                            ...(prev.guFields || {}),
+                                            firstName: nextFirstGu,
+                                            middleName: nextMidGu,
+                                            fullName: combinedGu
+                                          }
+                                        };
+                                      });
+                                    });
+                                  }
+                                };
+
+                                const handleStructuredSurnameChange = (nextSur) => {
+                                  handleMasterFieldSelect("surname", "surnames", nextSur);
+                                  setForm((prev) => {
+                                    const { combinedEn, combinedGu } = rebuildCombinedNames(
+                                      prev.firstName || "",
+                                      prev.middleName || "",
+                                      nextSur,
+                                      prev.guFields?.firstName || "",
+                                      prev.guFields?.middleName || ""
+                                    );
+                                    return {
+                                      ...prev,
+                                      surname: nextSur,
+                                      fullName: combinedEn,
+                                      guFields: {
+                                        ...(prev.guFields || {}),
+                                        fullName: combinedGu
+                                      }
+                                    };
+                                  });
+                                };
+
+                                const firstSide = isEnPrimary ? "en" : "gu";
+                                const secondSide = isEnPrimary ? "gu" : "en";
+                                const isNameInvalid = Boolean(validationErrors?.fullName || validationErrors?.surname);
+
+                                const renderNameCol = (partKey, colNum, enTitle, guTitle, enPh, guPh) => {
+                                  const isBusy = Boolean(translatingFields[`split_${partKey}`]);
+                                  const triggerPartTranslate = () => {
+                                    const srcVal = firstSide === "en" ? form[partKey] || "" : guVal(partKey);
+                                    if (!String(srcVal).trim()) return;
+                                    const dir = firstSide === "en" ? "enToGu" : "guToEn";
+                                    scheduleAutoTranslate(`split_${partKey}`, srcVal, dir, (translated) => {
+                                      setForm((prev) => {
+                                        const nextFirstEn = partKey === "firstName" && firstSide === "gu" ? translated : prev.firstName || "";
+                                        const nextMidEn = partKey === "middleName" && firstSide === "gu" ? translated : prev.middleName || "";
+                                        const nextFirstGu = partKey === "firstName" && firstSide === "en" ? translated : prev.guFields?.firstName || "";
+                                        const nextMidGu = partKey === "middleName" && firstSide === "en" ? translated : prev.guFields?.middleName || "";
+                                        const { combinedEn, combinedGu } = rebuildCombinedNames(
+                                          nextFirstEn,
+                                          nextMidEn,
+                                          prev.surname || "",
+                                          nextFirstGu,
+                                          nextMidGu
+                                        );
+                                        return {
+                                          ...prev,
+                                          firstName: nextFirstEn,
+                                          middleName: nextMidEn,
+                                          fullName: combinedEn,
+                                          guFields: {
+                                            ...(prev.guFields || {}),
+                                            firstName: nextFirstGu,
+                                            middleName: nextMidGu,
+                                            fullName: combinedGu
+                                          }
+                                        };
+                                      });
+                                    });
+                                  };
+                                  const primaryVal = firstSide === "en" ? form[partKey] || "" : guVal(partKey);
+                                  const secondaryVal = secondSide === "en" ? form[partKey] || "" : guVal(partKey);
+
+                                  return (
+                                    <div
+                                      style={{
+                                        background: "#F8FAFC",
+                                        border: "1px solid #CBD5E1",
+                                        borderRadius: 10,
+                                        padding: "8px 10px",
+                                        display: "flex",
+                                        flexDirection: "column",
+                                        gap: 6
+                                      }}
+                                    >
+                                      <div style={{ fontWeight: 700, fontSize: "0.78rem", color: "#0D4B5E" }}>
+                                        {colNum}. {isEnPrimary ? `${enTitle} • ${guTitle}` : `${guTitle} • ${enTitle}`}
+                                        {partKey === "firstName" && isBuiltInRequired("fullName") && (
+                                          <span style={{ color: "#DC2626", fontWeight: 800 }}> *</span>
+                                        )}
+                                      </div>
+                                      <input
+                                        className="mat-input"
+                                        style={{ padding: "7px 9px", fontSize: "0.84rem", borderColor: "#7DD3FC", background: "#FFFFFF" }}
+                                        value={primaryVal}
+                                        onChange={(e) => handleNamePartChange(partKey, firstSide, e.target.value)}
+                                        onBlur={() => {
+                                          if (autoTranslateEnabled && String(primaryVal).trim() && !String(secondaryVal).trim()) {
+                                            triggerPartTranslate();
+                                          }
+                                        }}
+                                        placeholder={firstSide === "en" ? enPh : guPh}
+                                      />
+                                      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                                        <input
+                                          className="mat-input"
+                                          style={{ flex: 1, padding: "6px 8px", fontSize: "0.8rem", borderColor: "#FDE68A", background: "#FFFDF5" }}
+                                          value={secondaryVal}
+                                          onChange={(e) => handleNamePartChange(partKey, secondSide, e.target.value)}
+                                          placeholder={secondSide === "en" ? `${enPh} (Auto)` : `${guPh} (ઓટો)`}
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={triggerPartTranslate}
+                                          title="Translate now"
+                                          style={{
+                                            border: "1px solid #F59E0B",
+                                            background: "#FEF3C7",
+                                            color: "#92400E",
+                                            borderRadius: 6,
+                                            padding: "5px 7px",
+                                            fontSize: "0.72rem",
+                                            fontWeight: 700,
+                                            cursor: "pointer"
+                                          }}
+                                        >
+                                          {isBusy ? "⏳" : "🌐"}
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                };
+
+                                return (
+                                  <div
+                                    className={`mat-bf-pair-card${isNameInvalid ? " mat-field-invalid" : ""}`}
+                                    data-field-key="fullName"
+                                    style={getAdminHiddenStyle("fullName")}
+                                  >
+                                    <div className="mat-bf-pair-head">
+                                      <span>
+                                        {isEnPrimary
+                                          ? `${stripStar(getBuiltInLabel("fullName", enT.lblFullName, "en"))}  •  ${stripStar(getBuiltInLabel("fullName", guT.lblFullName, "gu"))}`
+                                          : `${stripStar(getBuiltInLabel("fullName", guT.lblFullName, "gu"))}  •  ${stripStar(getBuiltInLabel("fullName", enT.lblFullName, "en"))}`}
+                                        {isBuiltInRequired("fullName") && <span style={{ color: "#DC2626", fontWeight: 800 }}> *</span>}
+                                        {renderAdminMandatoryPill("fullName")}
+                                      </span>
+                                    </div>
+                                    <div
+                                      style={{
+                                        display: "grid",
+                                        gridTemplateColumns: "repeat(auto-fit, minmax(215px, 1fr))",
+                                        gap: 10
+                                      }}
+                                    >
+                                      {renderNameCol("firstName", 1, "Name", "નામ", "e.g. Chandani", "દા.ત. ચાંદની")}
+                                      {renderNameCol("middleName", 2, "Father Name", "પિતાનું નામ", "e.g. Rameshbhai", "દા.ત. રમેશભાઈ")}
+                                      {canShowFieldInBilingualForm("surname") && (
+                                        <div
+                                          data-field-key="surname"
+                                          style={{
+                                            background: "#F8FAFC",
+                                            border: validationErrors?.surname ? "2.5px solid #991B1B" : "1px solid #CBD5E1",
+                                            borderRadius: 10,
+                                            padding: "8px 10px",
+                                            display: "flex",
+                                            flexDirection: "column",
+                                            gap: 6,
+                                            ...(getAdminHiddenStyle("surname") || {})
+                                          }}
+                                        >
+                                          <div style={{ fontWeight: 700, fontSize: "0.78rem", color: "#0D4B5E" }}>
+                                            3. {biLabel("surname", enT.lblSurname, guT.lblSurname)}
+                                          </div>
+                                          <MasterSelectInput
+                                            required={isBuiltInRequired("surname")}
+                                            hasError={Boolean(validationErrors?.surname)}
+                                            value={form.surname}
+                                            onChange={handleStructuredSurnameChange}
+                                            options={activeMasterData.surnames}
+                                            placeholder={isEnPrimary ? enT.surname : guT.surname}
+                                            allowOther={isMasterAllowOther("surnames", "surname")}
+                                            lang={primaryLang}
+                                            optionLabels={surnameLabelsMap}
+                                            bilingualDisplay={isEnPrimary ? "enFirst" : "guFirst"}
+                                          />
+                                          {form.surname && (
+                                            <div style={{ fontSize: "0.72rem", color: "#0F766E", fontWeight: 700 }}>
+                                              🇮🇳 {lookupSurGu(form.surname)}
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                    {(form.fullName || form.guFields?.fullName) && (
+                                      <div
+                                        style={{
+                                          marginTop: 8,
+                                          padding: "6px 10px",
+                                          background: "#F0FDF4",
+                                          border: "1px solid #BBF7D0",
+                                          borderRadius: 8,
+                                          fontSize: "0.8rem",
+                                          color: "#166534",
+                                          fontWeight: 700
+                                        }}
+                                      >
+                                        ✓ {isEnPrimary ? "Combined Full Name" : "પૂરું નામ"}:{" "}
+                                        <span>{form.fullName || "-"}</span>
+                                        {form.guFields?.fullName ? `  •  ${form.guFields.fullName}` : ""}
+                                      </div>
+                                    )}
                                   </div>
-                                )}
+                                );
+                              })()}
+                              <div className="mat-bf-shared-grid">
                                 {canShowFieldInBilingualForm("gender") && (
                                   <div className={`mat-field${validationErrors?.gender ? " mat-field-invalid" : ""}`} data-field-key="gender" style={getAdminHiddenStyle("gender")}>
                                     <label className="mat-label">{biLabel("gender", enT.lblGender, guT.lblGender)}</label>
