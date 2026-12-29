@@ -9039,6 +9039,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               {renderFamilyPersonCard("father", { bilingual: true, primaryL: primaryLang })}
                               {renderFamilyPersonCard("mother", { bilingual: true, primaryL: primaryLang })}
                               {renderSiblingsRepeaterCard({ bilingual: true, primaryL: primaryLang })}
+                              {renderPairedTextField("notes", enT.lblNotes, guT.lblNotes, enT.phNotes, guT.phNotes, { multiline: true, isNotes: true })}
                               <div className="mat-bf-shared-grid">
                                 {canShowFieldInBilingualForm("managedBy") && (
                                   <div className={`mat-field${validationErrors?.managedBy ? " mat-field-invalid" : ""}`} data-field-key="managedBy" style={getAdminHiddenStyle("managedBy")}>
@@ -9084,7 +9085,6 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                 )}
                                 {renderCustomFieldsForSection("family", { bilingual: true, primaryL: primaryLang })}
                               </div>
-                              {renderPairedTextField("notes", enT.lblNotes, guT.lblNotes, enT.phNotes, guT.phNotes, { multiline: true, isNotes: true })}
                             </div>
 
                             {/* CUSTOM SECTIONS ADDED BY ADMIN */}
