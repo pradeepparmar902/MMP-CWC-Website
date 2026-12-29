@@ -399,11 +399,6 @@ export default function MatchProposalsTracker({
           )}
         </div>
       </h3>
-      <p className="mat-card-sub" style={{ marginBottom: 14 }}>
-        Tracks every match shortlisted or sent via WhatsApp (Text / PDF / Image), along with each family&apos;s{" "}
-        <strong>Yes / No / On Hold</strong> response and comments. Select any candidate below to see{" "}
-        <strong>whom we proposed to them</strong> AND <strong>to whom they were proposed</strong>.
-      </p>
 
       {/* Active Candidate Scope Indicator */}
       {selectedCandidateId && selectedProfile && (
