@@ -7287,6 +7287,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     onUpdateProposal={handleUpdateMatchProposal}
                     onDeleteProposal={handleDeleteMatchProposal}
                     onProposeReverse={(toProf, propProf) => handleLogMatchProposals(toProf, [propProf], "Shortlisted / Two-Way")}
+                    onConfirmMatch={handleCloseCandidateProfile}
                     onViewProfile={(prof) => setAdminViewProfile(prof)}
                     onLoadTestProfiles={handleLoad5x5TestProfiles}
                     onOpenMatchmakingFor={(prof) => {
@@ -11276,6 +11277,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                   onUpdateProposal={handleUpdateMatchProposal}
                   onDeleteProposal={handleDeleteMatchProposal}
                   onProposeReverse={(toProf, propProf) => handleLogMatchProposals(toProf, [propProf], "Shortlisted / Two-Way")}
+                  onConfirmMatch={handleCloseCandidateProfile}
                   onViewProfile={(prof) => setAdminViewProfile(prof)}
                   onLoadTestProfiles={handleLoad5x5TestProfiles}
                 />
@@ -11293,6 +11295,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                 onUpdateProposal={handleUpdateMatchProposal}
                 onDeleteProposal={handleDeleteMatchProposal}
                 onProposeReverse={(toProf, propProf) => handleLogMatchProposals(toProf, [propProf], "Shortlisted / Two-Way")}
+                onConfirmMatch={handleCloseCandidateProfile}
                 onViewProfile={(prof) => setAdminViewProfile(prof)}
                 onLoadTestProfiles={handleLoad5x5TestProfiles}
                 onOpenMatchmakingFor={(prof) => {

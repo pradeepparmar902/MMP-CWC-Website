@@ -30,6 +30,7 @@ export default function MatchProposalsTracker({
   onUpdateProposal,
   onDeleteProposal,
   onProposeReverse,
+  onConfirmMatch,
   onViewProfile,
   onOpenMatchmakingFor,
   onLoadTestProfiles,
@@ -45,6 +46,20 @@ export default function MatchProposalsTracker({
   const [tableSearch, setTableSearch] = useState("");
   const [commentDrafts, setCommentDrafts] = useState({});
   const [proposerCommentDrafts, setProposerCommentDrafts] = useState({});
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmPartnerId, setConfirmPartnerId] = useState("");
+  const [confirmOutsideName, setConfirmOutsideName] = useState("");
+  const [confirmDate, setConfirmDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [confirmNote, setConfirmNote] = useState("");
+  const [confirmMsg, setConfirmMsg] = useState("");
+
+  useEffect(() => {
+    setConfirmOpen(false);
+    setConfirmPartnerId("");
+    setConfirmOutsideName("");
+    setConfirmNote("");
+    setConfirmMsg("");
+  }, [selectedCandidateId]);
 
   const profileMap = useMemo(() => {
     const map = new Map();
@@ -335,6 +350,29 @@ export default function MatchProposalsTracker({
                   ⇄ Also Log Reverse
                 </button>
               )}
+            {onConfirmMatch && selectedProfile && otherP && (
+              <button
+                type="button"
+                className="mat-btn mat-btn-outline mat-btn-sm"
+                style={{
+                  padding: "2px 8px",
+                  fontSize: "0.69rem",
+                  borderColor: "#D97706",
+                  color: "#92400E",
+                  background: "#FEF3C7",
+                  fontWeight: 700
+                }}
+                disabled={saving}
+                onClick={() => {
+                  setConfirmPartnerId(otherP.profileId);
+                  setConfirmOpen(true);
+                  setConfirmMsg("");
+                }}
+                title={`Confirm engagement / marriage between ${selectedProfile.fullName || selectedProfile.profileId} and ${otherP.fullName || otherP.profileId}`}
+              >
+                💍 Confirm
+              </button>
+            )}
             {onDeleteProposal && (
               <button
                 type="button"
@@ -640,6 +678,24 @@ export default function MatchProposalsTracker({
         </select>
         {selectedCandidateId && (
           <>
+            {onConfirmMatch && selectedProfile && (
+              <button
+                type="button"
+                className="mat-btn mat-btn-sm"
+                style={{
+                  background: confirmOpen ? "#B45309" : "linear-gradient(135deg, #D97706, #B45309)",
+                  color: "#FFFFFF",
+                  border: "none",
+                  fontWeight: 800
+                }}
+                onClick={() => {
+                  setConfirmOpen((prev) => !prev);
+                  setConfirmMsg("");
+                }}
+              >
+                💍 {confirmOpen ? "Close Confirm" : "Confirm / Married"}
+              </button>
+            )}
             {onOpenMatchmakingFor && selectedProfile && (
               <button
                 type="button"
@@ -659,6 +715,244 @@ export default function MatchProposalsTracker({
           </>
         )}
       </div>
+
+      {/* Confirmed / Engaged / Married Status Banner for Selected Candidate */}
+      {selectedProfile &&
+        (selectedProfile.status === "engaged_app" ||
+          selectedProfile.status === "engaged_outside" ||
+          selectedProfile.status === "married") && (
+          <div
+            style={{
+              background: "#ECFDF5",
+              border: "2px solid #10B981",
+              borderRadius: 10,
+              padding: "9px 12px",
+              marginBottom: 12,
+              fontSize: "0.82rem",
+              color: "#065F46",
+              fontWeight: 700,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 8
+            }}
+          >
+            <span>
+              💍 Confirmed / Engaged:{" "}
+              <strong>{selectedProfile.fullName || selectedProfile.profileId}</strong>{" "}
+              {selectedProfile.status === "engaged_app" ? (
+                <>
+                  with{" "}
+                  <strong>
+                    {selectedProfile.closedPartnerName || selectedProfile.closedPartnerId || "Portal Match"}
+                    {selectedProfile.closedPartnerId ? ` (${selectedProfile.closedPartnerId})` : ""}
+                  </strong>{" "}
+                  (Portal Match)
+                </>
+              ) : (
+                <>
+                  with{" "}
+                  <strong>
+                    {selectedProfile.closedPartnerName || "Other Candidate / Outside List"}
+                  </strong>{" "}
+                  (Outside List)
+                </>
+              )}
+              {selectedProfile.closedDate ? ` • ${selectedProfile.closedDate}` : ""}
+              {selectedProfile.closedNote ? ` — ${selectedProfile.closedNote}` : ""}
+            </span>
+          </div>
+        )}
+
+      {/* Confirm / Married Inline Dropdown Panel */}
+      {confirmOpen && selectedProfile && onConfirmMatch && (() => {
+        const proposedIdsSet = new Set([
+          ...proposedBySelected.map((mp) => mp.proposedProfileId),
+          ...receivedBySelected.map((mp) => mp.toProfileId)
+        ]);
+        const proposedCandidates = (profiles || []).filter(
+          (p) => p.profileId !== selectedProfile.profileId && proposedIdsSet.has(p.profileId)
+        );
+        const otherPortalCandidates = (profiles || []).filter(
+          (p) =>
+            p.profileId !== selectedProfile.profileId &&
+            !proposedIdsSet.has(p.profileId) &&
+            (p.status === "approved" || p.status === "pending")
+        );
+
+        const handleSubmitConfirm = async () => {
+          if (!confirmPartnerId) {
+            setConfirmMsg("⚠️ Please select whom the match is confirmed with (or choose Other Candidate / Not from this list).");
+            return;
+          }
+          if (confirmPartnerId === "__OUTSIDE__") {
+            await onConfirmMatch({
+              candidateId: selectedProfile.profileId,
+              type: "engaged_outside",
+              outsideName: confirmOutsideName.trim() || "Other Candidate (Outside List)",
+              date: confirmDate,
+              note: confirmNote.trim()
+            });
+            setConfirmMsg(`✅ Confirmed ${selectedProfile.fullName || selectedProfile.profileId} with Other Candidate / Outside List.`);
+          } else {
+            const partnerObj = profileMap.get(confirmPartnerId);
+            await onConfirmMatch({
+              candidateId: selectedProfile.profileId,
+              type: "engaged_app",
+              partnerId: confirmPartnerId,
+              date: confirmDate,
+              note: confirmNote.trim()
+            });
+            setConfirmMsg(
+              `✅ Confirmed ${selectedProfile.fullName || selectedProfile.profileId} with ${partnerObj?.fullName || confirmPartnerId} (Both marked Engaged via Portal).`
+            );
+          }
+          setConfirmOpen(false);
+        };
+
+        return (
+          <div
+            style={{
+              background: "#FFFBEB",
+              border: "2px solid #F59E0B",
+              borderRadius: 12,
+              padding: "12px 14px",
+              marginBottom: 14,
+              display: "flex",
+              flexDirection: "column",
+              gap: 10
+            }}
+          >
+            <div style={{ fontWeight: 800, fontSize: "0.88rem", color: "#92400E" }}>
+              💍 Confirm Engagement / Marriage for {selectedProfile.fullName || selectedProfile.surname} ({selectedProfile.profileId})
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10 }}>
+              <div>
+                <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: "#78350F", marginBottom: 4 }}>
+                  Confirmed / Married With *
+                </label>
+                <select
+                  className="mat-select"
+                  style={{ width: "100%", padding: "7px 10px", fontSize: "0.82rem" }}
+                  value={confirmPartnerId}
+                  onChange={(e) => {
+                    setConfirmPartnerId(e.target.value);
+                    setConfirmMsg("");
+                  }}
+                >
+                  <option value="">-- Select Confirmed Candidate --</option>
+                  {proposedCandidates.length > 0 && (
+                    <optgroup label="📌 Shortlisted / Proposed Matches">
+                      {proposedCandidates.map((p) => (
+                        <option key={p.profileId} value={p.profileId}>
+                          {p.profileId} — {p.fullName || p.surname} ({p.city || "-"})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {otherPortalCandidates.length > 0 && (
+                    <optgroup label="👥 Other Candidates in Portal">
+                      {otherPortalCandidates.map((p) => (
+                        <option key={p.profileId} value={p.profileId}>
+                          {p.profileId} — {p.fullName || p.surname} ({p.gender || "-"}, {p.city || "-"})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="🌐 Outside Portal">
+                    <option value="__OUTSIDE__">🌐 Other Candidate / Not from this list</option>
+                  </optgroup>
+                </select>
+              </div>
+
+              {confirmPartnerId === "__OUTSIDE__" && (
+                <div>
+                  <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: "#78350F", marginBottom: 4 }}>
+                    Outside Candidate Name / Details (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    className="mat-input"
+                    style={{ width: "100%", padding: "7px 10px", fontSize: "0.82rem" }}
+                    placeholder="e.g. Partner name, village / city..."
+                    value={confirmOutsideName}
+                    onChange={(e) => setConfirmOutsideName(e.target.value)}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: "#78350F", marginBottom: 4 }}>
+                  Date (Engagement / Marriage)
+                </label>
+                <input
+                  type="date"
+                  className="mat-input"
+                  style={{ width: "100%", padding: "6px 10px", fontSize: "0.82rem" }}
+                  value={confirmDate}
+                  onChange={(e) => setConfirmDate(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 700, color: "#78350F", marginBottom: 4 }}>
+                  Remark / Note (Optional)
+                </label>
+                <input
+                  type="text"
+                  className="mat-input"
+                  style={{ width: "100%", padding: "7px 10px", fontSize: "0.82rem" }}
+                  placeholder="e.g. Engaged / Married, families finalised..."
+                  value={confirmNote}
+                  onChange={(e) => setConfirmNote(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {confirmMsg && (
+              <div style={{ fontSize: "0.78rem", fontWeight: 700, color: confirmMsg.startsWith("⚠️") ? "#B91C1C" : "#15803D" }}>
+                {confirmMsg}
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="mat-btn mat-btn-success mat-btn-sm"
+                disabled={saving || !confirmPartnerId}
+                onClick={handleSubmitConfirm}
+              >
+                {saving ? "⏳ Saving..." : "✅ Save Confirmation"}
+              </button>
+              <button
+                type="button"
+                className="mat-btn mat-btn-outline mat-btn-sm"
+                onClick={() => setConfirmOpen(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {confirmMsg && !confirmOpen && (
+        <div
+          style={{
+            background: "#F0FDF4",
+            border: "1px solid #86EFAC",
+            borderRadius: 8,
+            padding: "7px 11px",
+            marginBottom: 12,
+            fontSize: "0.78rem",
+            fontWeight: 700,
+            color: "#166534"
+          }}
+        >
+          {confirmMsg}
+        </div>
+      )}
 
       {/* MODE 1: TWO-WAY CANDIDATE VIEW */}
       {selectedCandidateId ? (
@@ -937,7 +1231,33 @@ export default function MatchProposalsTracker({
                           </div>
                         </td>
                         <td>
-                          {onDeleteProposal && (
+                          <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                            {onConfirmMatch && (
+                              <button
+                                type="button"
+                                className="mat-btn mat-btn-outline mat-btn-sm"
+                                style={{
+                                  padding: "3px 7px",
+                                  fontSize: "0.72rem",
+                                  borderColor: "#D97706",
+                                  color: "#92400E",
+                                  background: "#FEF3C7",
+                                  fontWeight: 700
+                                }}
+                                disabled={saving}
+                                onClick={() => {
+                                  setSelectedCandidateId(mp.toProfileId);
+                                  setTimeout(() => {
+                                    setConfirmPartnerId(mp.proposedProfileId);
+                                    setConfirmOpen(true);
+                                  }, 0);
+                                }}
+                                title="Confirm engagement / marriage for this pair"
+                              >
+                                💍
+                              </button>
+                            )}
+                            {onDeleteProposal && (
                             <button
                               type="button"
                               className="mat-btn mat-btn-outline mat-btn-sm"
@@ -953,6 +1273,7 @@ export default function MatchProposalsTracker({
                               🗑️
                             </button>
                           )}
+                          </div>
                         </td>
                       </tr>
                     );
