@@ -44,6 +44,7 @@ export default function MatchProposalsTracker({
   const [statusFilter, setStatusFilter] = useState("all");
   const [tableSearch, setTableSearch] = useState("");
   const [commentDrafts, setCommentDrafts] = useState({});
+  const [proposerCommentDrafts, setProposerCommentDrafts] = useState({});
 
   const profileMap = useMemo(() => {
     const map = new Map();
@@ -165,7 +166,7 @@ export default function MatchProposalsTracker({
         if (!q) return true;
         const toP = profileMap.get(mp.toProfileId);
         const propP = profileMap.get(mp.proposedProfileId);
-        const hay = `${mp.toProfileId} ${toP?.fullName || ""} ${toP?.surname || ""} ${mp.proposedProfileId} ${propP?.fullName || ""} ${propP?.surname || ""} ${mp.responseComment || ""} ${mp.channel || ""}`.toLowerCase();
+        const hay = `${mp.toProfileId} ${toP?.fullName || ""} ${toP?.surname || ""} ${mp.proposedProfileId} ${propP?.fullName || ""} ${propP?.surname || ""} ${mp.proposerComment || ""} ${mp.responseComment || ""} ${mp.channel || ""}`.toLowerCase();
         return hay.includes(q);
       })
       .sort((a, b) => String(b.informedAt || "").localeCompare(String(a.informedAt || "")));
@@ -178,14 +179,30 @@ export default function MatchProposalsTracker({
     onUpdateProposal(mp.id, { responseComment: draft });
   };
 
+  const handleSaveProposerComment = (mp) => {
+    if (!onUpdateProposal) return;
+    const draft = proposerCommentDrafts[mp.id];
+    if (draft === undefined || draft === (mp.proposerComment || "")) return;
+    onUpdateProposal(mp.id, { proposerComment: draft });
+  };
+
   const renderProposalCard = (mp, direction) => {
     // direction === "proposedTo": selected candidate sent proposal to mp.proposedProfileId (receiver responds)
     // direction === "receivedFrom": selected candidate received proposal from mp.toProfileId (selected candidate responds)
     const otherPid = direction === "proposedTo" ? mp.proposedProfileId : mp.toProfileId;
     const otherP = profileMap.get(otherPid);
+    const senderP = profileMap.get(mp.toProfileId);
+    const receiverP = profileMap.get(mp.proposedProfileId);
+    const senderName = senderP?.fullName || senderP?.surname || mp.toProfileId;
+    const receiverName = receiverP?.fullName || receiverP?.surname || mp.proposedProfileId;
     const meta = RESPONSE_META[mp.response || "pending"] || RESPONSE_META.pending;
+    const curProposerComment =
+      proposerCommentDrafts[mp.id] !== undefined ? proposerCommentDrafts[mp.id] : mp.proposerComment || "";
     const curComment = commentDrafts[mp.id] !== undefined ? commentDrafts[mp.id] : mp.responseComment || "";
     const mutual = isMutualYes(mp);
+    const reverseMp = (proposals || []).find(
+      (p) => p.toProfileId === mp.proposedProfileId && p.proposedProfileId === mp.toProfileId
+    );
 
     return (
       <div
@@ -368,33 +385,107 @@ export default function MatchProposalsTracker({
           })}
         </div>
 
-        {/* Response Comment Input */}
-        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <input
-            type="text"
-            className="mat-input"
-            style={{ padding: "5px 8px", fontSize: "0.78rem", flex: 1 }}
-            placeholder="Add response comment / reason (e.g. Family liked profile, Age gap issue, Meeting planned)..."
-            value={curComment}
-            onChange={(e) => setCommentDrafts((prev) => ({ ...prev, [mp.id]: e.target.value }))}
-            onBlur={() => handleSaveComment(mp)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleSaveComment(mp);
-              }
-            }}
-          />
-          {commentDrafts[mp.id] !== undefined && commentDrafts[mp.id] !== (mp.responseComment || "") && (
-            <button
-              type="button"
-              className="mat-btn mat-btn-success mat-btn-sm"
-              style={{ padding: "4px 9px", fontSize: "0.72rem" }}
-              disabled={saving}
-              onClick={() => handleSaveComment(mp)}
+        {/* Two-Line Remarks: Line 1 = Proposer's Remark, Line 2 = Receiver's / Proposee's Remark */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 2 }}>
+          <div>
+            <div style={{ fontSize: "0.69rem", fontWeight: 700, color: "#0F766E", marginBottom: 2 }}>
+              ✍️ Remark by {senderName} (Proposer):
+            </div>
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <input
+                type="text"
+                className="mat-input"
+                style={{ padding: "5px 8px", fontSize: "0.78rem", flex: 1, background: "#F0FDFA", borderColor: "#99F6E4" }}
+                placeholder={`Remark by ${senderName} (e.g. Liked education / family background)...`}
+                value={curProposerComment}
+                onChange={(e) => setProposerCommentDrafts((prev) => ({ ...prev, [mp.id]: e.target.value }))}
+                onBlur={() => handleSaveProposerComment(mp)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleSaveProposerComment(mp);
+                  }
+                }}
+              />
+              {proposerCommentDrafts[mp.id] !== undefined &&
+                proposerCommentDrafts[mp.id] !== (mp.proposerComment || "") && (
+                  <button
+                    type="button"
+                    className="mat-btn mat-btn-success mat-btn-sm"
+                    style={{ padding: "4px 9px", fontSize: "0.72rem" }}
+                    disabled={saving}
+                    onClick={() => handleSaveProposerComment(mp)}
+                  >
+                    💾 Save
+                  </button>
+                )}
+            </div>
+          </div>
+
+          <div>
+            <div style={{ fontSize: "0.69rem", fontWeight: 700, color: "#1D4ED8", marginBottom: 2 }}>
+              💬 Remark for / by {receiverName} (Proposee Response):
+            </div>
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <input
+                type="text"
+                className="mat-input"
+                style={{ padding: "5px 8px", fontSize: "0.78rem", flex: 1, background: "#EFF6FF", borderColor: "#BFDBFE" }}
+                placeholder={`Response remark by ${receiverName} (e.g. Family liked profile, Ready to meet)...`}
+                value={curComment}
+                onChange={(e) => setCommentDrafts((prev) => ({ ...prev, [mp.id]: e.target.value }))}
+                onBlur={() => handleSaveComment(mp)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleSaveComment(mp);
+                  }
+                }}
+              />
+              {commentDrafts[mp.id] !== undefined && commentDrafts[mp.id] !== (mp.responseComment || "") && (
+                <button
+                  type="button"
+                  className="mat-btn mat-btn-success mat-btn-sm"
+                  style={{ padding: "4px 9px", fontSize: "0.72rem" }}
+                  disabled={saving}
+                  onClick={() => handleSaveComment(mp)}
+                >
+                  💾 Save
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* When BOTH proposed to each other, also show remarks from the reverse proposal */}
+          {reverseMp && (reverseMp.proposerComment || reverseMp.responseComment) && (
+            <div
+              style={{
+                background: "#FEFCE8",
+                border: "1px dashed #F59E0B",
+                borderRadius: 8,
+                padding: "6px 9px",
+                fontSize: "0.72rem",
+                color: "#78350F",
+                display: "flex",
+                flexDirection: "column",
+                gap: 3
+              }}
             >
-              💾 Save
-            </button>
+              <div style={{ fontWeight: 800, color: "#92400E" }}>
+                ⇄ Two-Way Proposal Remarks ({receiverName} → {senderName} •{" "}
+                {(RESPONSE_META[reverseMp.response || "pending"] || RESPONSE_META.pending).label}):
+              </div>
+              {reverseMp.proposerComment && (
+                <div>
+                  <strong>{receiverName}:</strong> {reverseMp.proposerComment}
+                </div>
+              )}
+              {reverseMp.responseComment && (
+                <div>
+                  <strong>{senderName}:</strong> {reverseMp.responseComment}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -686,7 +777,7 @@ export default function MatchProposalsTracker({
                     <th>📥 Proposed To (Received By)</th>
                     <th>Channel &amp; Date</th>
                     <th>Receiver&apos;s Response</th>
-                    <th>Response Comment</th>
+                    <th>Remarks (Proposer &amp; Receiver)</th>
                     <th>Action</th>
                   </tr>
                 </thead>
@@ -777,36 +868,72 @@ export default function MatchProposalsTracker({
                             <option value="on_hold">⏸️ On Hold</option>
                           </select>
                         </td>
-                        <td style={{ minWidth: 210 }}>
-                          <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                            <input
-                              type="text"
-                              className="mat-input"
-                              style={{ padding: "4px 7px", fontSize: "0.78rem", flex: 1 }}
-                              placeholder="Add comment..."
-                              value={curComment}
-                              onChange={(e) =>
-                                setCommentDrafts((prev) => ({ ...prev, [mp.id]: e.target.value }))
-                              }
-                              onBlur={() => handleSaveComment(mp)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  handleSaveComment(mp);
+                        <td style={{ minWidth: 230 }}>
+                          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                            <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                              <input
+                                type="text"
+                                className="mat-input"
+                                style={{ padding: "4px 7px", fontSize: "0.76rem", flex: 1, background: "#F0FDFA" }}
+                                placeholder="Proposer remark..."
+                                value={
+                                  proposerCommentDrafts[mp.id] !== undefined
+                                    ? proposerCommentDrafts[mp.id]
+                                    : mp.proposerComment || ""
                                 }
-                              }}
-                            />
-                            {commentDrafts[mp.id] !== undefined &&
-                              commentDrafts[mp.id] !== (mp.responseComment || "") && (
-                                <button
-                                  type="button"
-                                  className="mat-btn mat-btn-success mat-btn-sm"
-                                  style={{ padding: "3px 7px", fontSize: "0.7rem" }}
-                                  onClick={() => handleSaveComment(mp)}
-                                >
-                                  💾
-                                </button>
-                              )}
+                                onChange={(e) =>
+                                  setProposerCommentDrafts((prev) => ({ ...prev, [mp.id]: e.target.value }))
+                                }
+                                onBlur={() => handleSaveProposerComment(mp)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    handleSaveProposerComment(mp);
+                                  }
+                                }}
+                              />
+                              {proposerCommentDrafts[mp.id] !== undefined &&
+                                proposerCommentDrafts[mp.id] !== (mp.proposerComment || "") && (
+                                  <button
+                                    type="button"
+                                    className="mat-btn mat-btn-success mat-btn-sm"
+                                    style={{ padding: "3px 7px", fontSize: "0.7rem" }}
+                                    onClick={() => handleSaveProposerComment(mp)}
+                                  >
+                                    💾
+                                  </button>
+                                )}
+                            </div>
+                            <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                              <input
+                                type="text"
+                                className="mat-input"
+                                style={{ padding: "4px 7px", fontSize: "0.76rem", flex: 1, background: "#EFF6FF" }}
+                                placeholder="Receiver response remark..."
+                                value={curComment}
+                                onChange={(e) =>
+                                  setCommentDrafts((prev) => ({ ...prev, [mp.id]: e.target.value }))
+                                }
+                                onBlur={() => handleSaveComment(mp)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    handleSaveComment(mp);
+                                  }
+                                }}
+                              />
+                              {commentDrafts[mp.id] !== undefined &&
+                                commentDrafts[mp.id] !== (mp.responseComment || "") && (
+                                  <button
+                                    type="button"
+                                    className="mat-btn mat-btn-success mat-btn-sm"
+                                    style={{ padding: "3px 7px", fontSize: "0.7rem" }}
+                                    onClick={() => handleSaveComment(mp)}
+                                  >
+                                    💾
+                                  </button>
+                                )}
+                            </div>
                           </div>
                         </td>
                         <td>
