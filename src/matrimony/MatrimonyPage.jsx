@@ -500,6 +500,27 @@ function MasterSelectInput({
             >
               -- {placeholder} --
             </button>
+            {allowOther && (
+              <button
+                type="button"
+                onClick={() => handleSelectOption("__OTHER__")}
+                style={{
+                  width: "100%",
+                  textAlign: "left",
+                  padding: "9px 12px",
+                  border: "none",
+                  borderBottom: "1.5px solid #FDE68A",
+                  background: showFreeBox ? "#FEF3C7" : "#FFFBEB",
+                  color: "#92400E",
+                  fontWeight: 800,
+                  fontSize: "0.84rem",
+                  cursor: "pointer"
+                }}
+              >
+                ➕ {tr.otherOption || "Other"}
+                {query.trim() ? ` — "${query.trim()}"` : ""}
+              </button>
+            )}
             {filteredList.length === 0 ? (
               <div style={{ padding: "12px", fontSize: "0.82rem", color: "#9D174D", textAlign: "center", background: "#FFFDF7" }}>
                 {lang === "gu" ? "કોઈ પરિણામ મળ્યું નથી" : "No matching options found"}
@@ -552,27 +573,6 @@ function MasterSelectInput({
                 }}
               >
                 {displayOption(rawVal)} ✓
-              </button>
-            )}
-            {allowOther && (
-              <button
-                type="button"
-                onClick={() => handleSelectOption("__OTHER__")}
-                style={{
-                  width: "100%",
-                  textAlign: "left",
-                  padding: "9px 11px",
-                  border: "none",
-                  borderTop: "1px solid #FDE68A",
-                  background: showFreeBox ? "#FEF3C7" : "#FFFBEB",
-                  color: "#92400E",
-                  fontWeight: 700,
-                  fontSize: "0.83rem",
-                  cursor: "pointer"
-                }}
-              >
-                ➕ {tr.otherOption || "Other"}
-                {query.trim() ? ` — "${query.trim()}"` : ""}
               </button>
             )}
           </div>
