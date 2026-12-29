@@ -136,14 +136,17 @@ export default function MatchProposalsTracker({
 
   const selectedProfile = selectedCandidateId ? profileMap.get(selectedCandidateId) : null;
 
-  const proposedToSelected = useMemo(() => {
+  // Rule:
+  // mp.toProfileId       = Sender / Proposer (Column 1 Selected Candidate, e.g. Rohan)
+  // mp.proposedProfileId = Receiver / Proposed Match (Column 2/3 Match, e.g. Priya, Nidhi)
+  const proposedBySelected = useMemo(() => {
     if (!selectedCandidateId) return [];
     return (proposals || [])
       .filter((mp) => mp.toProfileId === selectedCandidateId)
       .sort((a, b) => String(b.informedAt || "").localeCompare(String(a.informedAt || "")));
   }, [proposals, selectedCandidateId]);
 
-  const selectedProposedToOthers = useMemo(() => {
+  const receivedBySelected = useMemo(() => {
     if (!selectedCandidateId) return [];
     return (proposals || [])
       .filter((mp) => mp.proposedProfileId === selectedCandidateId)
@@ -176,8 +179,9 @@ export default function MatchProposalsTracker({
   };
 
   const renderProposalCard = (mp, direction) => {
-    // direction === "sentToSelected": show proposedProfileId; direction === "selectedSentToOther": show toProfileId
-    const otherPid = direction === "sentToSelected" ? mp.proposedProfileId : mp.toProfileId;
+    // direction === "proposedTo": selected candidate sent proposal to mp.proposedProfileId (receiver responds)
+    // direction === "receivedFrom": selected candidate received proposal from mp.toProfileId (selected candidate responds)
+    const otherPid = direction === "proposedTo" ? mp.proposedProfileId : mp.toProfileId;
     const otherP = profileMap.get(otherPid);
     const meta = RESPONSE_META[mp.response || "pending"] || RESPONSE_META.pending;
     const curComment = commentDrafts[mp.id] !== undefined ? commentDrafts[mp.id] : mp.responseComment || "";
@@ -264,37 +268,12 @@ export default function MatchProposalsTracker({
                 👁️
               </button>
             )}
-            {direction === "selectedSentToOther" &&
+            {direction === "receivedFrom" &&
               onProposeReverse &&
               selectedProfile &&
               otherP &&
               !(proposals || []).some(
                 (p) => p.toProfileId === selectedProfile.profileId && p.proposedProfileId === otherP.profileId
-              ) && (
-                <button
-                  type="button"
-                  className="mat-btn mat-btn-outline mat-btn-sm"
-                  style={{
-                    padding: "2px 8px",
-                    fontSize: "0.69rem",
-                    borderColor: "#0284C7",
-                    color: "#0369A1",
-                    background: "#E0F2FE",
-                    fontWeight: 700
-                  }}
-                  disabled={saving}
-                  onClick={() => onProposeReverse(selectedProfile, otherP)}
-                  title={`Also log reverse proposal received by ${selectedProfile.fullName || selectedProfile.profileId} from ${otherP.fullName || otherP.profileId}`}
-                >
-                  ⇄ Also Propose Back
-                </button>
-              )}
-            {direction === "sentToSelected" &&
-              onProposeReverse &&
-              selectedProfile &&
-              otherP &&
-              !(proposals || []).some(
-                (p) => p.toProfileId === otherP.profileId && p.proposedProfileId === selectedProfile.profileId
               ) && (
                 <button
                   type="button"
@@ -308,10 +287,35 @@ export default function MatchProposalsTracker({
                     fontWeight: 700
                   }}
                   disabled={saving}
-                  onClick={() => onProposeReverse(otherP, selectedProfile)}
-                  title={`Also send ${selectedProfile.fullName || selectedProfile.profileId}'s proposal to ${otherP.fullName || otherP.profileId}`}
+                  onClick={() => onProposeReverse(selectedProfile, otherP)}
+                  title={`Also propose ${selectedProfile.fullName || selectedProfile.profileId} back to ${otherP.fullName || otherP.profileId}`}
                 >
-                  ⇄ Also Propose To Them
+                  ⇄ Also Propose Back
+                </button>
+              )}
+            {direction === "proposedTo" &&
+              onProposeReverse &&
+              selectedProfile &&
+              otherP &&
+              !(proposals || []).some(
+                (p) => p.toProfileId === otherP.profileId && p.proposedProfileId === selectedProfile.profileId
+              ) && (
+                <button
+                  type="button"
+                  className="mat-btn mat-btn-outline mat-btn-sm"
+                  style={{
+                    padding: "2px 8px",
+                    fontSize: "0.69rem",
+                    borderColor: "#0284C7",
+                    color: "#0369A1",
+                    background: "#E0F2FE",
+                    fontWeight: 700
+                  }}
+                  disabled={saving}
+                  onClick={() => onProposeReverse(otherP, selectedProfile)}
+                  title={`Also log reverse proposal from ${otherP.fullName || otherP.profileId} to ${selectedProfile.fullName || selectedProfile.profileId}`}
+                >
+                  ⇄ Also Log Reverse
                 </button>
               )}
             {onDeleteProposal && (
@@ -334,7 +338,7 @@ export default function MatchProposalsTracker({
         {/* 1-Click Yes / No / On Hold / Pending Response Buttons */}
         <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
           <span style={{ fontSize: "0.71rem", fontWeight: 700, color: "#475569" }}>
-            {direction === "sentToSelected"
+            {direction === "receivedFrom"
               ? `${selectedProfile?.fullName || selectedCandidateId}'s Response:`
               : `${otherP?.fullName || otherPid}'s Response:`}
           </span>
@@ -448,7 +452,7 @@ export default function MatchProposalsTracker({
         >
           <span>
             📊 Dashboard filtered for: <strong>{selectedProfile.fullName || selectedProfile.surname} ({selectedProfile.profileId})</strong> —{" "}
-            📤 Proposed To: {selectedProposedToOthers.length} • 📥 Proposal Received: {proposedToSelected.length} (Portal Total: {stats.globalTotal})
+            📤 Proposed To: {proposedBySelected.length} • 📥 Proposal Received: {receivedBySelected.length} (Portal Total: {stats.globalTotal})
           </span>
           <button
             type="button"
@@ -533,12 +537,12 @@ export default function MatchProposalsTracker({
         >
           <option value="">-- All Proposals Log ({proposals.length}) --</option>
           {candidateOptions.map((p) => {
-            const sentOfCount = (proposals || []).filter((mp) => mp.proposedProfileId === p.profileId).length;
-            const receivedCount = (proposals || []).filter((mp) => mp.toProfileId === p.profileId).length;
+            const proposedToCount = (proposals || []).filter((mp) => mp.toProfileId === p.profileId).length;
+            const receivedCount = (proposals || []).filter((mp) => mp.proposedProfileId === p.profileId).length;
             return (
               <option key={p.profileId} value={p.profileId}>
                 {p.profileId} — {p.fullName || p.surname} ({p.gender || "-"}, {p.city || "-"})
-                {sentOfCount || receivedCount ? ` [Proposed To: ${sentOfCount} | Received: ${receivedCount}]` : ""}
+                {proposedToCount || receivedCount ? ` [Proposed To: ${proposedToCount} | Received: ${receivedCount}]` : ""}
               </option>
             );
           })}
@@ -585,18 +589,18 @@ export default function MatchProposalsTracker({
             }}
           >
             <div style={{ fontWeight: 800, fontSize: "0.92rem", color: "#14532D", marginBottom: 4 }}>
-              📤 Proposed To ({selectedProposedToOthers.length})
+              📤 Proposed To ({proposedBySelected.length})
             </div>
             <div style={{ fontSize: "0.74rem", color: "#15803D", marginBottom: 10 }}>
               Proposals sent by <strong>{selectedProfile?.fullName || selectedCandidateId}</strong> to other candidates:
             </div>
-            {selectedProposedToOthers.length === 0 ? (
+            {proposedBySelected.length === 0 ? (
               <div style={{ fontSize: "0.8rem", color: "#64748B", padding: "12px 4px" }}>
                 No proposals sent to other candidates yet.
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {selectedProposedToOthers.map((mp) => renderProposalCard(mp, "selectedSentToOther"))}
+                {proposedBySelected.map((mp) => renderProposalCard(mp, "proposedTo"))}
               </div>
             )}
           </div>
@@ -612,18 +616,18 @@ export default function MatchProposalsTracker({
             }}
           >
             <div style={{ fontWeight: 800, fontSize: "0.92rem", color: "#0C4A6E", marginBottom: 4 }}>
-              📥 Proposal Received ({proposedToSelected.length})
+              📥 Proposal Received ({receivedBySelected.length})
             </div>
             <div style={{ fontSize: "0.74rem", color: "#0369A1", marginBottom: 10 }}>
               Proposals received by <strong>{selectedProfile?.fullName || selectedCandidateId}</strong> from other candidates:
             </div>
-            {proposedToSelected.length === 0 ? (
+            {receivedBySelected.length === 0 ? (
               <div style={{ fontSize: "0.8rem", color: "#64748B", padding: "12px 4px" }}>
                 No proposals received from other candidates yet.
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {proposedToSelected.map((mp) => renderProposalCard(mp, "sentToSelected"))}
+                {receivedBySelected.map((mp) => renderProposalCard(mp, "receivedFrom"))}
               </div>
             )}
           </div>
@@ -678,10 +682,10 @@ export default function MatchProposalsTracker({
               <table className="mat-table">
                 <thead>
                   <tr>
-                    <th>📥 Proposal Received By</th>
-                    <th>📤 Proposed Match (From)</th>
+                    <th>📤 Proposed By (From)</th>
+                    <th>📥 Proposed To (Received By)</th>
                     <th>Channel &amp; Date</th>
-                    <th>Response (Yes / No)</th>
+                    <th>Receiver&apos;s Response</th>
                     <th>Response Comment</th>
                     <th>Action</th>
                   </tr>
