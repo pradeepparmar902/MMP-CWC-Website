@@ -157,33 +157,46 @@ export default function CommunityShell({
     try {
       const signed = await signInLetterEditorAdmin(loginEmail.trim(), loginPass)
       setPortalAuth(signed)
-      // Check cloud allowedAdmins & roles so delegated sub-admins immediately unlock their pages
-      let allowed = canSeeLetterEditorMenu()
-      if (!allowed && signed?.idToken) {
-        try {
-          const store = await loadLetterEditorStore(signed.idToken)
-          allowed = checkLetterEditorAccess(signed, store?.allowedAdmins).allowed
-        } catch {
-          // ignore
-        }
-      }
-      let nextRoles = cloudRoles
-      try {
-        const cfg = await fetchMainSiteConfig()
-        if (Array.isArray(cfg?.access?.roles)) {
-          nextRoles = cfg.access.roles
-          setCloudRoles(nextRoles)
-        }
-      } catch {
-        // ignore
-      }
-      setCanViewAdminPortals(allowed)
-      setCanViewPageBuilder(canUserSeePageBuilderMenu(signed, nextRoles))
+      const initialAllowed = canSeeLetterEditorMenu()
+      setCanViewAdminPortals(initialAllowed)
+      setCanViewPageBuilder(canUserSeePageBuilderMenu(signed, cloudRoles))
+      // Close modal & notify all portal pages immediately — never block Sign-In UI on background config fetches
       setAdminLoginOpen(false)
       setLoginEmail('')
       setLoginPass('')
+      setLoginBusy(false)
       window.dispatchEvent(new Event('trust-auth-changed'))
       window.dispatchEvent(new Event('storage'))
+
+      // Background refresh of cloud allowedAdmins & Access Control roles for delegated sub-admins
+      ;(async () => {
+        let allowed = initialAllowed
+        if (!allowed && signed?.idToken) {
+          try {
+            const store = await Promise.race([
+              loadLetterEditorStore(signed.idToken),
+              new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
+            ])
+            allowed = checkLetterEditorAccess(signed, store?.allowedAdmins).allowed
+            if (allowed) setCanViewAdminPortals(true)
+          } catch {
+            // ignore
+          }
+        }
+        try {
+          const cfg = await Promise.race([
+            fetchMainSiteConfig(),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))
+          ])
+          if (Array.isArray(cfg?.access?.roles)) {
+            setCloudRoles(cfg.access.roles)
+            setCanViewPageBuilder(canUserSeePageBuilderMenu(signed, cfg.access.roles))
+            window.dispatchEvent(new Event('trust-auth-changed'))
+          }
+        } catch {
+          // ignore
+        }
+      })()
     } catch (err) {
       setLoginErr(err?.message || 'Invalid email or password.')
     } finally {
