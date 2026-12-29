@@ -393,9 +393,14 @@ function MasterSelectInput({
           gap: 8,
           textAlign: "left",
           cursor: "pointer",
-          background: "#FFFFFF",
-          color: selectedDisplayText ? "#0F172A" : "#64748B",
-          fontWeight: selectedDisplayText ? 600 : 400,
+          background: open
+            ? "linear-gradient(180deg, #FFF1F2 0%, #FEF3C7 100%)"
+            : selectedDisplayText
+            ? "linear-gradient(180deg, #FFF1F2 0%, #FFFBEB 100%)"
+            : "linear-gradient(180deg, #FFFFFF 0%, #FFFDF5 100%)",
+          borderColor: open ? "#BE185D" : selectedDisplayText ? "#F472B6" : "#F9A8D4",
+          color: selectedDisplayText ? "#881337" : "#64748B",
+          fontWeight: selectedDisplayText ? 700 : 500,
           width: "100%",
           paddingRight: 10,
           ...(hasError && !showFreeBox
@@ -444,19 +449,25 @@ function MasterSelectInput({
         <div
           style={{
             position: "absolute",
-            top: "calc(100% + 3px)",
+            top: "calc(100% + 4px)",
             left: 0,
             right: 0,
             zIndex: 2500,
-            backgroundColor: "#FFFFFF",
+            backgroundColor: "#FFFDF7",
             opacity: 1,
-            border: "2px solid #0D4B5E",
-            borderRadius: 10,
-            boxShadow: "0 14px 36px rgba(15, 23, 42, 0.28)",
+            border: "2px solid #BE185D",
+            borderRadius: 12,
+            boxShadow: "0 14px 36px rgba(136, 19, 55, 0.25)",
             overflow: "hidden"
           }}
         >
-          <div style={{ padding: "7px 8px", borderBottom: "1px solid #E2E8F0", background: "#F8FAFC" }}>
+          <div
+            style={{
+              padding: "8px 9px",
+              borderBottom: "1.5px solid #FBCFE8",
+              background: "linear-gradient(90deg, #FFF1F2 0%, #FEF3C7 100%)"
+            }}
+          >
             <input
               ref={searchInputRef}
               type="text"
@@ -464,33 +475,34 @@ function MasterSelectInput({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={lang === "gu" ? "🔍 શોધો (English / ગુજરાતી)..." : "🔍 Search (English / ગુજરાતી)..."}
-              style={{ padding: "6px 9px", fontSize: "0.82rem", width: "100%", background: "#FFFFFF" }}
+              style={{ padding: "7px 10px", fontSize: "0.84rem", width: "100%", background: "#FFFFFF", borderColor: "#F472B6" }}
             />
           </div>
-          <div style={{ maxHeight: 220, overflowY: "auto" }}>
+          <div style={{ maxHeight: 240, overflowY: "auto" }}>
             <button
               type="button"
               onClick={() => handleSelectOption("")}
               style={{
                 width: "100%",
                 textAlign: "left",
-                padding: "8px 11px",
+                padding: "9px 12px",
                 border: "none",
-                borderBottom: "1px solid #F1F5F9",
-                background: !selectedDisplayText ? "#F0FDFA" : "#FFFFFF",
-                color: "#64748B",
-                fontSize: "0.82rem",
+                borderBottom: "1px solid #FCE7F3",
+                background: !selectedDisplayText ? "#FFF1F2" : "#FFFFFF",
+                color: "#9D174D",
+                fontWeight: 600,
+                fontSize: "0.84rem",
                 cursor: "pointer"
               }}
             >
               -- {placeholder} --
             </button>
             {filteredList.length === 0 ? (
-              <div style={{ padding: "10px 12px", fontSize: "0.8rem", color: "#64748B", textAlign: "center" }}>
+              <div style={{ padding: "12px", fontSize: "0.82rem", color: "#9D174D", textAlign: "center", background: "#FFFDF7" }}>
                 {lang === "gu" ? "કોઈ પરિણામ મળ્યું નથી" : "No matching options found"}
               </div>
             ) : (
-              filteredList.map((opt) => {
+              filteredList.map((opt, optIdx) => {
                 const isSel = !showFreeBox && matchedOption.toLowerCase() === opt.toLowerCase();
                 return (
                   <button
@@ -500,13 +512,13 @@ function MasterSelectInput({
                     style={{
                       width: "100%",
                       textAlign: "left",
-                      padding: "8px 11px",
+                      padding: "9px 12px",
                       border: "none",
-                      borderBottom: "1px solid #F8FAFC",
-                      background: isSel ? "#E0F2FE" : "#FFFFFF",
-                      color: isSel ? "#083344" : "#1E293B",
-                      fontWeight: isSel ? 700 : 500,
-                      fontSize: "0.84rem",
+                      borderBottom: "1px solid #FCE7F3",
+                      background: isSel ? "#FCE7F3" : optIdx % 2 === 0 ? "#FFFFFF" : "#FFFBEB",
+                      color: isSel ? "#881337" : "#1F2937",
+                      fontWeight: isSel ? 800 : 600,
+                      fontSize: "0.86rem",
                       cursor: "pointer",
                       display: "flex",
                       justifyContent: "space-between",
@@ -515,7 +527,7 @@ function MasterSelectInput({
                     }}
                   >
                     <span>{displayOption(opt)}</span>
-                    {isSel && <span style={{ color: "#0D4B5E", fontWeight: 800 }}>✓</span>}
+                    {isSel && <span style={{ color: "#BE185D", fontWeight: 800 }}>✓</span>}
                   </button>
                 );
               })

@@ -9,7 +9,7 @@
 
 .mat-page {
   min-height: 100vh;
-  background: #FFFBF4;
+  background: linear-gradient(160deg, #FFF1F2 0%, #FFFBEB 46%, #FDF2F8 100%);
   color: #1E293B;
   font-family: 'Montserrat', 'Noto Sans Gujarati', -apple-system, BlinkMacSystemFont, sans-serif;
   padding-bottom: 60px;
@@ -27,9 +27,10 @@
   position: sticky;
   top: 0;
   z-index: 200;
-  background: linear-gradient(135deg, #0D4B5E 0%, #155E75 100%);
+  background: linear-gradient(135deg, #881337 0%, #9D174D 54%, #9A3412 100%);
   color: #FFFFFF;
-  box-shadow: 0 4px 20px rgba(13, 75, 94, 0.18);
+  border-bottom: 3px solid #F59E0B;
+  box-shadow: 0 4px 20px rgba(136, 19, 55, 0.25);
 }
 
 .mat-header-inner {
@@ -1144,13 +1145,14 @@
 .mat-ms-trigger {
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid #CBD5E1;
-  border-radius: 8px;
+  border: 1.5px solid #F9A8D4;
+  border-radius: 9px;
   padding: 9px 11px;
   font-size: 0.84rem;
+  font-weight: 600;
   font-family: inherit;
-  background: #FFFFFF;
-  color: #0F172A;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFBEB 100%);
+  color: #881337;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -1161,13 +1163,14 @@
 }
 
 .mat-ms-trigger:hover {
-  border-color: #0D4B5E;
+  border-color: #BE185D;
+  background: linear-gradient(180deg, #FFF1F2 0%, #FEF3C7 100%);
 }
 
 .mat-ms-trigger.has-val {
-  border-color: #D97706;
-  background: #FFFBEB;
-  color: #92400E;
+  border-color: #BE185D;
+  background: linear-gradient(180deg, #FFF1F2 0%, #FCE7F3 100%);
+  color: #881337;
   font-weight: 700;
 }
 
@@ -1190,26 +1193,26 @@
   left: 0;
   min-width: 220px;
   width: 100%;
-  background: #FFFFFF;
-  border: 1px solid #CBD5E1;
-  border-radius: 10px;
-  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.2);
+  background: #FFFDF7;
+  border: 2px solid #BE185D;
+  border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(136, 19, 55, 0.22);
   z-index: 1500;
   overflow: hidden;
 }
 
 .mat-ms-search-wrap {
   padding: 8px;
-  border-bottom: 1px solid #E2E8F0;
-  background: #F8FAFC;
+  border-bottom: 1.5px solid #FBCFE8;
+  background: linear-gradient(90deg, #FFF1F2 0%, #FEF3C7 100%);
 }
 
 .mat-ms-actions {
   display: flex;
   justify-content: space-between;
   padding: 6px 10px;
-  background: #F8FAFC;
-  border-bottom: 1px solid #E2E8F0;
+  background: #FFFBEB;
+  border-bottom: 1px solid #FDE68A;
 }
 
 .mat-ms-link {
@@ -1926,28 +1929,53 @@
 
 /* ── FIELD-BY-FIELD BILINGUAL FORM (PRIMARY + TRANSLATED RIGHT NEXT TO EACH OTHER) ── */
 .mat-bf-section {
-  background: #FFFFFF;
-  border: 1.5px solid #E2E8F0;
-  border-top: 4px solid #0D4B5E;
-  border-radius: 12px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFDF9 100%);
+  border: 1.5px solid #FBCFE8;
+  border-top: 4px solid #BE185D;
+  border-radius: 14px;
   padding: 14px;
   margin-bottom: 14px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-shadow: 0 4px 16px rgba(190, 24, 93, 0.07);
 }
 
 .mat-bf-section-title {
   font-weight: 800;
   font-size: 0.92rem;
-  color: #0D4B5E;
-  padding-bottom: 8px;
-  border-bottom: 1px dashed #CBD5E1;
+  color: #881337;
+  background: linear-gradient(90deg, #FFF1F2 0%, #FEF3C7 100%);
+  margin: -14px -14px 4px -14px;
+  padding: 10px 14px;
+  border-radius: 10px 10px 0 0;
+  border-bottom: 1.5px solid #FBCFE8;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+}
+
+/* Festive pastel wedding tints for KPI cards & colorful dropdowns */
+.mat-kpi-card:nth-child(1) { background: linear-gradient(145deg, #FFFFFF 0%, #FFF1F2 100%); border-color: #FECDD3; }
+.mat-kpi-card:nth-child(2) { background: linear-gradient(145deg, #FFFFFF 0%, #EFF6FF 100%); border-color: #BFDBFE; }
+.mat-kpi-card:nth-child(3) { background: linear-gradient(145deg, #FFFFFF 0%, #FDF2F8 100%); border-color: #FBCFE8; }
+.mat-kpi-card:nth-child(4) { background: linear-gradient(145deg, #FFFFFF 0%, #FFFBEB 100%); border-color: #FDE68A; }
+.mat-kpi-card:nth-child(5) { background: linear-gradient(145deg, #FFFFFF 0%, #ECFDF5 100%); border-color: #A7F3D0; }
+.mat-kpi-card:nth-child(6) { background: linear-gradient(145deg, #FFFFFF 0%, #F5F3FF 100%); border-color: #DDD6FE; }
+.mat-kpi-card:nth-child(7) { background: linear-gradient(145deg, #FFFFFF 0%, #FFF7ED 100%); border-color: #FED7AA; }
+
+.mat-select {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFBEB 100%);
+  border-color: #F9A8D4;
+  color: #881337;
+  font-weight: 600;
+}
+
+.mat-select:focus {
+  border-color: #BE185D;
+  box-shadow: 0 0 0 3px rgba(190, 24, 93, 0.14);
 }
 
 .mat-bf-shared-grid {
