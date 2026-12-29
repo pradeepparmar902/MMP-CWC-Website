@@ -127,8 +127,14 @@ const createEmptySibling = () => ({
 const formatFamilyPersonSummary = (d, langMode = "en") => {
   if (!d) return "";
   const nm = String(langMode === "gu" ? d.nameGu || d.name : d.name || d.nameGu || "").trim();
-  const occObj = FAMILY_OCCUPATION_OPTIONS.find((o) => o.value === d.occupation);
-  const occ = occObj ? (langMode === "gu" ? occObj.gu : occObj.value) : String(d.occupation || "").trim();
+  const rawOcc = String(d.occupation || "").replace(/^OT-/i, "").trim();
+  const occObj = FAMILY_OCCUPATION_OPTIONS.find((o) => o.value === rawOcc);
+  const occ =
+    langMode === "gu"
+      ? String(d.occupationGu || "").replace(/^OT-/i, "").trim() || (occObj ? occObj.gu : rawOcc)
+      : occObj
+      ? occObj.value
+      : rawOcc;
   const org = String(langMode === "gu" ? d.orgNameGu || d.orgName : d.orgName || d.orgNameGu || "").trim();
   if (!nm && !occ && !org) return "";
   const jobPart = occ && org ? `${occ} (${org})` : occ || org;
@@ -145,8 +151,14 @@ const formatSiblingsListSummary = (list = [], langMode = "en") => {
       const marObj = SIBLING_MARITAL_OPTIONS.find((m) => m.value === s.maritalStatus);
       const mar = marObj ? (langMode === "gu" ? marObj.gu : marObj.value) : s.maritalStatus || "";
       const nm = String(langMode === "gu" ? s.nameGu || s.name : s.name || s.nameGu || "").trim();
-      const occObj = FAMILY_OCCUPATION_OPTIONS.find((o) => o.value === s.occupation);
-      const occ = occObj ? (langMode === "gu" ? occObj.gu : occObj.value) : String(s.occupation || "").trim();
+      const rawOcc = String(s.occupation || "").replace(/^OT-/i, "").trim();
+      const occObj = FAMILY_OCCUPATION_OPTIONS.find((o) => o.value === rawOcc);
+      const occ =
+        langMode === "gu"
+          ? String(s.occupationGu || "").replace(/^OT-/i, "").trim() || (occObj ? occObj.gu : rawOcc)
+          : occObj
+          ? occObj.value
+          : rawOcc;
       const org = String(langMode === "gu" ? s.orgNameGu || s.orgName : s.orgName || s.orgNameGu || "").trim();
       if (!nm && !occ && !org) return "";
       const head = `${idx + 1}. ${rel}${mar ? ` (${mar})` : ""}`;
@@ -3049,20 +3061,27 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
           )}
           <div className="mat-field">
             <label className="mat-label">{occLabel}</label>
-            <select
-              className="mat-select"
+            <MasterSelectInput
               value={d.occupation || ""}
-              onChange={(e) => updateFamilyPerson(who, { occupation: e.target.value })}
-            >
-              <option value="">{lang === "gu" && !bilingual ? "-- વ્યવસાય પસંદ કરો --" : "-- Select Occupation --"}</option>
-              {FAMILY_OCCUPATION_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {bilingual
-                    ? (isEnFirst ? `${opt.value} (${opt.gu})` : `${opt.gu} (${opt.value})`)
-                    : (lang === "gu" ? opt.gu : opt.value)}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => {
+                const occLabels = getMasterOptionLabels("occupations");
+                const cleanKey = String(val || "").replace(/^OT-/i, "").trim();
+                const mappedGu =
+                  !/^OT-/i.test(String(val || "").trim()) && cleanKey
+                    ? occLabels?.[cleanKey] || occLabels?.[cleanKey.toUpperCase()] || ""
+                    : d.occupationGu || "";
+                updateFamilyPerson(who, { occupation: val, ...(mappedGu ? { occupationGu: mappedGu } : !val ? { occupationGu: "" } : {}) });
+              }}
+              guValue={d.occupationGu || ""}
+              onGuChange={(v) => updateFamilyPerson(who, { occupationGu: v })}
+              autoTranslateEnabled={autoTranslateEnabled}
+              options={activeMasterData.occupations}
+              placeholder={isEnFirst ? enT.occupation : guT.occupation}
+              allowOther={isMasterAllowOther("occupations", "occupation")}
+              lang={activeL}
+              optionLabels={getMasterOptionLabels("occupations")}
+              bilingualDisplay={bilingual ? (isEnFirst ? "enFirst" : "guFirst") : false}
+            />
           </div>
           {renderDualInput(
             "orgName",
@@ -3334,24 +3353,37 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           ? (isEnFirst ? "Occupation  •  વ્યવસાય / નોકરી" : "વ્યવસાય / નોકરી  •  Occupation")
                           : (lang === "gu" ? "વ્યવસાય / નોકરી" : "Occupation")}
                       </label>
-                      <select
-                        className="mat-select"
+                      <MasterSelectInput
                         value={sib.occupation || ""}
-                        onChange={(e) =>
+                        onChange={(val) => {
+                          const occLabels = getMasterOptionLabels("occupations");
+                          const cleanKey = String(val || "").replace(/^OT-/i, "").trim();
+                          const mappedGu =
+                            !/^OT-/i.test(String(val || "").trim()) && cleanKey
+                              ? occLabels?.[cleanKey] || occLabels?.[cleanKey.toUpperCase()] || ""
+                              : sib.occupationGu || "";
                           updateSiblingsList((prev) =>
-                            prev.map((x) => (x.id === sib.id ? { ...x, occupation: e.target.value } : x))
+                            prev.map((x) =>
+                              x.id === sib.id
+                                ? { ...x, occupation: val, ...(mappedGu ? { occupationGu: mappedGu } : !val ? { occupationGu: "" } : {}) }
+                                : x
+                            )
+                          );
+                        }}
+                        guValue={sib.occupationGu || ""}
+                        onGuChange={(v) =>
+                          updateSiblingsList((prev) =>
+                            prev.map((x) => (x.id === sib.id ? { ...x, occupationGu: v } : x))
                           )
                         }
-                      >
-                        <option value="">{lang === "gu" && !bilingual ? "-- વ્યવસાય --" : "-- Select Occupation --"}</option>
-                        {FAMILY_OCCUPATION_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {bilingual
-                              ? (isEnFirst ? `${opt.value} (${opt.gu})` : `${opt.gu} (${opt.value})`)
-                              : (lang === "gu" ? opt.gu : opt.value)}
-                          </option>
-                        ))}
-                      </select>
+                        autoTranslateEnabled={autoTranslateEnabled}
+                        options={activeMasterData.occupations}
+                        placeholder={isEnFirst ? enT.occupation : guT.occupation}
+                        allowOther={isMasterAllowOther("occupations", "occupation")}
+                        lang={activeL}
+                        optionLabels={getMasterOptionLabels("occupations")}
+                        bilingualDisplay={bilingual ? (isEnFirst ? "enFirst" : "guFirst") : false}
+                      />
                     </div>
                   </div>
 
