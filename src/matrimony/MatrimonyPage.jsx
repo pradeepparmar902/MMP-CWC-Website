@@ -369,7 +369,16 @@ function MasterSelectInput({
   };
 
   return (
-    <div ref={containerRef} style={{ display: "flex", flexDirection: "column", gap: 6, position: "relative" }}>
+    <div
+      ref={containerRef}
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 6,
+        position: "relative",
+        zIndex: open ? 2000 : "auto"
+      }}
+    >
       <button
         type="button"
         className="mat-select"
@@ -438,11 +447,12 @@ function MasterSelectInput({
             top: "calc(100% + 3px)",
             left: 0,
             right: 0,
-            zIndex: 1200,
-            background: "#FFFFFF",
-            border: "1.5px solid #0D4B5E",
+            zIndex: 2500,
+            backgroundColor: "#FFFFFF",
+            opacity: 1,
+            border: "2px solid #0D4B5E",
             borderRadius: 10,
-            boxShadow: "0 10px 28px rgba(15, 23, 42, 0.18)",
+            boxShadow: "0 14px 36px rgba(15, 23, 42, 0.28)",
             overflow: "hidden"
           }}
         >
@@ -4373,7 +4383,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   const canShowFieldInBilingualForm = (fieldKey) => isAdmin || !isFieldHidden(fieldKey);
   const getAdminHiddenStyle = (fieldKey) =>
     isAdmin && isFieldHidden(fieldKey)
-      ? { opacity: 0.62, background: "#F1F5F9", border: "1.5px dashed #94A3B8", borderRadius: 10, padding: "6px 8px" }
+      ? { background: "#F1F5F9", border: "1.5px dashed #94A3B8", borderRadius: 10, padding: "6px 8px" }
       : undefined;
 
   const stripLeadingSectionNumber = (title = "") =>
