@@ -863,6 +863,32 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   const [accessRoles, setAccessRoles] = useState(() => getStoredAccessRoles());
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
 
+  // Instantly sync Admin & Access Control state whenever user signs in/out via CommunityShell sidebar or another tab
+  useEffect(() => {
+    const syncAuthFromShell = () => {
+      const nextAuth = getStoredAdminAuth();
+      const nextRoles = getStoredAccessRoles();
+      setAdminAuth((prev) => {
+        const prevKey = `${prev?.email || ""}|${prev?.idToken || ""}`;
+        const nextKey = `${nextAuth?.email || ""}|${nextAuth?.idToken || ""}`;
+        return prevKey === nextKey ? prev : nextAuth;
+      });
+      setAccessRoles(nextRoles);
+      try {
+        setPublicAuthToken(localStorage.getItem("trustPublicAuthToken") || "");
+        setPublicUser(JSON.parse(localStorage.getItem("trustPublicProfile") || "null"));
+      } catch {}
+    };
+    window.addEventListener("trust-auth-changed", syncAuthFromShell);
+    window.addEventListener("storage", syncAuthFromShell);
+    window.addEventListener("focus", syncAuthFromShell);
+    return () => {
+      window.removeEventListener("trust-auth-changed", syncAuthFromShell);
+      window.removeEventListener("storage", syncAuthFromShell);
+      window.removeEventListener("focus", syncAuthFromShell);
+    };
+  }, []);
+
   // Public Member Auth (reuses main portal's SMS OTP UserLoginModal & session)
   const [publicAuthToken, setPublicAuthToken] = useState(() => {
     try {
@@ -3132,6 +3158,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     try {
       const authObj = await signInMatrimonyAdmin(loginEmail, loginPass);
       setAdminAuth(authObj);
+      setAccessRoles(getStoredAccessRoles());
+      try {
+        window.dispatchEvent(new Event("trust-auth-changed"));
+      } catch {}
       setShowAdminLogin(false);
       setLoginEmail("");
       setLoginPass("");
@@ -3146,6 +3176,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   const handleAdminLogout = () => {
     signOutMatrimonyAdmin();
     setAdminAuth(null);
+    try {
+      window.dispatchEvent(new Event("trust-auth-changed"));
+    } catch {}
     if (activeTab.startsWith("admin")) setActiveTab("dashboard");
   };
 
