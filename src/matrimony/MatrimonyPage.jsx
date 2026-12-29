@@ -2989,18 +2989,18 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                   }}
                 >
                   <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "#0369A1" }}>
-                    🔗 {isEnFirst ? "Father Full Name (Auto-extracted from Section 1)" : "પિતાનું પૂરું નામ (વિભાગ ૧ માંથી ઓટો-લિંક)"}
+                    {isEnFirst ? "Father Full Name • પિતાનું પૂરું નામ" : "પિતાનું પૂરું નામ • Father Full Name"}
                   </div>
-                  <div style={{ fontSize: "0.95rem", fontWeight: 800, color: displayEn || displayGu ? "#0C4A6E" : "#64748B" }}>
+                  <div style={{ fontSize: "0.95rem", fontWeight: 800, color: displayEn || displayGu ? "#0C4A6E" : "#94A3B8" }}>
                     {displayEn || displayGu ? (
                       <>
                         {displayEn || "-"}
                         {displayGu && displayGu !== displayEn ? `  •  ${displayGu}` : ""}
                       </>
                     ) : isEnFirst ? (
-                      "Enter Father Name, Grandfather Name & Surname in Section 1 above"
+                      "Father Full Name"
                     ) : (
-                      "ઉપર વિભાગ ૧ માં પિતાનું નામ, દાદાનું નામ અને અટક લખો"
+                      "પિતાનું પૂરું નામ"
                     )}
                   </div>
                 </div>
@@ -3033,18 +3033,18 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                   }}
                 >
                   <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "#9D174D" }}>
-                    🔗 {isEnFirst ? "Mother Full Name (Auto-extracted from Section 1)" : "માતાનું પૂરું નામ (વિભાગ ૧ માંથી ઓટો-લિંક)"}
+                    {isEnFirst ? "Mother Full Name • માતાનું પૂરું નામ" : "માતાનું પૂરું નામ • Mother Full Name"}
                   </div>
-                  <div style={{ fontSize: "0.95rem", fontWeight: 800, color: displayEn || displayGu ? "#831843" : "#64748B" }}>
+                  <div style={{ fontSize: "0.95rem", fontWeight: 800, color: displayEn || displayGu ? "#831843" : "#94A3B8" }}>
                     {displayEn || displayGu ? (
                       <>
                         {displayEn || "-"}
                         {displayGu && displayGu !== displayEn ? `  •  ${displayGu}` : ""}
                       </>
                     ) : isEnFirst ? (
-                      "Enter Mother Name, Father Name & Surname in Section 1 above"
+                      "Mother Full Name"
                     ) : (
-                      "ઉપર વિભાગ ૧ માં માતાનું નામ, પિતાનું નામ અને અટક લખો"
+                      "માતાનું પૂરું નામ"
                     )}
                   </div>
                 </div>
