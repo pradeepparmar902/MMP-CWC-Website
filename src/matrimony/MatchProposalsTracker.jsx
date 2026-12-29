@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 const RESPONSE_META = {
   pending: { label: "⏳ Pending", bg: "#FEF3C7", color: "#92400E", border: "#FCD34D" },
@@ -52,6 +52,14 @@ export default function MatchProposalsTracker({
   const [confirmDate, setConfirmDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [confirmNote, setConfirmNote] = useState("");
   const [confirmMsg, setConfirmMsg] = useState("");
+  const confirmBoxRef = useRef(null);
+  const confirmedListRef = useRef(null);
+
+  const confirmedProfiles = useMemo(() => {
+    return (profiles || [])
+      .filter((p) => p.status === "engaged_app" || p.status === "engaged_outside" || p.status === "married")
+      .sort((a, b) => String(b.closedAt || b.closedDate || "").localeCompare(String(a.closedAt || a.closedDate || "")));
+  }, [profiles]);
 
   useEffect(() => {
     setConfirmOpen(false);
@@ -351,27 +359,45 @@ export default function MatchProposalsTracker({
                 </button>
               )}
             {onConfirmMatch && selectedProfile && otherP && (
-              <button
-                type="button"
-                className="mat-btn mat-btn-outline mat-btn-sm"
-                style={{
-                  padding: "2px 8px",
-                  fontSize: "0.69rem",
-                  borderColor: "#D97706",
-                  color: "#92400E",
-                  background: "#FEF3C7",
-                  fontWeight: 700
-                }}
-                disabled={saving}
-                onClick={() => {
-                  setConfirmPartnerId(otherP.profileId);
-                  setConfirmOpen(true);
-                  setConfirmMsg("");
-                }}
-                title={`Confirm engagement / marriage between ${selectedProfile.fullName || selectedProfile.profileId} and ${otherP.fullName || otherP.profileId}`}
-              >
-                💍 Confirm
-              </button>
+              selectedProfile.status === "engaged_app" && selectedProfile.closedPartnerId === otherP.profileId ? (
+                <span
+                  style={{
+                    background: "#059669",
+                    color: "#FFFFFF",
+                    fontSize: "0.69rem",
+                    fontWeight: 800,
+                    padding: "2px 8px",
+                    borderRadius: 999
+                  }}
+                >
+                  💍 Confirmed Match!
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="mat-btn mat-btn-outline mat-btn-sm"
+                  style={{
+                    padding: "2px 8px",
+                    fontSize: "0.69rem",
+                    borderColor: "#D97706",
+                    color: "#92400E",
+                    background: "#FEF3C7",
+                    fontWeight: 700
+                  }}
+                  disabled={saving}
+                  onClick={() => {
+                    setConfirmPartnerId(otherP.profileId);
+                    setConfirmOpen(true);
+                    setConfirmMsg("");
+                    setTimeout(() => {
+                      confirmBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }, 50);
+                  }}
+                  title={`Confirm engagement / marriage between ${selectedProfile.fullName || selectedProfile.profileId} and ${otherP.fullName || otherP.profileId}`}
+                >
+                  💍 Confirm
+                </button>
+              )
             )}
             {onDeleteProposal && (
               <button
@@ -609,12 +635,17 @@ export default function MatchProposalsTracker({
           { label: "✅ Yes (Interested)", val: stats.yes, bg: "#F0FDF4", color: "#166534", border: "#BBF7D0", filter: "yes" },
           { label: "❌ No", val: stats.no, bg: "#FEF2F2", color: "#991B1B", border: "#FECACA", filter: "no" },
           { label: "⏸️ On Hold", val: stats.onHold, bg: "#F0F9FF", color: "#0369A1", border: "#BAE6FD", filter: "on_hold" },
-          { label: "🤝 Mutual Yes", val: stats.mutual, bg: "#DCFCE7", color: "#14532D", border: "#4ADE80", filter: "mutual" }
+          { label: "🤝 Mutual Yes", val: stats.mutual, bg: "#DCFCE7", color: "#14532D", border: "#4ADE80", filter: "mutual" },
+          { label: "💍 Confirmed / Married", val: confirmedProfiles.length, bg: "#FEF3C7", color: "#92400E", border: "#F59E0B", filter: "confirmed" }
         ].map((k) => (
           <button
             key={k.label}
             type="button"
             onClick={() => {
+              if (k.filter === "confirmed") {
+                confirmedListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                return;
+              }
               setSelectedCandidateId("");
               setStatusFilter(k.filter);
             }}
@@ -813,6 +844,7 @@ export default function MatchProposalsTracker({
 
         return (
           <div
+            ref={confirmBoxRef}
             style={{
               background: "#FFFBEB",
               border: "2px solid #F59E0B",
@@ -1284,6 +1316,142 @@ export default function MatchProposalsTracker({
           )}
         </div>
       )}
+
+      {/* CONFIRMED / MARRIED CANDIDATES LIST (Always visible right inside Proposals Tracker) */}
+      <div
+        ref={confirmedListRef}
+        style={{
+          marginTop: 18,
+          background: "#FFFBEB",
+          border: "2px solid #F59E0B",
+          borderTop: "5px solid #D97706",
+          borderRadius: 12,
+          padding: 12
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 8,
+            marginBottom: 10
+          }}
+        >
+          <div style={{ fontWeight: 800, fontSize: "0.94rem", color: "#92400E" }}>
+            💍 Confirmed / Married Candidates List ({confirmedProfiles.length})
+          </div>
+          <span style={{ fontSize: "0.74rem", color: "#78350F", fontWeight: 600 }}>
+            Portal Matches: {confirmedProfiles.filter((p) => p.status === "engaged_app").length} • Outside List:{" "}
+            {confirmedProfiles.filter((p) => p.status !== "engaged_app").length}
+          </span>
+        </div>
+
+        {confirmedProfiles.length === 0 ? (
+          <div style={{ fontSize: "0.8rem", color: "#78350F", padding: "10px 4px" }}>
+            No candidates confirmed yet. Select any candidate above and click <strong>💍 Confirm / Married</strong> to record who they are confirmed with.
+          </div>
+        ) : (
+          <div className="mat-table-wrap">
+            <table className="mat-table">
+              <thead>
+                <tr>
+                  <th>Candidate</th>
+                  <th>Confirmed / Married With</th>
+                  <th>Match Type</th>
+                  <th>Date</th>
+                  <th>Remark / Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {confirmedProfiles.map((cp) => (
+                  <tr key={cp.profileId}>
+                    <td>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCandidateId(cp.profileId)}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          padding: 0,
+                          cursor: "pointer",
+                          fontWeight: 800,
+                          color: "#0D4B5E",
+                          textDecoration: "underline",
+                          textAlign: "left"
+                        }}
+                      >
+                        {cp.profileId} — {cp.fullName || cp.surname}
+                      </button>
+                      <div style={{ fontSize: "0.72rem", color: "#64748B" }}>
+                        {cp.gender || "-"} • {cp.city || "-"} ({cp.nativeVillage || "-"})
+                      </div>
+                    </td>
+                    <td>
+                      {cp.status === "engaged_app" && cp.closedPartnerId ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCandidateId(cp.closedPartnerId)}
+                          style={{
+                            background: "none",
+                            border: "none",
+                            padding: 0,
+                            cursor: "pointer",
+                            fontWeight: 800,
+                            color: "#065F46",
+                            textDecoration: "underline",
+                            textAlign: "left"
+                          }}
+                        >
+                          💍 {cp.closedPartnerId} — {cp.closedPartnerName || profileMap.get(cp.closedPartnerId)?.fullName || "Portal Match"}
+                        </button>
+                      ) : (
+                        <span style={{ fontWeight: 700, color: "#6D28D9" }}>
+                          🌐 {cp.closedPartnerName || "Other Candidate / Not from this list"}
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      {cp.status === "engaged_app" ? (
+                        <span
+                          style={{
+                            background: "#DCFCE7",
+                            color: "#166534",
+                            border: "1px solid #86EFAC",
+                            borderRadius: 999,
+                            padding: "2px 8px",
+                            fontSize: "0.72rem",
+                            fontWeight: 700
+                          }}
+                        >
+                          🤝 Portal Match
+                        </span>
+                      ) : (
+                        <span
+                          style={{
+                            background: "#F3E8FF",
+                            color: "#6B21A8",
+                            border: "1px solid #D8B4FE",
+                            borderRadius: 999,
+                            padding: "2px 8px",
+                            fontSize: "0.72rem",
+                            fontWeight: 700
+                          }}
+                        >
+                          🌐 Outside List
+                        </span>
+                      )}
+                    </td>
+                    <td style={{ fontSize: "0.78rem", fontWeight: 600 }}>{cp.closedDate || "-"}</td>
+                    <td style={{ fontSize: "0.78rem", color: "#334155" }}>{cp.closedNote || "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
