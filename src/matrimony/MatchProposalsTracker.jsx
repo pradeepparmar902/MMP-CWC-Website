@@ -29,6 +29,7 @@ export default function MatchProposalsTracker({
   saving = false,
   onUpdateProposal,
   onDeleteProposal,
+  onProposeReverse,
   onViewProfile,
   onOpenMatchmakingFor,
   onLoadTestProfiles,
@@ -82,12 +83,15 @@ export default function MatchProposalsTracker({
 
   const stats = useMemo(() => {
     const all = proposals || [];
+    const scoped = selectedCandidateId
+      ? all.filter((mp) => mp.toProfileId === selectedCandidateId || mp.proposedProfileId === selectedCandidateId)
+      : all;
     let pending = 0;
     let yes = 0;
     let no = 0;
     let onHold = 0;
     const mutualUniquePairs = new Set();
-    all.forEach((mp) => {
+    scoped.forEach((mp) => {
       if (mp.response === "yes") yes++;
       else if (mp.response === "no") no++;
       else if (mp.response === "on_hold") onHold++;
@@ -98,14 +102,15 @@ export default function MatchProposalsTracker({
       }
     });
     return {
-      total: all.length,
+      total: scoped.length,
+      globalTotal: all.length,
       pending,
       yes,
       no,
       onHold,
       mutual: mutualUniquePairs.size
     };
-  }, [proposals, mutualYesPairSet]);
+  }, [proposals, mutualYesPairSet, selectedCandidateId]);
 
   // Candidate options sorted by those with proposals first
   const candidateOptions = useMemo(() => {
@@ -259,6 +264,31 @@ export default function MatchProposalsTracker({
                 👁️
               </button>
             )}
+            {direction === "selectedSentToOthers" &&
+              onProposeReverse &&
+              selectedProfile &&
+              otherP &&
+              !(proposals || []).some(
+                (p) => p.toProfileId === selectedProfile.profileId && p.proposedProfileId === otherP.profileId
+              ) && (
+                <button
+                  type="button"
+                  className="mat-btn mat-btn-outline mat-btn-sm"
+                  style={{
+                    padding: "2px 8px",
+                    fontSize: "0.69rem",
+                    borderColor: "#0284C7",
+                    color: "#0369A1",
+                    background: "#E0F2FE",
+                    fontWeight: 700
+                  }}
+                  disabled={saving}
+                  onClick={() => onProposeReverse(selectedProfile, otherP)}
+                  title={`Also propose ${otherP.fullName || otherP.profileId} back to ${selectedProfile.fullName || selectedProfile.profileId} (Two-Way)`}
+                >
+                  ⇄ Also Propose Back
+                </button>
+              )}
             {onDeleteProposal && (
               <button
                 type="button"
@@ -374,6 +404,40 @@ export default function MatchProposalsTracker({
         <strong>Yes / No / On Hold</strong> response and comments. Select any candidate below to see{" "}
         <strong>whom we proposed to them</strong> AND <strong>to whom they were proposed</strong>.
       </p>
+
+      {/* Active Candidate Scope Indicator */}
+      {selectedCandidateId && selectedProfile && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 8,
+            background: "#FDF2F8",
+            border: "1px solid #FBCFE8",
+            borderRadius: 9,
+            padding: "6px 11px",
+            marginBottom: 10,
+            fontSize: "0.76rem",
+            color: "#881337",
+            fontWeight: 700
+          }}
+        >
+          <span>
+            📊 Dashboard filtered for: <strong>{selectedProfile.fullName || selectedProfile.surname} ({selectedProfile.profileId})</strong> —{" "}
+            {proposedToSelected.length} Proposed TO them • {selectedProposedToOthers.length} Proposed TO Others (Portal Total: {stats.globalTotal})
+          </span>
+          <button
+            type="button"
+            className="mat-btn mat-btn-outline mat-btn-sm"
+            style={{ padding: "2px 8px", fontSize: "0.7rem" }}
+            onClick={() => setSelectedCandidateId("")}
+          >
+            Show All Portal Stats
+          </button>
+        </div>
+      )}
 
       {/* Summary KPI Strip */}
       <div

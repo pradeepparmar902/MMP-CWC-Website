@@ -6944,6 +6944,17 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                       <span className="mat-kpi-val">{kpis.pending}</span>
                     </div>
                   )}
+                  {isAdmin && (
+                    <div
+                      className="mat-kpi-card purple-closed"
+                      style={{ cursor: "pointer" }}
+                      onClick={() => setActiveTab("adminProposals")}
+                      title="Click to open Matchmaking Proposals Tracker"
+                    >
+                      <span className="mat-kpi-label">📌 {lang === "gu" ? "શોર્ટલિસ્ટ / પ્રસ્તાવ" : "Proposals Tracked"}</span>
+                      <span className="mat-kpi-val" style={{ color: "#7C3AED" }}>{(store.matchProposals || []).length}</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Age-Wise Distribution (Clickable Multi-Select Filter) */}
@@ -7275,6 +7286,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     onRefresh={handleRefreshData}
                     onUpdateProposal={handleUpdateMatchProposal}
                     onDeleteProposal={handleDeleteMatchProposal}
+                    onProposeReverse={(toProf, propProf) => handleLogMatchProposals(toProf, [propProf], "Shortlisted / Two-Way")}
                     onViewProfile={(prof) => setAdminViewProfile(prof)}
                     onLoadTestProfiles={handleLoad5x5TestProfiles}
                     onOpenMatchmakingFor={(prof) => {
@@ -11263,6 +11275,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                   onRefresh={handleRefreshData}
                   onUpdateProposal={handleUpdateMatchProposal}
                   onDeleteProposal={handleDeleteMatchProposal}
+                  onProposeReverse={(toProf, propProf) => handleLogMatchProposals(toProf, [propProf], "Shortlisted / Two-Way")}
                   onViewProfile={(prof) => setAdminViewProfile(prof)}
                   onLoadTestProfiles={handleLoad5x5TestProfiles}
                 />
@@ -11279,6 +11292,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                 onRefresh={handleRefreshData}
                 onUpdateProposal={handleUpdateMatchProposal}
                 onDeleteProposal={handleDeleteMatchProposal}
+                onProposeReverse={(toProf, propProf) => handleLogMatchProposals(toProf, [propProf], "Shortlisted / Two-Way")}
                 onViewProfile={(prof) => setAdminViewProfile(prof)}
                 onLoadTestProfiles={handleLoad5x5TestProfiles}
                 onOpenMatchmakingFor={(prof) => {
