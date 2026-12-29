@@ -11266,21 +11266,32 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                   </div>
                 </div>
 
-                {/* Live Two-Way Proposal Tracker directly inside Matchmaking View for instant visibility */}
-                <MatchProposalsTracker
-                  proposals={store.matchProposals || []}
-                  profiles={store.profiles || []}
-                  initialCandidateId={matchBaseProfile?.profileId || ""}
-                  saving={saving}
-                  refreshing={refreshing}
-                  onRefresh={handleRefreshData}
-                  onUpdateProposal={handleUpdateMatchProposal}
-                  onDeleteProposal={handleDeleteMatchProposal}
-                  onProposeReverse={(toProf, propProf) => handleLogMatchProposals(toProf, [propProf], "Shortlisted / Two-Way")}
-                  onConfirmMatch={handleCloseCandidateProfile}
-                  onViewProfile={(prof) => setAdminViewProfile(prof)}
-                  onLoadTestProfiles={handleLoad5x5TestProfiles}
-                />
+                {/* Quick link to open the separate Proposals Tracker tab */}
+                <div
+                  style={{
+                    marginTop: 14,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 10,
+                    background: "#F5F3FF",
+                    border: "1.5px solid #DDD6FE",
+                    borderRadius: 12,
+                    padding: "10px 14px"
+                  }}
+                >
+                  <span style={{ fontSize: "0.84rem", fontWeight: 700, color: "#5B21B6" }}>
+                    🤝 Track shortlisted proposals, responses &amp; confirmations in the dedicated Proposals Tracker tab.
+                  </span>
+                  <button
+                    type="button"
+                    className="mat-btn mat-btn-primary mat-btn-sm"
+                    onClick={() => setActiveTab("adminProposals")}
+                  >
+                    🤝 Open Proposals Tracker ({(store.matchProposals || []).length})
+                  </button>
+                </div>
               </>
             )}
 
@@ -11289,6 +11300,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
               <MatchProposalsTracker
                 proposals={store.matchProposals || []}
                 profiles={store.profiles || []}
+                initialCandidateId={matchBaseProfile?.profileId || ""}
                 saving={saving}
                 refreshing={refreshing}
                 onRefresh={handleRefreshData}
