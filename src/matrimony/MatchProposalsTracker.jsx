@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 const RESPONSE_META = {
   pending: { label: "⏳ Pending", bg: "#FEF3C7", color: "#92400E", border: "#FCD34D" },
@@ -25,6 +25,7 @@ const formatShortDate = (iso) => {
 export default function MatchProposalsTracker({
   proposals = [],
   profiles = [],
+  initialCandidateId = "",
   saving = false,
   onUpdateProposal,
   onDeleteProposal,
@@ -34,7 +35,10 @@ export default function MatchProposalsTracker({
   onRefresh,
   refreshing = false
 }) {
-  const [selectedCandidateId, setSelectedCandidateId] = useState("");
+  const [selectedCandidateId, setSelectedCandidateId] = useState(initialCandidateId || "");
+  useEffect(() => {
+    if (initialCandidateId) setSelectedCandidateId(initialCandidateId);
+  }, [initialCandidateId]);
   const [candidateSearch, setCandidateSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [tableSearch, setTableSearch] = useState("");

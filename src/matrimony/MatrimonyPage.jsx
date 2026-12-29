@@ -60,6 +60,7 @@ const DEFAULT_MENU_ORDER = [
   "surnameTable",
   "adminProfiles",
   "adminMatcher",
+  "adminProposals",
   "adminClosed",
   "adminMasterData",
   "adminRequests",
@@ -6571,6 +6572,13 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
               : {}),
             adminProfiles: { id: "adminProfiles", icon: "🛡️", label: t.tabAdminProfiles, badge: kpis.pending || 0, adminOnly: true },
             adminMatcher: { id: "adminMatcher", icon: "💘", label: t.tabAdminMatcher, badge: 0, adminOnly: true },
+            adminProposals: {
+              id: "adminProposals",
+              icon: "🤝",
+              label: lang === "gu" ? "પ્રસ્તાવ ટ્રેકર" : "Proposals Tracker",
+              badge: (store.matchProposals || []).length,
+              adminOnly: true
+            },
             adminClosed: { id: "adminClosed", icon: "🔒", label: lang === "gu" ? "બંધ / સગાઈ" : "Closed / Engaged", badge: kpis.totalClosed || 0, adminOnly: true },
             adminMasterData: { id: "adminMasterData", icon: "📚", label: t.tabAdminMasterData, badge: 0, adminOnly: true },
             adminRequests: { id: "adminRequests", icon: "📩", label: t.tabAdminRequests, badge: kpis.openRequests || 0, adminOnly: true },
@@ -11244,7 +11252,40 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     )}
                   </div>
                 </div>
+
+                {/* Live Two-Way Proposal Tracker directly inside Matchmaking View for instant visibility */}
+                <MatchProposalsTracker
+                  proposals={store.matchProposals || []}
+                  profiles={store.profiles || []}
+                  initialCandidateId={matchBaseProfile?.profileId || ""}
+                  saving={saving}
+                  refreshing={refreshing}
+                  onRefresh={handleRefreshData}
+                  onUpdateProposal={handleUpdateMatchProposal}
+                  onDeleteProposal={handleDeleteMatchProposal}
+                  onViewProfile={(prof) => setAdminViewProfile(prof)}
+                  onLoadTestProfiles={handleLoad5x5TestProfiles}
+                />
               </>
+            )}
+
+            {/* ── TAB 4B1: DEDICATED ADMIN PROPOSALS TRACKER TAB ── */}
+            {isAdmin && activeTab === "adminProposals" && (
+              <MatchProposalsTracker
+                proposals={store.matchProposals || []}
+                profiles={store.profiles || []}
+                saving={saving}
+                refreshing={refreshing}
+                onRefresh={handleRefreshData}
+                onUpdateProposal={handleUpdateMatchProposal}
+                onDeleteProposal={handleDeleteMatchProposal}
+                onViewProfile={(prof) => setAdminViewProfile(prof)}
+                onLoadTestProfiles={handleLoad5x5TestProfiles}
+                onOpenMatchmakingFor={(prof) => {
+                  setMatchBaseId(prof.profileId);
+                  setActiveTab("adminMatcher");
+                }}
+              />
             )}
 
             {/* ── TAB 4B2: ADMIN CLOSED / ENGAGED STATUS (2 PARTS: PORTAL MATCH vs OUTSIDE LIST) ── */}
