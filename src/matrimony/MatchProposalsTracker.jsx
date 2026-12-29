@@ -430,14 +430,14 @@ export default function MatchProposalsTracker({
         <input
           type="text"
           className="mat-input"
-          style={{ width: 190, padding: "6px 9px", fontSize: "0.8rem" }}
+          style={{ flex: "1 1 160px", minWidth: 0, maxWidth: "100%", padding: "6px 9px", fontSize: "0.8rem" }}
           placeholder="Filter candidate list..."
           value={candidateSearch}
           onChange={(e) => setCandidateSearch(e.target.value)}
         />
         <select
           className="mat-select"
-          style={{ flex: 1, minWidth: 230, padding: "6px 10px", fontSize: "0.82rem" }}
+          style={{ flex: "2 1 200px", minWidth: 0, maxWidth: "100%", padding: "6px 10px", fontSize: "0.82rem" }}
           value={selectedCandidateId}
           onChange={(e) => setSelectedCandidateId(e.target.value)}
         >
@@ -480,7 +480,7 @@ export default function MatchProposalsTracker({
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(280px, 100%), 1fr))",
             gap: 14
           }}
         >
@@ -545,7 +545,7 @@ export default function MatchProposalsTracker({
             <input
               type="text"
               className="mat-input"
-              style={{ flex: 1, minWidth: 220, padding: "6px 10px", fontSize: "0.82rem" }}
+              style={{ flex: "1 1 180px", minWidth: 0, maxWidth: "100%", padding: "6px 10px", fontSize: "0.82rem" }}
               placeholder="Search by candidate name, ID, surname, or comment..."
               value={tableSearch}
               onChange={(e) => setTableSearch(e.target.value)}
