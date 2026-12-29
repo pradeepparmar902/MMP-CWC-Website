@@ -2847,244 +2847,40 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
               const cleanSurGu = cleanSurEn
                 ? surLabelsMap?.[cleanSurEn] || surLabelsMap?.[cleanSurEn.toUpperCase()] || cleanSurEn
                 : "";
+              const mEn = String(form.motherFirstName || d.firstName || "").trim();
+              const mGu = String(form.guFields?.motherFirstName || d.firstNameGu || "").trim();
               const fEn = String(form.middleName || "").trim();
               const fGu = String(form.guFields?.middleName || "").trim();
-              const firstSide = isEnFirst ? "en" : "gu";
-              const secondSide = isEnFirst ? "gu" : "en";
-              const mFirstEn = d.firstName || "";
-              const mFirstGu = d.firstNameGu || "";
-              const isBusy = Boolean(translatingFields["fam_mother_firstName"]);
-
-              const applyMotherFirst = (nextEn, nextGu) => {
-                const combEn = [nextEn, fEn, cleanSurEn].map((s) => String(s || "").trim()).filter(Boolean).join(" ");
-                const combGu = [nextGu, fGu, cleanSurGu].map((s) => String(s || "").trim()).filter(Boolean).join(" ");
-                updateFamilyPerson("mother", {
-                  firstName: nextEn,
-                  firstNameGu: nextGu,
-                  name: combEn,
-                  nameGu: combGu
-                });
-              };
-
-              const handleMotherFirstInput = (sideLang, rawInputVal) => {
-                const val = String(rawInputVal || "").replace(/\s+/g, "");
-                const isPrimaryInput = sideLang === firstSide;
-                const nextEn = sideLang === "en" ? val : mFirstEn;
-                const nextGu = sideLang === "gu" ? val : mFirstGu;
-                applyMotherFirst(nextEn, nextGu);
-
-                if (!autoTranslateEnabled) return;
-                const otherVal = sideLang === "en" ? nextGu : nextEn;
-                if (isPrimaryInput || !String(otherVal).trim()) {
-                  const dir = sideLang === "en" ? "enToGu" : "guToEn";
-                  scheduleAutoTranslate("fam_mother_firstName", val, dir, (translated) => {
-                    const cleanTranslated = String(translated || "").replace(/\s+/g, "");
-                    setForm((prev) => {
-                      const prevM = { ...EMPTY_FAMILY_PERSON, ...(prev.motherDetails || {}) };
-                      const mfEn = sideLang === "gu" ? cleanTranslated : prevM.firstName || "";
-                      const mfGu = sideLang === "en" ? cleanTranslated : prevM.firstNameGu || "";
-                      const curFEn = String(prev.middleName || "").trim();
-                      const curFGu = String(prev.guFields?.middleName || "").trim();
-                      const curSurEn = String(prev.surname || "").replace(/^OT-/i, "").trim();
-                      const curSurGu = curSurEn
-                        ? surLabelsMap?.[curSurEn] || surLabelsMap?.[curSurEn.toUpperCase()] || curSurEn
-                        : "";
-                      const nextM = {
-                        ...prevM,
-                        firstName: mfEn,
-                        firstNameGu: mfGu,
-                        name: [mfEn, curFEn, curSurEn].map((s) => String(s || "").trim()).filter(Boolean).join(" "),
-                        nameGu: [mfGu, curFGu, curSurGu].map((s) => String(s || "").trim()).filter(Boolean).join(" ")
-                      };
-                      return {
-                        ...prev,
-                        motherDetails: nextM,
-                        motherName: formatFamilyPersonSummary(nextM, "en"),
-                        guFields: {
-                          ...(prev.guFields || {}),
-                          motherName: formatFamilyPersonSummary(nextM, "gu")
-                        }
-                      };
-                    });
-                  });
-                }
-              };
-
-              const pVal = firstSide === "en" ? mFirstEn : mFirstGu;
-              const sVal = secondSide === "en" ? mFirstEn : mFirstGu;
-              const triggerMotherTranslate = () => {
-                if (!String(pVal).trim()) return;
-                handleMotherFirstInput(firstSide, pVal);
-              };
-
-              const combPreviewEn = [mFirstEn, fEn, cleanSurEn].filter(Boolean).join(" ");
-              const combPreviewGu = [mFirstGu, fGu, cleanSurGu].filter(Boolean).join(" ");
+              const displayEn = [mEn, fEn, cleanSurEn].filter(Boolean).join(" ") || d.name || "";
+              const displayGu = [mGu, fGu, cleanSurGu].filter(Boolean).join(" ") || d.nameGu || "";
 
               return (
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(205px, 1fr))",
-                      gap: 8
-                    }}
-                  >
-                    {/* Col 1: Mother's First Name (Editable) */}
-                    <div
-                      style={{
-                        background: "#FFFFFF",
-                        border: "1px solid #FBCFE8",
-                        borderRadius: 10,
-                        padding: "8px 10px",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 6
-                      }}
-                    >
-                      <div style={{ fontWeight: 700, fontSize: "0.76rem", color: "#9D174D" }}>
-                        1. {isEnFirst ? "Mother Name • માતાનું નામ" : "માતાનું નામ • Mother Name"}
-                      </div>
-                      <input
-                        className="mat-input"
-                        style={{ padding: "6px 8px", fontSize: "0.82rem", borderColor: "#F472B6" }}
-                        value={pVal}
-                        onKeyDown={(e) => {
-                          if (e.key === " ") e.preventDefault();
-                        }}
-                        onChange={(e) => handleMotherFirstInput(firstSide, e.target.value)}
-                        onBlur={() => {
-                          if (autoTranslateEnabled && String(pVal).trim() && !String(sVal).trim()) triggerMotherTranslate();
-                        }}
-                        placeholder={firstSide === "en" ? "e.g. Gitaben" : "દા.ત. ગીતાબેન"}
-                      />
-                      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                        <input
-                          className="mat-input"
-                          style={{ flex: 1, padding: "5px 8px", fontSize: "0.78rem", borderColor: "#FDE68A", background: "#FFFDF5" }}
-                          value={sVal}
-                          onKeyDown={(e) => {
-                            if (e.key === " ") e.preventDefault();
-                          }}
-                          onChange={(e) => handleMotherFirstInput(secondSide, e.target.value)}
-                          placeholder={secondSide === "en" ? "e.g. Gitaben (Auto)" : "દા.ત. ગીતાબેન (ઓટો)"}
-                        />
-                        <button
-                          type="button"
-                          onClick={triggerMotherTranslate}
-                          title="Translate now"
-                          style={{
-                            border: "1px solid #F59E0B",
-                            background: "#FEF3C7",
-                            color: "#92400E",
-                            borderRadius: 6,
-                            padding: "4px 6px",
-                            fontSize: "0.7rem",
-                            fontWeight: 700,
-                            cursor: "pointer"
-                          }}
-                        >
-                          {isBusy ? "⏳" : "🌐"}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Col 2: Father / Husband Name (Auto-extracted from Section 1) */}
-                    <div
-                      style={{
-                        background: "#FFF5F7",
-                        border: "1px dashed #F9A8D4",
-                        borderRadius: 10,
-                        padding: "8px 10px",
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                        gap: 6
-                      }}
-                    >
-                      <div style={{ fontWeight: 700, fontSize: "0.76rem", color: "#9D174D" }}>
-                        2. {isEnFirst ? "Father / Husband Name • પતિનું નામ" : "પતિનું નામ • Father / Husband Name"}
-                      </div>
-                      <div
-                        style={{
-                          padding: "7px 10px",
-                          borderRadius: 8,
-                          background: fEn || fGu ? "#FCE7F3" : "#F1F5F9",
-                          border: `1px solid ${fEn || fGu ? "#F472B6" : "#CBD5E1"}`,
-                          color: fEn || fGu ? "#9D174D" : "#64748B",
-                          fontWeight: 700,
-                          fontSize: "0.84rem"
-                        }}
-                      >
-                        {fEn || fGu
-                          ? fGu && fGu !== fEn
-                            ? `${fEn}  •  ${fGu}`
-                            : fEn || fGu
-                          : isEnFirst
-                          ? "Auto from Section 1"
-                          : "વિભાગ ૧ માંથી ઓટો"}
-                      </div>
-                      <div style={{ fontSize: "0.68rem", color: "#BE185D", fontWeight: 600 }}>
-                        🔗 Auto-extracted from Section 1
-                      </div>
-                    </div>
-
-                    {/* Col 3: Surname (Auto-extracted from Section 1) */}
-                    <div
-                      style={{
-                        background: "#FFF5F7",
-                        border: "1px dashed #F9A8D4",
-                        borderRadius: 10,
-                        padding: "8px 10px",
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                        gap: 6
-                      }}
-                    >
-                      <div style={{ fontWeight: 700, fontSize: "0.76rem", color: "#9D174D" }}>
-                        3. {isEnFirst ? "Surname • અટક" : "અટક • Surname"}
-                      </div>
-                      <div
-                        style={{
-                          padding: "7px 10px",
-                          borderRadius: 8,
-                          background: cleanSurEn ? "#FCE7F3" : "#F1F5F9",
-                          border: `1px solid ${cleanSurEn ? "#F472B6" : "#CBD5E1"}`,
-                          color: cleanSurEn ? "#9D174D" : "#64748B",
-                          fontWeight: 700,
-                          fontSize: "0.84rem"
-                        }}
-                      >
-                        {cleanSurEn
-                          ? cleanSurGu && cleanSurGu !== cleanSurEn
-                            ? `${cleanSurEn}  •  ${cleanSurGu}`
-                            : cleanSurEn
-                          : isEnFirst
-                          ? "Auto from Section 1"
-                          : "વિભાગ ૧ માંથી ઓટો"}
-                      </div>
-                      <div style={{ fontSize: "0.68rem", color: "#BE185D", fontWeight: 600 }}>
-                        🔗 Auto-extracted from Section 1
-                      </div>
-                    </div>
+                <div
+                  style={{
+                    background: "#FFFFFF",
+                    border: "1.5px dashed #F472B6",
+                    borderRadius: 10,
+                    padding: "10px 12px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 4
+                  }}
+                >
+                  <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "#9D174D" }}>
+                    🔗 {isEnFirst ? "Mother Full Name (Auto-extracted from Section 1)" : "માતાનું પૂરું નામ (વિભાગ ૧ માંથી ઓટો-લિંક)"}
                   </div>
-                  {(combPreviewEn || combPreviewGu) && (
-                    <div
-                      style={{
-                        padding: "5px 10px",
-                        background: "#FCE7F3",
-                        border: "1px solid #F9A8D4",
-                        borderRadius: 8,
-                        fontSize: "0.78rem",
-                        color: "#9D174D",
-                        fontWeight: 700
-                      }}
-                    >
-                      ✓ {isEnFirst ? "Mother Full Name" : "માતાનું પૂરું નામ"}:{" "}
-                      <span>{combPreviewEn || "-"}</span>
-                      {combPreviewGu && combPreviewGu !== combPreviewEn ? `  •  ${combPreviewGu}` : ""}
-                    </div>
-                  )}
+                  <div style={{ fontSize: "0.95rem", fontWeight: 800, color: displayEn || displayGu ? "#831843" : "#64748B" }}>
+                    {displayEn || displayGu ? (
+                      <>
+                        {displayEn || "-"}
+                        {displayGu && displayGu !== displayEn ? `  •  ${displayGu}` : ""}
+                      </>
+                    ) : isEnFirst ? (
+                      "Enter Mother Name, Father Name & Surname in Section 1 above"
+                    ) : (
+                      "ઉપર વિભાગ ૧ માં માતાનું નામ, પિતાનું નામ અને અટક લખો"
+                    )}
+                  </div>
                 </div>
               );
             })()
@@ -8579,39 +8375,49 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     nameGu: fatherGu
                                   };
                                   const prevM = { ...EMPTY_FAMILY_PERSON, ...(prev.motherDetails || {}) };
-                                  const hasMotherFirst = Boolean(prevM.firstName || prevM.firstNameGu);
+                                  const nextMotherFirstEn =
+                                    overrides.motherFirstNameEn !== undefined
+                                      ? overrides.motherFirstNameEn
+                                      : prev.motherFirstName ?? prevM.firstName ?? "";
+                                  const nextMotherFirstGu =
+                                    overrides.motherFirstNameGu !== undefined
+                                      ? overrides.motherFirstNameGu
+                                      : prev.guFields?.motherFirstName ?? prevM.firstNameGu ?? "";
+                                  const hasMotherFirst = Boolean(nextMotherFirstEn || nextMotherFirstGu);
                                   const cleanSurEn = String(nextSur || "").replace(/^OT-/i, "").trim();
                                   const cleanSurGu = lookupSurGu(nextSur);
-                                  const nextMotherDetails = hasMotherFirst
-                                    ? {
-                                        ...prevM,
-                                        name: [prevM.firstName, nextMidEn, cleanSurEn].map((s) => String(s || "").trim()).filter(Boolean).join(" "),
-                                        nameGu: [prevM.firstNameGu, nextMidGu, cleanSurGu].map((s) => String(s || "").trim()).filter(Boolean).join(" ")
-                                      }
-                                    : prevM;
+                                  const nextMotherDetails = {
+                                    ...prevM,
+                                    firstName: nextMotherFirstEn,
+                                    firstNameGu: nextMotherFirstGu,
+                                    name: hasMotherFirst
+                                      ? [nextMotherFirstEn, nextMidEn, cleanSurEn].map((s) => String(s || "").trim()).filter(Boolean).join(" ")
+                                      : "",
+                                    nameGu: hasMotherFirst
+                                      ? [nextMotherFirstGu, nextMidGu, cleanSurGu].map((s) => String(s || "").trim()).filter(Boolean).join(" ")
+                                      : ""
+                                  };
                                   return {
                                     ...prev,
                                     firstName: nextFirstEn,
                                     middleName: nextMidEn,
                                     grandfatherName: nextGfEn,
+                                    motherFirstName: nextMotherFirstEn,
                                     surname: nextSur,
                                     fullName: combinedEn,
                                     fatherDetails: nextFatherDetails,
                                     fatherName: formatFamilyPersonSummary(nextFatherDetails, "en"),
-                                    ...(hasMotherFirst
-                                      ? {
-                                          motherDetails: nextMotherDetails,
-                                          motherName: formatFamilyPersonSummary(nextMotherDetails, "en")
-                                        }
-                                      : {}),
+                                    motherDetails: nextMotherDetails,
+                                    motherName: formatFamilyPersonSummary(nextMotherDetails, "en"),
                                     guFields: {
                                       ...(prev.guFields || {}),
                                       firstName: nextFirstGu,
                                       middleName: nextMidGu,
                                       grandfatherName: nextGfGu,
+                                      motherFirstName: nextMotherFirstGu,
                                       fullName: combinedGu,
                                       fatherName: formatFamilyPersonSummary(nextFatherDetails, "gu"),
-                                      ...(hasMotherFirst ? { motherName: formatFamilyPersonSummary(nextMotherDetails, "gu") } : {})
+                                      motherName: formatFamilyPersonSummary(nextMotherDetails, "gu")
                                     }
                                   };
                                 };
@@ -8785,6 +8591,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                           )}
                                         </div>
                                       )}
+                                      {renderNameCol("motherFirstName", 5, "Mother Name", "માતાનું નામ", "e.g. Gitaben", "દા.ત. ગીતાબેન")}
                                     </div>
                                     {(form.fullName || form.guFields?.fullName) && (
                                       <div
