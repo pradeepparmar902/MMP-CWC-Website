@@ -6663,7 +6663,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     </button>
                   ))}
                 </div>
-                <div style={{ display: "flex", gap: 6, marginTop: hiddenCount > 0 || isAdmin ? 6 : 0 }}>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: hiddenCount > 0 || isAdmin ? 6 : 0 }}>
                   {hiddenCount > 0 && (
                     <button
                       type="button"
