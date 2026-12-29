@@ -177,6 +177,7 @@ const EMPTY_FORM = {
   fullName: "",
   firstName: "",
   middleName: "",
+  grandfatherName: "",
   surname: "",
   gender: "Male",
   dob: "",
@@ -2773,220 +2774,40 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
               const cleanSurGu = cleanSurEn
                 ? surLabelsMap?.[cleanSurEn] || surLabelsMap?.[cleanSurEn.toUpperCase()] || cleanSurEn
                 : "";
-              const firstSide = isEnFirst ? "en" : "gu";
-              const secondSide = isEnFirst ? "gu" : "en";
-
-              const effectiveFatherFirstEn = d.firstName || (!d.name ? form.middleName || "" : "");
-              const effectiveFatherFirstGu = d.firstNameGu || (!d.nameGu ? form.guFields?.middleName || "" : "");
-              const effectiveGfEn = d.grandfatherName || "";
-              const effectiveGfGu = d.grandfatherNameGu || "";
-
-              const applyFatherParts = (nextFEn, nextFGu, nextGfEn, nextGfGu) => {
-                const combEn = [nextFEn, nextGfEn, cleanSurEn]
-                  .map((s) => String(s || "").trim())
-                  .filter(Boolean)
-                  .join(" ");
-                const combGu = [nextFGu, nextGfGu, cleanSurGu]
-                  .map((s) => String(s || "").trim())
-                  .filter(Boolean)
-                  .join(" ");
-                updateFamilyPerson("father", {
-                  firstName: nextFEn,
-                  firstNameGu: nextFGu,
-                  grandfatherName: nextGfEn,
-                  grandfatherNameGu: nextGfGu,
-                  name: combEn,
-                  nameGu: combGu
-                });
-              };
-
-              const handleFatherPartInput = (partKey, sideLang, val) => {
-                const isPrimaryInput = sideLang === firstSide;
-                const nextFEn = partKey === "firstName" && sideLang === "en" ? val : effectiveFatherFirstEn;
-                const nextFGu = partKey === "firstName" && sideLang === "gu" ? val : effectiveFatherFirstGu;
-                const nextGfEn = partKey === "grandfatherName" && sideLang === "en" ? val : effectiveGfEn;
-                const nextGfGu = partKey === "grandfatherName" && sideLang === "gu" ? val : effectiveGfGu;
-                applyFatherParts(nextFEn, nextFGu, nextGfEn, nextGfGu);
-
-                if (!autoTranslateEnabled) return;
-                const otherVal =
-                  partKey === "firstName"
-                    ? sideLang === "en" ? nextFGu : nextFEn
-                    : sideLang === "en" ? nextGfGu : nextGfEn;
-                if (isPrimaryInput || !String(otherVal).trim()) {
-                  const dir = sideLang === "en" ? "enToGu" : "guToEn";
-                  scheduleAutoTranslate(`fam_father_${partKey}`, val, dir, (translated) => {
-                    setForm((prev) => {
-                      const prevD = { ...EMPTY_FAMILY_PERSON, ...(prev.fatherDetails || {}) };
-                      const fEn = partKey === "firstName" && sideLang === "gu" ? translated : prevD.firstName || "";
-                      const fGu = partKey === "firstName" && sideLang === "en" ? translated : prevD.firstNameGu || "";
-                      const gEn = partKey === "grandfatherName" && sideLang === "gu" ? translated : prevD.grandfatherName || "";
-                      const gGu = partKey === "grandfatherName" && sideLang === "en" ? translated : prevD.grandfatherNameGu || "";
-                      const curSurEn = String(prev.surname || "").replace(/^OT-/i, "").trim();
-                      const curSurGu = curSurEn
-                        ? surLabelsMap?.[curSurEn] || surLabelsMap?.[curSurEn.toUpperCase()] || curSurEn
-                        : "";
-                      const nextDetails = {
-                        ...prevD,
-                        firstName: fEn,
-                        firstNameGu: fGu,
-                        grandfatherName: gEn,
-                        grandfatherNameGu: gGu,
-                        name: [fEn, gEn, curSurEn].map((s) => String(s || "").trim()).filter(Boolean).join(" "),
-                        nameGu: [fGu, gGu, curSurGu].map((s) => String(s || "").trim()).filter(Boolean).join(" ")
-                      };
-                      return {
-                        ...prev,
-                        fatherDetails: nextDetails,
-                        fatherName: formatFamilyPersonSummary(nextDetails, "en"),
-                        guFields: {
-                          ...(prev.guFields || {}),
-                          fatherName: formatFamilyPersonSummary(nextDetails, "gu")
-                        }
-                      };
-                    });
-                  });
-                }
-              };
-
-              const renderFatherCol = (partKey, colNum, enTitle, guTitle, enPh, guPh) => {
-                const isBusy = Boolean(translatingFields[`fam_father_${partKey}`]);
-                const pVal =
-                  partKey === "firstName"
-                    ? firstSide === "en" ? effectiveFatherFirstEn : effectiveFatherFirstGu
-                    : firstSide === "en" ? effectiveGfEn : effectiveGfGu;
-                const sVal =
-                  partKey === "firstName"
-                    ? secondSide === "en" ? effectiveFatherFirstEn : effectiveFatherFirstGu
-                    : secondSide === "en" ? effectiveGfEn : effectiveGfGu;
-
-                const triggerTranslate = () => {
-                  if (!String(pVal).trim()) return;
-                  handleFatherPartInput(partKey, firstSide, pVal);
-                };
-
-                return (
-                  <div
-                    style={{
-                      background: "#FFFFFF",
-                      border: "1px solid #BAE6FD",
-                      borderRadius: 10,
-                      padding: "8px 10px",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 6
-                    }}
-                  >
-                    <div style={{ fontWeight: 700, fontSize: "0.76rem", color: "#0C4A6E" }}>
-                      {colNum}. {isEnFirst ? `${enTitle} • ${guTitle}` : `${guTitle} • ${enTitle}`}
-                    </div>
-                    <input
-                      className="mat-input"
-                      style={{ padding: "6px 8px", fontSize: "0.82rem", borderColor: "#7DD3FC" }}
-                      value={pVal}
-                      onChange={(e) => handleFatherPartInput(partKey, firstSide, e.target.value)}
-                      onBlur={() => {
-                        if (autoTranslateEnabled && String(pVal).trim() && !String(sVal).trim()) triggerTranslate();
-                      }}
-                      placeholder={firstSide === "en" ? enPh : guPh}
-                    />
-                    <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                      <input
-                        className="mat-input"
-                        style={{ flex: 1, padding: "5px 8px", fontSize: "0.78rem", borderColor: "#FDE68A", background: "#FFFDF5" }}
-                        value={sVal}
-                        onChange={(e) => handleFatherPartInput(partKey, secondSide, e.target.value)}
-                        placeholder={secondSide === "en" ? `${enPh} (Auto)` : `${guPh} (ઓટો)`}
-                      />
-                      <button
-                        type="button"
-                        onClick={triggerTranslate}
-                        title="Translate now"
-                        style={{
-                          border: "1px solid #F59E0B",
-                          background: "#FEF3C7",
-                          color: "#92400E",
-                          borderRadius: 6,
-                          padding: "4px 6px",
-                          fontSize: "0.7rem",
-                          fontWeight: 700,
-                          cursor: "pointer"
-                        }}
-                      >
-                        {isBusy ? "⏳" : "🌐"}
-                      </button>
-                    </div>
-                  </div>
-                );
-              };
+              const fEn = String(form.middleName || d.firstName || "").trim();
+              const fGu = String(form.guFields?.middleName || d.firstNameGu || "").trim();
+              const gfEn = String(form.grandfatherName || d.grandfatherName || "").trim();
+              const gfGu = String(form.guFields?.grandfatherName || d.grandfatherNameGu || "").trim();
+              const displayEn = [fEn, gfEn, cleanSurEn].filter(Boolean).join(" ") || d.name || "";
+              const displayGu = [fGu, gfGu, cleanSurGu].filter(Boolean).join(" ") || d.nameGu || "";
 
               return (
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(205px, 1fr))",
-                      gap: 8
-                    }}
-                  >
-                    {renderFatherCol("firstName", 1, "Father Name", "પિતાનું નામ", "e.g. Rameshbhai", "દા.ત. રમેશભાઈ")}
-                    {renderFatherCol("grandfatherName", 2, "Grandfather Name", "દાદાનું નામ", "e.g. Muljibhai", "દા.ત. મુળજીભાઈ")}
-                    <div
-                      style={{
-                        background: "#F8FAFC",
-                        border: "1px dashed #7DD3FC",
-                        borderRadius: 10,
-                        padding: "8px 10px",
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                        gap: 6
-                      }}
-                    >
-                      <div style={{ fontWeight: 700, fontSize: "0.76rem", color: "#0C4A6E" }}>
-                        3. {isEnFirst ? "Surname • અટક" : "અટક • Surname"}
-                      </div>
-                      <div
-                        style={{
-                          padding: "7px 10px",
-                          borderRadius: 8,
-                          background: cleanSurEn ? "#E0F2FE" : "#F1F5F9",
-                          border: `1px solid ${cleanSurEn ? "#38BDF8" : "#CBD5E1"}`,
-                          color: cleanSurEn ? "#0C4A6E" : "#64748B",
-                          fontWeight: 700,
-                          fontSize: "0.84rem"
-                        }}
-                      >
-                        {cleanSurEn
-                          ? cleanSurGu && cleanSurGu !== cleanSurEn
-                            ? `${cleanSurEn}  •  ${cleanSurGu}`
-                            : cleanSurEn
-                          : isEnFirst
-                          ? "Select Surname in Section 1 above"
-                          : "ઉપર વિભાગ ૧ માં અટક પસંદ કરો"}
-                      </div>
-                      <div style={{ fontSize: "0.68rem", color: "#0369A1", fontWeight: 600 }}>
-                        🔗 Auto-synced from Candidate Surname (zero mismatch)
-                      </div>
-                    </div>
+                <div
+                  style={{
+                    background: "#FFFFFF",
+                    border: "1.5px dashed #38BDF8",
+                    borderRadius: 10,
+                    padding: "10px 12px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 4
+                  }}
+                >
+                  <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "#0369A1" }}>
+                    🔗 {isEnFirst ? "Father Full Name (Auto-extracted from Section 1)" : "પિતાનું પૂરું નામ (વિભાગ ૧ માંથી ઓટો-લિંક)"}
                   </div>
-                  {(d.name || d.nameGu) && (
-                    <div
-                      style={{
-                        padding: "5px 10px",
-                        background: "#E0F2FE",
-                        border: "1px solid #7DD3FC",
-                        borderRadius: 8,
-                        fontSize: "0.78rem",
-                        color: "#0C4A6E",
-                        fontWeight: 700
-                      }}
-                    >
-                      ✓ {isEnFirst ? "Father Full Name" : "પિતાનું પૂરું નામ"}:{" "}
-                      <span>{d.name || "-"}</span>
-                      {d.nameGu ? `  •  ${d.nameGu}` : ""}
-                    </div>
-                  )}
+                  <div style={{ fontSize: "0.95rem", fontWeight: 800, color: displayEn || displayGu ? "#0C4A6E" : "#64748B" }}>
+                    {displayEn || displayGu ? (
+                      <>
+                        {displayEn || "-"}
+                        {displayGu && displayGu !== displayEn ? `  •  ${displayGu}` : ""}
+                      </>
+                    ) : isEnFirst ? (
+                      "Enter Father Name, Grandfather Name & Surname in Section 1 above"
+                    ) : (
+                      "ઉપર વિભાગ ૧ માં પિતાનું નામ, દાદાનું નામ અને અટક લખો"
+                    )}
+                  </div>
                 </div>
               );
             })()
@@ -3346,6 +3167,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       ...profile,
       firstName: profile.firstName || parsedEnName.firstName,
       middleName: profile.middleName || parsedEnName.middleName,
+      grandfatherName:
+        profile.grandfatherName ||
+        profile.fatherDetails?.grandfatherName ||
+        parseFullNameParts(profile.fatherDetails?.name || profile.fatherName || "", profile.surname).middleName,
       mosalSurname: profile.mosalSurname || parsedLegacy.mosalSurname,
       mosalVillage: profile.mosalVillage || parsedLegacy.mosalVillage,
       fatherDetails: (() => {
@@ -3370,7 +3195,11 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       guFields: {
         ...(profile.guFields || {}),
         firstName: profile.guFields?.firstName || parsedGuName.firstName,
-        middleName: profile.guFields?.middleName || parsedGuName.middleName
+        middleName: profile.guFields?.middleName || parsedGuName.middleName,
+        grandfatherName:
+          profile.guFields?.grandfatherName ||
+          profile.fatherDetails?.grandfatherNameGu ||
+          parseFullNameParts(profile.fatherDetails?.nameGu || profile.guFields?.fatherName || "", "").middleName
       }
     });
     setEditingProfileId(profile.profileId);
@@ -8373,7 +8202,15 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     clean
                                   );
                                 };
-                                const rebuildCombinedNames = (nextFirstEn, nextMidEn, nextSur, nextFirstGu, nextMidGu) => {
+                                const rebuildCombinedNames = (
+                                  nextFirstEn,
+                                  nextMidEn,
+                                  nextGfEn,
+                                  nextSur,
+                                  nextFirstGu,
+                                  nextMidGu,
+                                  nextGfGu
+                                ) => {
                                   const cleanSurEn = String(nextSur || "").replace(/^OT-/i, "").trim();
                                   const cleanSurGu = lookupSurGu(nextSur);
                                   const combinedEn = [nextFirstEn, nextMidEn, cleanSurEn]
@@ -8384,109 +8221,84 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     .map((s) => String(s || "").trim())
                                     .filter(Boolean)
                                     .join(" ");
-                                  return { combinedEn, combinedGu };
+                                  const fatherEn = [nextMidEn, nextGfEn, cleanSurEn]
+                                    .map((s) => String(s || "").trim())
+                                    .filter(Boolean)
+                                    .join(" ");
+                                  const fatherGu = [nextMidGu, nextGfGu, cleanSurGu]
+                                    .map((s) => String(s || "").trim())
+                                    .filter(Boolean)
+                                    .join(" ");
+                                  return { combinedEn, combinedGu, fatherEn, fatherGu };
+                                };
+
+                                const applyNamePartsState = (prev, overrides = {}) => {
+                                  const nextFirstEn = overrides.firstNameEn !== undefined ? overrides.firstNameEn : prev.firstName || "";
+                                  const nextMidEn = overrides.middleNameEn !== undefined ? overrides.middleNameEn : prev.middleName || "";
+                                  const nextGfEn = overrides.grandfatherNameEn !== undefined ? overrides.grandfatherNameEn : prev.grandfatherName || "";
+                                  const nextSur = overrides.surname !== undefined ? overrides.surname : prev.surname || "";
+                                  const nextFirstGu = overrides.firstNameGu !== undefined ? overrides.firstNameGu : prev.guFields?.firstName || "";
+                                  const nextMidGu = overrides.middleNameGu !== undefined ? overrides.middleNameGu : prev.guFields?.middleName || "";
+                                  const nextGfGu = overrides.grandfatherNameGu !== undefined ? overrides.grandfatherNameGu : prev.guFields?.grandfatherName || "";
+
+                                  const { combinedEn, combinedGu, fatherEn, fatherGu } = rebuildCombinedNames(
+                                    nextFirstEn,
+                                    nextMidEn,
+                                    nextGfEn,
+                                    nextSur,
+                                    nextFirstGu,
+                                    nextMidGu,
+                                    nextGfGu
+                                  );
+                                  const nextFatherDetails = {
+                                    ...EMPTY_FAMILY_PERSON,
+                                    ...(prev.fatherDetails || {}),
+                                    firstName: nextMidEn,
+                                    firstNameGu: nextMidGu,
+                                    grandfatherName: nextGfEn,
+                                    grandfatherNameGu: nextGfGu,
+                                    name: fatherEn,
+                                    nameGu: fatherGu
+                                  };
+                                  return {
+                                    ...prev,
+                                    firstName: nextFirstEn,
+                                    middleName: nextMidEn,
+                                    grandfatherName: nextGfEn,
+                                    surname: nextSur,
+                                    fullName: combinedEn,
+                                    fatherDetails: nextFatherDetails,
+                                    fatherName: formatFamilyPersonSummary(nextFatherDetails, "en"),
+                                    guFields: {
+                                      ...(prev.guFields || {}),
+                                      firstName: nextFirstGu,
+                                      middleName: nextMidGu,
+                                      grandfatherName: nextGfGu,
+                                      fullName: combinedGu,
+                                      fatherName: formatFamilyPersonSummary(nextFatherDetails, "gu")
+                                    }
+                                  };
                                 };
 
                                 const handleNamePartChange = (partKey, sideLang, val) => {
                                   const isPrimaryInput = sideLang === primaryLang;
-                                  setForm((prev) => {
-                                    const nextFirstEn = partKey === "firstName" && sideLang === "en" ? val : prev.firstName || "";
-                                    const nextMidEn = partKey === "middleName" && sideLang === "en" ? val : prev.middleName || "";
-                                    const nextFirstGu = partKey === "firstName" && sideLang === "gu" ? val : prev.guFields?.firstName || "";
-                                    const nextMidGu = partKey === "middleName" && sideLang === "gu" ? val : prev.guFields?.middleName || "";
-                                    const { combinedEn, combinedGu } = rebuildCombinedNames(
-                                      nextFirstEn,
-                                      nextMidEn,
-                                      prev.surname || "",
-                                      nextFirstGu,
-                                      nextMidGu
-                                    );
-                                    return {
-                                      ...prev,
-                                      firstName: nextFirstEn,
-                                      middleName: nextMidEn,
-                                      fullName: combinedEn,
-                                      guFields: {
-                                        ...(prev.guFields || {}),
-                                        firstName: nextFirstGu,
-                                        middleName: nextMidGu,
-                                        fullName: combinedGu
-                                      }
-                                    };
-                                  });
+                                  const overrideKey = `${partKey}${sideLang === "en" ? "En" : "Gu"}`;
+                                  setForm((prev) => applyNamePartsState(prev, { [overrideKey]: val }));
 
                                   if (!autoTranslateEnabled) return;
                                   const otherVal = sideLang === "en" ? guVal(partKey) : form[partKey] || "";
                                   if (isPrimaryInput || !String(otherVal).trim()) {
                                     const dir = sideLang === "en" ? "enToGu" : "guToEn";
+                                    const targetOverrideKey = `${partKey}${sideLang === "en" ? "Gu" : "En"}`;
                                     scheduleAutoTranslate(`split_${partKey}`, val, dir, (translated) => {
-                                      setForm((prev) => {
-                                        const nextFirstEn = partKey === "firstName" && sideLang === "gu" ? translated : prev.firstName || "";
-                                        const nextMidEn = partKey === "middleName" && sideLang === "gu" ? translated : prev.middleName || "";
-                                        const nextFirstGu = partKey === "firstName" && sideLang === "en" ? translated : prev.guFields?.firstName || "";
-                                        const nextMidGu = partKey === "middleName" && sideLang === "en" ? translated : prev.guFields?.middleName || "";
-                                        const { combinedEn, combinedGu } = rebuildCombinedNames(
-                                          nextFirstEn,
-                                          nextMidEn,
-                                          prev.surname || "",
-                                          nextFirstGu,
-                                          nextMidGu
-                                        );
-                                        return {
-                                          ...prev,
-                                          firstName: nextFirstEn,
-                                          middleName: nextMidEn,
-                                          fullName: combinedEn,
-                                          guFields: {
-                                            ...(prev.guFields || {}),
-                                            firstName: nextFirstGu,
-                                            middleName: nextMidGu,
-                                            fullName: combinedGu
-                                          }
-                                        };
-                                      });
+                                      setForm((prev) => applyNamePartsState(prev, { [targetOverrideKey]: translated }));
                                     });
                                   }
                                 };
 
                                 const handleStructuredSurnameChange = (nextSur) => {
                                   handleMasterFieldSelect("surname", "surnames", nextSur);
-                                  setForm((prev) => {
-                                    const { combinedEn, combinedGu } = rebuildCombinedNames(
-                                      prev.firstName || "",
-                                      prev.middleName || "",
-                                      nextSur,
-                                      prev.guFields?.firstName || "",
-                                      prev.guFields?.middleName || ""
-                                    );
-                                    const prevF = { ...EMPTY_FAMILY_PERSON, ...(prev.fatherDetails || {}) };
-                                    const cleanSurEn = String(nextSur || "").replace(/^OT-/i, "").trim();
-                                    const cleanSurGu = lookupSurGu(nextSur);
-                                    const hasFatherParts = Boolean(prevF.firstName || prevF.grandfatherName || prevF.firstNameGu || prevF.grandfatherNameGu);
-                                    const nextFatherDetails = hasFatherParts
-                                      ? {
-                                          ...prevF,
-                                          name: [prevF.firstName, prevF.grandfatherName, cleanSurEn].map((s) => String(s || "").trim()).filter(Boolean).join(" "),
-                                          nameGu: [prevF.firstNameGu, prevF.grandfatherNameGu, cleanSurGu].map((s) => String(s || "").trim()).filter(Boolean).join(" ")
-                                        }
-                                      : prevF;
-                                    return {
-                                      ...prev,
-                                      surname: nextSur,
-                                      fullName: combinedEn,
-                                      ...(hasFatherParts
-                                        ? {
-                                            fatherDetails: nextFatherDetails,
-                                            fatherName: formatFamilyPersonSummary(nextFatherDetails, "en")
-                                          }
-                                        : {}),
-                                      guFields: {
-                                        ...(prev.guFields || {}),
-                                        fullName: combinedGu,
-                                        ...(hasFatherParts ? { fatherName: formatFamilyPersonSummary(nextFatherDetails, "gu") } : {})
-                                      }
-                                    };
-                                  });
+                                  setForm((prev) => applyNamePartsState(prev, { surname: nextSur }));
                                 };
 
                                 const firstSide = isEnPrimary ? "en" : "gu";
@@ -8499,32 +8311,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     const srcVal = firstSide === "en" ? form[partKey] || "" : guVal(partKey);
                                     if (!String(srcVal).trim()) return;
                                     const dir = firstSide === "en" ? "enToGu" : "guToEn";
+                                    const targetOverrideKey = `${partKey}${firstSide === "en" ? "Gu" : "En"}`;
                                     scheduleAutoTranslate(`split_${partKey}`, srcVal, dir, (translated) => {
-                                      setForm((prev) => {
-                                        const nextFirstEn = partKey === "firstName" && firstSide === "gu" ? translated : prev.firstName || "";
-                                        const nextMidEn = partKey === "middleName" && firstSide === "gu" ? translated : prev.middleName || "";
-                                        const nextFirstGu = partKey === "firstName" && firstSide === "en" ? translated : prev.guFields?.firstName || "";
-                                        const nextMidGu = partKey === "middleName" && firstSide === "en" ? translated : prev.guFields?.middleName || "";
-                                        const { combinedEn, combinedGu } = rebuildCombinedNames(
-                                          nextFirstEn,
-                                          nextMidEn,
-                                          prev.surname || "",
-                                          nextFirstGu,
-                                          nextMidGu
-                                        );
-                                        return {
-                                          ...prev,
-                                          firstName: nextFirstEn,
-                                          middleName: nextMidEn,
-                                          fullName: combinedEn,
-                                          guFields: {
-                                            ...(prev.guFields || {}),
-                                            firstName: nextFirstGu,
-                                            middleName: nextMidGu,
-                                            fullName: combinedGu
-                                          }
-                                        };
-                                      });
+                                      setForm((prev) => applyNamePartsState(prev, { [targetOverrideKey]: translated }));
                                     });
                                   };
                                   const primaryVal = firstSide === "en" ? form[partKey] || "" : guVal(partKey);
@@ -8608,12 +8397,13 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     <div
                                       style={{
                                         display: "grid",
-                                        gridTemplateColumns: "repeat(auto-fit, minmax(215px, 1fr))",
+                                        gridTemplateColumns: "repeat(auto-fit, minmax(195px, 1fr))",
                                         gap: 10
                                       }}
                                     >
                                       {renderNameCol("firstName", 1, "Name", "નામ", "e.g. Chandani", "દા.ત. ચાંદની")}
                                       {renderNameCol("middleName", 2, "Father Name", "પિતાનું નામ", "e.g. Rameshbhai", "દા.ત. રમેશભાઈ")}
+                                      {renderNameCol("grandfatherName", 3, "Grandfather Name", "દાદાનું નામ", "e.g. Muljibhai", "દા.ત. મુળજીભાઈ")}
                                       {canShowFieldInBilingualForm("surname") && (
                                         <div
                                           data-field-key="surname"
@@ -8629,7 +8419,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                           }}
                                         >
                                           <div style={{ fontWeight: 700, fontSize: "0.78rem", color: "#0D4B5E" }}>
-                                            3. {biLabel("surname", enT.lblSurname, guT.lblSurname)}
+                                            4. {biLabel("surname", enT.lblSurname, guT.lblSurname)}
                                           </div>
                                           <MasterSelectInput
                                             required={isBuiltInRequired("surname")}
