@@ -1182,43 +1182,77 @@ export const exportMasterExcel = (
 };
 
 // Download ready-to-fill Excel template for bulk uploading profiles
+const BUILTIN_TEMPLATE_SPEC = {
+  fullName: ["Full Name", "Rohan Rameshbhai Parmar"],
+  surname: ["Surname", "Parmar"],
+  gender: ["Gender", "Male"],
+  dob: ["Date of Birth", "1997-08-15"],
+  height: ["Height", "5'9\""],
+  maritalStatus: ["Marital Status", "Never Married"],
+  diet: ["Diet", "Vegetarian"],
+  city: ["Current City", "Mumbai"],
+  nativeVillage: ["Native Village (Vatan)", "Sihor"],
+  mosalSurname: ["Mosal Surname", "Gohil"],
+  mosalVillage: ["Mosal Village", "Bhavnagar"],
+  gotra: ["Gotra / Kuldevi", "Kashyap / Chamunda Maa"],
+  currentAddress: ["Current Address", "Flat 101, Shanti Nagar, Mumbai"],
+  isNri: ["NRI", "No"],
+  education: ["Education", "B.E. / B.Tech"],
+  occupation: ["Occupation", "Software Engineer"],
+  income: ["Annual Income", "10 - 15 LPA"],
+  company: ["Company / Business", "TCS, Mumbai"],
+  fatherName: ["Father Name & Occupation", "Rameshbhai Parmar (Business)"],
+  motherName: ["Mother Name", "Meenaben Parmar"],
+  siblings: ["Siblings", "1 Sister (Married)"],
+  managedBy: ["Managed By", "Parents"],
+  mobile: ["Mobile / WhatsApp", "9820012345"],
+  email: ["Email", "example@email.com"],
+  notes: ["Notes", "Sample row - replace or delete before uploading"]
+};
+
 export const downloadProfilesImportTemplate = (
   customFields = [],
   supportTables = [],
-  masterTables = {}
+  masterTables = {},
+  options = {}
 ) => {
+  const { fieldConfig = {}, orderedKeys = null } = options || {};
   const expanded = expandCustomFieldDescriptors(customFields, supportTables, masterTables);
+  const expandedByKey = new Map();
+  for (const desc of expanded) {
+    if (!desc.isSupporting) expandedByKey.set(desc.key, desc);
+  }
+
   const sampleRow = {
     "Profile ID": "(Leave blank for new, or MAT-1001 to update existing)",
-    Status: "approved",
-    Gender: "Male",
-    "Full Name": "Rohan Rameshbhai Parmar",
-    Surname: "Parmar",
-    "Date of Birth": "1997-08-15",
-    Height: "5'9\"",
-    "Marital Status": "Never Married",
-    Diet: "Vegetarian",
-    Education: "B.E. / B.Tech",
-    Occupation: "Software Engineer",
-    "Company / Business": "TCS, Mumbai",
-    "Annual Income": "10 - 15 LPA",
-    "Native Village (Vatan)": "Sihor",
-    "Mosal Surname & Village": "Gohil (Bhavnagar)",
-    "Gotra / Kuldevi": "Kashyap / Chamunda Maa",
-    "Current City": "Mumbai",
-    NRI: "No",
-    "Father Name & Occupation": "Rameshbhai Parmar (Business)",
-    "Mother Name": "Meenaben Parmar",
-    Siblings: "1 Sister (Married)",
-    "Managed By": "Parents",
-    "Mobile / WhatsApp": "9820012345",
-    Email: "example@email.com",
-    Notes: "Sample row - replace or delete before uploading"
+    Status: "approved"
   };
-  for (const desc of expanded) {
-    if (desc.isSupporting) continue;
-    sampleRow[desc.labelEn || desc.key] = "";
+
+  if (Array.isArray(orderedKeys) && orderedKeys.length > 0) {
+    // Dynamic template: ONLY active (unhidden) fields in the exact active form order
+    for (const key of orderedKeys) {
+      if (key === "photo") continue;
+      if (fieldConfig?.[key]?.hidden) continue;
+      if (BUILTIN_TEMPLATE_SPEC[key]) {
+        const [colLabel, sampleVal] = BUILTIN_TEMPLATE_SPEC[key];
+        sampleRow[colLabel] = sampleVal;
+      } else if (expandedByKey.has(key)) {
+        const desc = expandedByKey.get(key);
+        sampleRow[desc.labelEn || desc.key] = "";
+      }
+    }
+  } else {
+    // Fallback when called without orderedKeys: include all non-hidden built-in + custom fields
+    for (const [key, [colLabel, sampleVal]] of Object.entries(BUILTIN_TEMPLATE_SPEC)) {
+      if (fieldConfig?.[key]?.hidden) continue;
+      sampleRow[colLabel] = sampleVal;
+    }
+    for (const desc of expanded) {
+      if (desc.isSupporting || fieldConfig?.[desc.key]?.hidden) continue;
+      sampleRow[desc.labelEn || desc.key] = "";
+    }
   }
+
   const ws = XLSX.utils.json_to_sheet([sampleRow]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Upload Template");
@@ -1325,9 +1359,16 @@ export const importProfilesFromSpreadsheet = async (
       maritalStatus: pickCell(row, ["Marital Status"]) || "Never Married",
       diet: pickCell(row, ["Diet"]) || "Vegetarian",
       nativeVillage: pickCell(row, ["Native Village (Vatan)", "Native Village", "Vatan", "Village"]),
-      mosal: pickCell(row, ["Mosal Surname & Village", "Mosal"]),
+      mosalSurname: pickCell(row, ["Mosal Surname"]),
+      mosalVillage: pickCell(row, ["Mosal Village"]),
+      mosal:
+        pickCell(row, ["Mosal Surname & Village", "Mosal"]) ||
+        [pickCell(row, ["Mosal Surname"]), pickCell(row, ["Mosal Village"]) ? `(${pickCell(row, ["Mosal Village"])})` : ""]
+          .filter(Boolean)
+          .join(" "),
       gotra: pickCell(row, ["Gotra / Kuldevi", "Gotra"]),
       city: pickCell(row, ["Current City", "City", "Location"]),
+      currentAddress: pickCell(row, ["Current Address", "Current Residential Address", "Address"]),
       isNri,
       education: pickCell(row, ["Education", "Qualification"]),
       occupation: pickCell(row, ["Occupation", "Profession"]),

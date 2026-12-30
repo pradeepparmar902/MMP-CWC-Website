@@ -10539,14 +10539,18 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     <button
                       type="button"
                       className="mat-btn mat-btn-outline mat-btn-sm"
-                      onClick={() =>
+                      onClick={() => {
+                        const activeOrderedKeys = orderedSectionIds
+                          .flatMap((secId) => getEffectiveSectionOrder(secId))
+                          .filter((k) => !isFieldHidden(k));
                         downloadProfilesImportTemplate(
                           activeCustomFields,
                           activeSupportTables,
-                          activeMasterTables
-                        )
-                      }
-                      title="Download sample Excel template with all active form columns"
+                          activeMasterTables,
+                          { fieldConfig: activeFieldConfig, orderedKeys: activeOrderedKeys }
+                        );
+                      }}
+                      title="Download dynamic Excel template containing ONLY currently active (unhidden) form columns"
                     >
                       📄 Template
                     </button>
@@ -12783,13 +12787,17 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     <button
                       type="button"
                       className="mat-btn mat-btn-outline"
-                      onClick={() =>
+                      onClick={() => {
+                        const activeOrderedKeys = orderedSectionIds
+                          .flatMap((secId) => getEffectiveSectionOrder(secId))
+                          .filter((k) => !isFieldHidden(k));
                         downloadProfilesImportTemplate(
                           activeCustomFields,
                           activeSupportTables,
-                          activeMasterTables
-                        )
-                      }
+                          activeMasterTables,
+                          { fieldConfig: activeFieldConfig, orderedKeys: activeOrderedKeys }
+                        );
+                      }}
                     >
                       📄 Download Excel Template
                     </button>
