@@ -11549,18 +11549,44 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                           ? { bg: "#E0F2FE", color: "#0369A1", txt: "⏸️ Hold" }
                                           : { bg: "#FEF3C7", color: "#92400E", txt: "📤 Sent" };
                                       return (
-                                        <span
-                                          title={existingProp.responseComment || `Proposed via ${existingProp.channel || "Manual"}`}
-                                          style={{
-                                            fontSize: "0.65rem",
-                                            fontWeight: 700,
-                                            background: stStyle.bg,
-                                            color: stStyle.color,
-                                            padding: "1px 6px",
-                                            borderRadius: 999
-                                          }}
-                                        >
-                                          {stStyle.txt}
+                                        <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                                          <span
+                                            title={existingProp.responseComment || `Proposed via ${existingProp.channel || "Manual"}`}
+                                            style={{
+                                              fontSize: "0.65rem",
+                                              fontWeight: 700,
+                                              background: stStyle.bg,
+                                              color: stStyle.color,
+                                              padding: "1px 6px",
+                                              borderRadius: 999
+                                            }}
+                                          >
+                                            {stStyle.txt}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            disabled={saving}
+                                            title={`Unshortlist ${cand.fullName} from ${matchBaseProfile?.fullName}`}
+                                            onClick={async (e) => {
+                                              e.stopPropagation();
+                                              if (!window.confirm(`Unshortlist ${cand.fullName} (${cand.profileId}) from ${matchBaseProfile?.fullName}?`)) return;
+                                              await handleDeleteMatchProposal(existingProp.id);
+                                              flashMatchShareNotice(`✖️ Unshortlisted ${cand.fullName} from ${matchBaseProfile?.fullName}.`);
+                                            }}
+                                            style={{
+                                              border: "1px solid #FCA5A5",
+                                              background: "#FEF2F2",
+                                              color: "#B91C1C",
+                                              borderRadius: 999,
+                                              padding: "0px 5px",
+                                              fontSize: "0.64rem",
+                                              fontWeight: 800,
+                                              cursor: "pointer",
+                                              lineHeight: 1.4
+                                            }}
+                                          >
+                                            ✕
+                                          </button>
                                         </span>
                                       );
                                     })()}
@@ -11706,19 +11732,46 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           >
                             🖼️ Image
                           </button>
-                          <button
-                            type="button"
-                            className="mat-btn mat-btn-outline mat-btn-sm"
-                            style={{ padding: "4px 8px", fontSize: "0.72rem", borderColor: "#7C3AED", color: "#5B21B6", background: "#F5F3FF", fontWeight: 700, whiteSpace: "nowrap" }}
-                            disabled={saving}
-                            onClick={async () => {
-                              await handleLogMatchProposals(matchBaseProfile, [matchSelectedProfile], "Shortlisted / Manual");
-                              flashMatchShareNotice(`📌 Logged ${matchSelectedProfile.fullName} as proposed to ${matchBaseProfile.fullName} in Dashboard Tracker!`);
-                            }}
-                            title="Log this match as Shortlisted / Informed in Proposal Tracker"
-                          >
-                            📌 Shortlist
-                          </button>
+                          {(() => {
+                            const existingCol3Prop = (store.matchProposals || []).find(
+                              (mp) =>
+                                mp.toProfileId === matchBaseProfile?.profileId &&
+                                mp.proposedProfileId === matchSelectedProfile?.profileId
+                            );
+                            if (existingCol3Prop) {
+                              return (
+                                <button
+                                  type="button"
+                                  className="mat-btn mat-btn-outline mat-btn-sm"
+                                  style={{ padding: "4px 8px", fontSize: "0.72rem", borderColor: "#DC2626", color: "#B91C1C", background: "#FEF2F2", fontWeight: 700, whiteSpace: "nowrap" }}
+                                  disabled={saving}
+                                  onClick={async () => {
+                                    if (!window.confirm(`Unshortlist ${matchSelectedProfile.fullName} from ${matchBaseProfile.fullName}?`)) return;
+                                    await handleDeleteMatchProposal(existingCol3Prop.id);
+                                    flashMatchShareNotice(`✖️ Unshortlisted ${matchSelectedProfile.fullName} from ${matchBaseProfile.fullName}.`);
+                                  }}
+                                  title="Remove this candidate from the shortlist / Proposal Tracker"
+                                >
+                                  ✖️ Unshortlist
+                                </button>
+                              );
+                            }
+                            return (
+                              <button
+                                type="button"
+                                className="mat-btn mat-btn-outline mat-btn-sm"
+                                style={{ padding: "4px 8px", fontSize: "0.72rem", borderColor: "#7C3AED", color: "#5B21B6", background: "#F5F3FF", fontWeight: 700, whiteSpace: "nowrap" }}
+                                disabled={saving}
+                                onClick={async () => {
+                                  await handleLogMatchProposals(matchBaseProfile, [matchSelectedProfile], "Shortlisted / Manual");
+                                  flashMatchShareNotice(`📌 Shortlisted ${matchSelectedProfile.fullName} for ${matchBaseProfile.fullName} in Proposals Tracker!`);
+                                }}
+                                title="Log this match as Shortlisted / Informed in Proposal Tracker"
+                              >
+                                📌 Shortlist
+                              </button>
+                            );
+                          })()}
                           <button
                             type="button"
                             className="mat-btn mat-btn-outline mat-btn-sm"
