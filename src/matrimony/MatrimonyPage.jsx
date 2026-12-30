@@ -74,7 +74,7 @@ const DEFAULT_SECTION_FIELD_ORDER = {
   personal: ["fullName", "surname", "gender", "dob", "height", "maritalStatus", "diet", "photo"],
   community: ["city", "nativeVillage", "mosalSurname", "mosalVillage", "gotra", "currentAddress", "isNri"],
   career: ["education", "occupation", "income", "company"],
-  family: ["fatherName", "motherName", "siblings", "notes", "managedBy", "mobile", "email"],
+  family: ["fatherName", "motherName", "siblings", "notes", "managedBy", "mobile", "alternateMobile", "email"],
   extra: []
 };
 
@@ -258,6 +258,8 @@ const EMPTY_FORM = {
   siblingsList: [],
   managedBy: "Parent",
   mobile: "",
+  alternateMobile: "",
+  alternateMobileRelation: "Father",
   email: "",
   notes: "",
   paymentUtr: "",
@@ -2464,6 +2466,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       siblings: getBuiltInLabel("siblings", t.lblSiblings),
       managedBy: getBuiltInLabel("managedBy", t.lblManagedBy),
       mobile: getBuiltInLabel("mobile", t.lblMobile),
+      alternateMobile: getBuiltInLabel("alternateMobile", "Alternate Mobile Number"),
       email: getBuiltInLabel("email", t.lblEmail),
       notes: getBuiltInLabel("notes", t.lblNotes)
     };
@@ -5187,10 +5190,24 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     }
 
     // 2. Append any unplaced built-in fields to their default section
+    // Special case: place newly added "alternateMobile" right after "mobile" in whichever section "mobile" lives
     for (const sec of Object.keys(DEFAULT_SECTION_FIELD_ORDER)) {
       for (const k of DEFAULT_SECTION_FIELD_ORDER[sec]) {
         if (!placed.has(k)) {
-          result[sec].push(k);
+          if (k === "alternateMobile") {
+            let inserted = false;
+            for (const targetSec of sections) {
+              const mIdx = (result[targetSec] || []).indexOf("mobile");
+              if (mIdx !== -1) {
+                result[targetSec].splice(mIdx + 1, 0, k);
+                inserted = true;
+                break;
+              }
+            }
+            if (!inserted) result[sec].push(k);
+          } else {
+            result[sec].push(k);
+          }
           placed.add(k);
         }
       }
@@ -5471,6 +5488,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         siblings: "text",
         managedBy: "dropdown",
         mobile: "phone",
+        alternateMobile: "phone",
         email: "email"
       };
       const BUILTIN_DEFAULT_MASTER = {
@@ -5567,7 +5585,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         nativeVillage: "dropdown", mosalSurname: "dropdown", mosalVillage: "dropdown", mosal: "text", gotra: "dropdown", city: "dropdown", currentAddress: "textarea",
         isNri: "checkbox", education: "dropdown", occupation: "dropdown", company: "text",
         income: "dropdown", fatherName: "text", motherName: "text", siblings: "text",
-        managedBy: "dropdown", mobile: "phone", email: "email"
+        managedBy: "dropdown", mobile: "phone", alternateMobile: "phone", email: "email"
       };
       const BUILTIN_DEFAULT_MASTER = {
         surname: "surnames", height: "heights", maritalStatus: "maritalStatuses", diet: "diets",
@@ -6080,6 +6098,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     siblings: t.lblSiblings,
     managedBy: t.lblManagedBy,
     mobile: t.lblMobile,
+    alternateMobile: "Alternate Mobile Number",
     email: t.lblEmail
   };
 
@@ -6846,6 +6865,12 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
             <div style={{ fontSize: "0.8rem", color: "#334155", marginTop: 4, fontWeight: 600 }}>
               📞 {p.mobile || "-"}
             </div>
+            {p.alternateMobile && (
+              <div style={{ fontSize: "0.75rem", color: "#475569", marginTop: 2, fontWeight: 600 }}>
+                📱 {p.alternateMobileRelation ? `${p.alternateMobileRelation}: ` : "Alt: "}
+                {p.alternateMobile}
+              </div>
+            )}
             <div
               style={{
                 display: "flex",
@@ -9815,6 +9840,37 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     />
                                   </div>
                                 ) : null,
+                                alternateMobile: canShowFieldInBilingualForm("alternateMobile") ? (
+                                  <div className={`mat-field${validationErrors?.alternateMobile ? " mat-field-invalid" : ""}`} data-field-key="alternateMobile" style={getAdminHiddenStyle("alternateMobile")}>
+                                    <label className="mat-label">
+                                      {biLabel("alternateMobile", "Alternate Mobile Number", "વૈકલ્પિક મોબાઇલ નંબર")}
+                                    </label>
+                                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                      <select
+                                        className="mat-select"
+                                        style={{ width: 145, flexShrink: 0 }}
+                                        value={form.alternateMobileRelation || "Father"}
+                                        onChange={(e) => setForm({ ...form, alternateMobileRelation: e.target.value })}
+                                      >
+                                        <option value="Father">Father • પિતા</option>
+                                        <option value="Mother">Mother • માતા</option>
+                                        <option value="Self">Self • પોતે</option>
+                                        <option value="Brother">Brother • ભાઈ</option>
+                                        <option value="Sister">Sister • બહેન</option>
+                                        <option value="Relative">Relative • સંબંધી</option>
+                                      </select>
+                                      <input
+                                        type="tel"
+                                        className="mat-input"
+                                        style={{ flex: 1, minWidth: 150 }}
+                                        required={isBuiltInRequired("alternateMobile", false)}
+                                        value={form.alternateMobile || ""}
+                                        onChange={(e) => setForm({ ...form, alternateMobile: e.target.value })}
+                                        placeholder={isEnPrimary ? "10-digit Alternate Mobile (Optional)" : "૧૦ અંકનો વૈકલ્પિક મોબાઇલ (વૈકલ્પિક)"}
+                                      />
+                                    </div>
+                                  </div>
+                                ) : null,
                                 email: canShowFieldInBilingualForm("email") ? (
                                   <div className={`mat-field${validationErrors?.email ? " mat-field-invalid" : ""}`} data-field-key="email" style={getAdminHiddenStyle("email")}>
                                     <label className="mat-label">{biLabel("email", enT.lblEmail, guT.lblEmail)}</label>
@@ -10292,6 +10348,34 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               onChange={(e) => setForm({ ...form, mobile: e.target.value })}
                               placeholder={t.phMobile || "10-digit Mobile / WhatsApp"}
                             />
+                          </div>
+                        ),
+                        alternateMobile: (
+                          <div className="mat-field">
+                            <label className="mat-label">{getBuiltInLabel("alternateMobile", "Alternate Mobile Number")}</label>
+                            <div style={{ display: "flex", gap: 6 }}>
+                              <select
+                                className="mat-select"
+                                style={{ width: 130, flexShrink: 0 }}
+                                value={form.alternateMobileRelation || "Father"}
+                                onChange={(e) => setForm({ ...form, alternateMobileRelation: e.target.value })}
+                              >
+                                <option value="Father">Father</option>
+                                <option value="Mother">Mother</option>
+                                <option value="Self">Self</option>
+                                <option value="Brother">Brother</option>
+                                <option value="Sister">Sister</option>
+                                <option value="Relative">Relative</option>
+                              </select>
+                              <input
+                                type="tel"
+                                className="mat-input"
+                                required={isBuiltInRequired("alternateMobile", false)}
+                                value={form.alternateMobile || ""}
+                                onChange={(e) => setForm({ ...form, alternateMobile: e.target.value })}
+                                placeholder="10-digit Alternate Mobile"
+                              />
+                            </div>
                           </div>
                         ),
                         email: (
@@ -10824,6 +10908,32 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     </a>
                                   </div>
                                 )}
+                                {p.alternateMobile && (() => {
+                                  const cleanAlt = String(p.alternateMobile || "").replace(/\D/g, "");
+                                  return (
+                                    <div style={{ marginTop: 6, paddingTop: 5, borderTop: "1px dashed #E2E8F0", fontSize: "0.76rem" }}>
+                                      <div style={{ fontWeight: 600, color: "#475569" }}>
+                                        {p.alternateMobileRelation ? `${p.alternateMobileRelation}: ` : "Alt: "}
+                                        {p.alternateMobile}
+                                      </div>
+                                      {cleanAlt && (
+                                        <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
+                                          <a href={`tel:${cleanAlt}`} style={{ fontSize: "0.7rem", color: "#0284C7", fontWeight: 600 }}>
+                                            📞 {t.call}
+                                          </a>
+                                          <a
+                                            href={`https://wa.me/91${cleanAlt.slice(-10)}`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            style={{ fontSize: "0.7rem", color: "#15803D", fontWeight: 600 }}
+                                          >
+                                            💬 {t.whatsapp}
+                                          </a>
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </td>
                               <td>
                                 <div style={{ fontWeight: 600 }}>{p.education || "-"}</div>

@@ -1148,6 +1148,8 @@ export const exportMasterExcel = (
       Siblings: p.siblings || "",
       "Managed By": p.managedBy || "",
       "Mobile / WhatsApp": p.mobile || "",
+      "Alternate Mobile Relation": p.alternateMobile ? (p.alternateMobileRelation || "Father") : "",
+      "Alternate Mobile": p.alternateMobile || "",
       Email: p.email || "",
       "Payment Mode": p.paymentMode || "free",
       "Fee Paid (INR)": p.feeAmount || 0,
@@ -1206,6 +1208,7 @@ const BUILTIN_TEMPLATE_SPEC = {
   siblings: ["Siblings", "1 Sister (Married)"],
   managedBy: ["Managed By", "Parents"],
   mobile: ["Mobile / WhatsApp", "9820012345"],
+  alternateMobile: ["Alternate Mobile", "9820098765"],
   email: ["Email", "example@email.com"],
   notes: ["Notes", "Sample row - replace or delete before uploading"]
 };
@@ -1248,6 +1251,11 @@ export const downloadProfilesImportTemplate = (
       if (key === "motherName" && hasFullName && sampleRow["Mother Name"]) {
         // If Section 4 Mother's Name & Occupation is also active, add separate Mother Occupation column
         sampleRow["Mother Occupation"] = "Homemaker";
+        continue;
+      }
+      if (key === "alternateMobile") {
+        sampleRow["Alternate Mobile Relation"] = "Father";
+        sampleRow["Alternate Mobile"] = "9820098765";
         continue;
       }
       if (BUILTIN_TEMPLATE_SPEC[key]) {
@@ -1564,6 +1572,8 @@ export const importProfilesFromSpreadsheet = async (
       siblings: pickCell(row, ["Siblings"]),
       managedBy: resolveMasterVal(pickCell(row, ["Managed By"]) || "Parent", "managedBys", "Managed By", excelRowNum),
       mobile,
+      alternateMobile: pickCell(row, ["Alternate Mobile", "Alt Mobile", "Father Mobile", "Secondary Mobile", "Alternate Mobile Number"]),
+      alternateMobileRelation: pickCell(row, ["Alternate Mobile Relation", "Alt Mobile Relation"]) || "Father",
       email: pickCell(row, ["Email", "Email Address"]),
       paymentMode: pickCell(row, ["Payment Mode"]).toLowerCase() === "paid" ? "paid" : "free",
       feeAmount: Number(pickCell(row, ["Fee Paid (INR)", "Fee Amount"]) || 0) || 0,
@@ -1980,6 +1990,9 @@ const buildBilingualProfileRows = (p, customFields = [], supportTables = [], mas
     ["Siblings / ભાઈ-બહેન", combineEnGu(p.siblings, guF.siblings)],
     ["Managed By / પ્રોફાઇલ સંભાળનાર", combineEnGu(p.managedBy, managedGu)],
     ["Mobile & WhatsApp / મોબાઇલ", p.mobile || "-"],
+    ...(p.alternateMobile
+      ? [[`Alternate Mobile (${p.alternateMobileRelation || "Alt"}) / વૈકલ્પિક મોબાઇલ`, p.alternateMobile]]
+      : []),
     ...(p.email ? [["Email / ઈમેલ", p.email]] : []),
     ...expanded.map((desc) => {
       const val = p.customFields?.[desc.key];
@@ -2082,6 +2095,9 @@ const buildBilingualBiodataSections = (p, customFields = [], supportTables = [],
       : []),
     ["સંભાળનાર (Managed By)", combineEnGu(p.managedBy, managedGu)],
     ["મોબાઇલ (Mobile / WA)", p.mobile || "-"],
+    ...(p.alternateMobile
+      ? [[`વૈકલ્પિક મોબાઇલ (${p.alternateMobileRelation || "Alt"})`, p.alternateMobile]]
+      : []),
     ...(p.email ? [["ઈમેલ (Email)", p.email]] : []),
     ...(p.notes || guF.notes ? [["વધારાની નોંધ (Notes)", combineEnGu(p.notes, guF.notes)]] : [])
   ]);
