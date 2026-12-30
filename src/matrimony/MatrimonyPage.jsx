@@ -804,6 +804,190 @@ function MasterSelectInput({
   );
 }
 
+// Reusable Searchable Candidate Dropdown (for Matchmaking Base Candidate & large candidate lists)
+function SearchableCandidateSelect({
+  profiles = [],
+  value = "",
+  onChange,
+  yrsLabel = "Yrs",
+  placeholder = "-- Select Candidate --"
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const containerRef = useRef(null);
+  const searchInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+        setQuery("");
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open && searchInputRef.current) {
+      const id = setTimeout(() => searchInputRef.current?.focus(), 20);
+      return () => clearTimeout(id);
+    }
+  }, [open]);
+
+  const formatLabel = (p) => {
+    if (!p) return "";
+    const age = calculateAge(p.dob);
+    const details = [p.gender, `${age ?? "-"} ${yrsLabel}`, p.surname, p.city].filter(Boolean).join(", ");
+    return `${p.profileId} — ${p.fullName || p.surname || "Profile"} (${details})`;
+  };
+
+  const selectedProf = (profiles || []).find((p) => p.profileId === value) || null;
+  const q = query.trim().toLowerCase();
+  const filtered = q
+    ? (profiles || []).filter((p) => {
+        const hay = `${p.profileId || ""} ${p.fullName || ""} ${p.guFields?.fullName || ""} ${p.surname || ""} ${p.city || ""} ${p.nativeVillage || ""} ${p.gender || ""} ${p.mobile || ""}`.toLowerCase();
+        return hay.includes(q);
+      })
+    : profiles || [];
+
+  return (
+    <div ref={containerRef} style={{ position: "relative", zIndex: open ? 2600 : "auto" }}>
+      <button
+        type="button"
+        className="mat-select"
+        onClick={() => {
+          setOpen((prev) => !prev);
+          if (open) setQuery("");
+        }}
+        style={{
+          width: "100%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          textAlign: "left",
+          cursor: "pointer",
+          fontWeight: 700,
+          borderColor: open ? "#BE185D" : "#0D4B5E",
+          background: open ? "#FFF1F2" : "#F0F9FF",
+          color: "#0C4A6E"
+        }}
+      >
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
+          {selectedProf ? formatLabel(selectedProf) : placeholder}
+        </span>
+        <span style={{ fontSize: "0.75rem", flexShrink: 0 }}>{open ? "▲" : "▼"}</span>
+      </button>
+
+      {open && (
+        <div
+          style={{
+            position: "absolute",
+            top: "calc(100% + 4px)",
+            left: 0,
+            right: 0,
+            background: "#FFFFFF",
+            border: "2px solid #BE185D",
+            borderRadius: 12,
+            boxShadow: "0 14px 32px rgba(136, 19, 55, 0.22)",
+            zIndex: 2700,
+            overflow: "hidden"
+          }}
+        >
+          <div style={{ padding: 8, borderBottom: "1.5px solid #FBCFE8", background: "#FFF1F2", display: "flex", alignItems: "center", gap: 6 }}>
+            <input
+              ref={searchInputRef}
+              type="text"
+              className="mat-input"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setOpen(false);
+                  setQuery("");
+                }
+              }}
+              placeholder="🔍 Search by name, ID, surname, city, mobile..."
+              style={{ flex: 1, padding: "7px 10px", fontSize: "0.84rem", background: "#FFFFFF", borderColor: "#F472B6" }}
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                style={{
+                  border: "1px solid #F472B6",
+                  background: "#FFFFFF",
+                  color: "#881337",
+                  borderRadius: 6,
+                  padding: "5px 8px",
+                  fontSize: "0.76rem",
+                  fontWeight: 700,
+                  cursor: "pointer"
+                }}
+                title="Clear search"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+          <div style={{ padding: "4px 10px", fontSize: "0.7rem", fontWeight: 700, color: "#9D174D", background: "#FFFDF7", borderBottom: "1px solid #FCE7F3" }}>
+            Showing {filtered.length} of {(profiles || []).length} candidates
+          </div>
+          <div style={{ maxHeight: 280, overflowY: "auto", background: "#FFFFFF" }}>
+            {filtered.length === 0 ? (
+              <div style={{ padding: 14, textAlign: "center", fontSize: "0.82rem", color: "#9D174D" }}>
+                No matching candidates found.
+              </div>
+            ) : (
+              filtered.map((p, idx) => {
+                const isSel = p.profileId === value;
+                return (
+                  <button
+                    key={p.profileId}
+                    type="button"
+                    onClick={() => {
+                      onChange(p.profileId);
+                      setOpen(false);
+                      setQuery("");
+                    }}
+                    style={{
+                      width: "100%",
+                      textAlign: "left",
+                      padding: "9px 12px",
+                      border: "none",
+                      borderBottom: "1px solid #FCE7F3",
+                      background: isSel ? "#FCE7F3" : idx % 2 === 0 ? "#FFFFFF" : "#FFFBEB",
+                      color: isSel ? "#881337" : "#1F2937",
+                      fontWeight: isSel ? 800 : 600,
+                      fontSize: "0.84rem",
+                      cursor: "pointer",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 8
+                    }}
+                  >
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {formatLabel(p)}
+                    </span>
+                    {isSel && <span style={{ color: "#BE185D", fontWeight: 800, flexShrink: 0 }}>✓</span>}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const DEFAULT_COMPOSITE_SUBFIELDS = [
   { label: "Name", labelGu: "નામ", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false, hidden: false, syncToField: "" },
   { label: "Father Name", labelGu: "પિતાનું નામ", type: "text", masterKey: "", supportTableId: "", sourceColumn: "", options: [], allowOther: false, hidden: false, syncToField: "" },
@@ -10495,25 +10679,16 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                   <div className="mat-filter-row" style={{ marginBottom: 10 }}>
                     <div className="mat-field" style={{ gridColumn: "span 2" }}>
                       <label className="mat-label">1. Select Base Candidate (Column 1)</label>
-                      <select
-                        className="mat-select"
-                        style={{ fontWeight: 700, borderColor: "#0D4B5E", background: "#F0F9FF" }}
+                      <SearchableCandidateSelect
+                        profiles={store.profiles || []}
                         value={matchBaseProfile?.profileId || ""}
-                        onChange={(e) => {
-                          setMatchBaseId(e.target.value);
+                        yrsLabel={t.yrs}
+                        onChange={(nextId) => {
+                          setMatchBaseId(nextId);
                           setMatchSelectedId("");
                           setMatchCheckedIds([]);
                         }}
-                      >
-                        {(store.profiles || []).map((p) => {
-                          const age = calculateAge(p.dob);
-                          return (
-                            <option key={p.profileId} value={p.profileId}>
-                              {p.profileId} — {p.fullName} ({p.gender}, {age ?? "-"} {t.yrs}, {p.surname}, {p.city})
-                            </option>
-                          );
-                        })}
-                      </select>
+                      />
                     </div>
 
                     <div className="mat-field">
