@@ -13243,17 +13243,52 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                   required
                   placeholder="e.g. Medical History (no need to type section number)"
                   value={sectionTitleEn}
-                  onChange={(e) => setSectionTitleEn(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setSectionTitleEn(nextVal);
+                    if (autoTranslateEnabled) {
+                      scheduleAutoTranslate("section_modal_en", nextVal, "enToGu", (guOut) => {
+                        if (guOut) setSectionTitleGu(guOut);
+                      });
+                    }
+                  }}
                 />
               </div>
               <div className="mat-field">
-                <label className="mat-label">Section Title (Gujarati — Optional)</label>
-                <input
-                  className="mat-input"
-                  placeholder="દા.ત. મેડિકલ હિસ્ટ્રી"
-                  value={sectionTitleGu}
-                  onChange={(e) => setSectionTitleGu(e.target.value)}
-                />
+                <label className="mat-label">Section Title (Gujarati — Auto / Editable)</label>
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <input
+                    className="mat-input"
+                    style={{ flex: 1, background: "#FFFDF5", borderColor: "#FDE68A" }}
+                    placeholder="દા.ત. મેડિકલ હિસ્ટ્રી"
+                    value={sectionTitleGu}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      setSectionTitleGu(nextVal);
+                      if (autoTranslateEnabled && !String(sectionTitleEn || "").trim()) {
+                        scheduleAutoTranslate("section_modal_gu", nextVal, "guToEn", (enOut) => {
+                          if (enOut) setSectionTitleEn(enOut);
+                        });
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="mat-btn mat-btn-outline mat-btn-sm"
+                    style={{ borderColor: "#F59E0B", background: "#FEF3C7", color: "#92400E", fontWeight: 700, flexShrink: 0 }}
+                    disabled={Boolean(translatingFields.section_modal_en)}
+                    onClick={() => {
+                      const src = String(sectionTitleEn || "").trim();
+                      if (!src) return;
+                      scheduleAutoTranslate("section_modal_en", src, "enToGu", (guOut) => {
+                        if (guOut) setSectionTitleGu(guOut);
+                      });
+                    }}
+                    title="Translate English title to Gujarati"
+                  >
+                    {translatingFields.section_modal_en ? "⏳" : "🌐 Translate"}
+                  </button>
+                </div>
               </div>
               <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
                 <button type="submit" className="mat-btn mat-btn-primary" disabled={saving}>
