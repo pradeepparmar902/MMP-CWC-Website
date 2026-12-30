@@ -4430,15 +4430,22 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     return result;
   }, [store.sectionOrder, activeCustomSections]);
 
-  const getSectionBaseTitle = (secId) => {
-    if (secId === "personal") return stripLeadingSectionNumber(t.secPersonal);
-    if (secId === "community") return stripLeadingSectionNumber(t.secCommunity);
-    if (secId === "career") return stripLeadingSectionNumber(t.secCareer);
-    if (secId === "family") return stripLeadingSectionNumber(t.secFamily);
-    if (secId === "extra") return lang === "gu" ? "વધારાની માહિતી" : "Additional Details";
+  const getSectionBaseTitle = (secId, forceLang = null) => {
+    const activeL = forceLang || lang;
+    const savedBuiltIn = store.sectionTitles?.[secId];
+    if (savedBuiltIn && (savedBuiltIn.titleEn || savedBuiltIn.titleGu)) {
+      const raw = activeL === "gu" ? (savedBuiltIn.titleGu || savedBuiltIn.titleEn) : (savedBuiltIn.titleEn || savedBuiltIn.titleGu);
+      return stripLeadingSectionNumber(raw);
+    }
+    const trObj = MATRIMONY_TRANSLATIONS[activeL] || t;
+    if (secId === "personal") return stripLeadingSectionNumber(trObj.secPersonal);
+    if (secId === "community") return stripLeadingSectionNumber(trObj.secCommunity);
+    if (secId === "career") return stripLeadingSectionNumber(trObj.secCareer);
+    if (secId === "family") return stripLeadingSectionNumber(trObj.secFamily);
+    if (secId === "extra") return activeL === "gu" ? "વધારાની માહિતી" : "Additional Details";
     const secObj = activeCustomSections.find((s) => s.id === secId);
     if (secObj) {
-      const raw = lang === "gu" ? (secObj.titleGu || secObj.titleEn) : secObj.titleEn;
+      const raw = activeL === "gu" ? (secObj.titleGu || secObj.titleEn) : secObj.titleEn;
       return stripLeadingSectionNumber(raw);
     }
     return secId;
@@ -4478,10 +4485,25 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     setShowSectionModal(true);
   };
 
-  const handleOpenEditSectionModal = (secObj) => {
-    setEditingSectionId(secObj.id);
-    setSectionTitleEn(stripLeadingSectionNumber(secObj.titleEn || ""));
-    setSectionTitleGu(stripLeadingSectionNumber(secObj.titleGu || ""));
+  const handleOpenEditSectionModal = (secObjOrId) => {
+    if (typeof secObjOrId === "string") {
+      const secId = secObjOrId;
+      const customMatch = activeCustomSections.find((s) => s.id === secId);
+      if (customMatch) {
+        setEditingSectionId(customMatch.id);
+        setSectionTitleEn(stripLeadingSectionNumber(customMatch.titleEn || ""));
+        setSectionTitleGu(stripLeadingSectionNumber(customMatch.titleGu || ""));
+      } else {
+        setEditingSectionId(secId);
+        setSectionTitleEn(getSectionBaseTitle(secId, "en"));
+        setSectionTitleGu(getSectionBaseTitle(secId, "gu"));
+      }
+      setShowSectionModal(true);
+      return;
+    }
+    setEditingSectionId(secObjOrId.id);
+    setSectionTitleEn(stripLeadingSectionNumber(secObjOrId.titleEn || ""));
+    setSectionTitleGu(stripLeadingSectionNumber(secObjOrId.titleGu || ""));
     setShowSectionModal(true);
   };
 
@@ -4491,16 +4513,27 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     if (!cleanEn) return;
     const cleanGu = stripLeadingSectionNumber(sectionTitleGu) || cleanEn;
     if (editingSectionId) {
-      const nextSections = activeCustomSections.map((s) =>
-        s.id === editingSectionId
-          ? {
-              ...s,
-              titleEn: cleanEn,
-              titleGu: cleanGu
-            }
-          : s
-      );
-      await persistStore({ ...store, customSections: nextSections });
+      const isCustom = activeCustomSections.some((s) => s.id === editingSectionId);
+      if (isCustom) {
+        const nextSections = activeCustomSections.map((s) =>
+          s.id === editingSectionId
+            ? {
+                ...s,
+                titleEn: cleanEn,
+                titleGu: cleanGu
+              }
+            : s
+        );
+        await persistStore({ ...store, customSections: nextSections });
+      } else {
+        await persistStore({
+          ...store,
+          sectionTitles: {
+            ...(store.sectionTitles || {}),
+            [editingSectionId]: { titleEn: cleanEn, titleGu: cleanGu }
+          }
+        });
+      }
       setOrderSavedMsg(`Renamed section to "${cleanEn}"!`);
     } else {
       const newSec = {
@@ -9186,30 +9219,14 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                               ]);
 
                               const getBilingualSectionTitle = (secId, displayNum) => {
-                                const secObj = activeCustomSections.find((s) => s.id === secId);
-                                if (secObj) {
-                                  const eT = stripLeadingSectionNumber(secObj.titleEn || secId);
-                                  const gT = stripLeadingSectionNumber(secObj.titleGu || eT);
-                                  return gT && gT !== eT
-                                    ? isEnPrimary
-                                      ? `${displayNum}. ${eT}  •  ${gT}`
-                                      : `${displayNum}. ${gT}  •  ${eT}`
-                                    : `${displayNum}. ${eT}`;
-                                }
-                                const builtInTitles = {
-                                  personal: [stripLeadingSectionNumber(enT.secPersonal), stripLeadingSectionNumber(guT.secPersonal)],
-                                  community: [stripLeadingSectionNumber(enT.secCommunity), stripLeadingSectionNumber(guT.secCommunity)],
-                                  career: [stripLeadingSectionNumber(enT.secCareer), stripLeadingSectionNumber(guT.secCareer)],
-                                  family: [stripLeadingSectionNumber(enT.secFamily), stripLeadingSectionNumber(guT.secFamily)],
-                                  extra: ["Additional Details", "વધારાની વિગતો"]
-                                };
-                                const pair = builtInTitles[secId];
-                                if (pair) {
+                                const eT = getSectionBaseTitle(secId, "en");
+                                const gT = getSectionBaseTitle(secId, "gu");
+                                if (gT && gT !== eT) {
                                   return isEnPrimary
-                                    ? `${displayNum}. ${pair[0]}  •  ${pair[1]}`
-                                    : `${displayNum}. ${pair[1]}  •  ${pair[0]}`;
+                                    ? `${displayNum}. ${eT}  •  ${gT}`
+                                    : `${displayNum}. ${gT}  •  ${eT}`;
                                 }
-                                return `${displayNum}. ${getSectionBaseTitle(secId)}`;
+                                return `${displayNum}. ${eT}`;
                               };
 
                               const visibleBilingualSectionIds = orderedSectionIds.filter((secId) => {
@@ -9249,14 +9266,25 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     <div className="mat-bf-section-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                                       <span>{getBilingualSectionTitle(secId, displayNum)}</span>
                                       {isAdmin && (
-                                        <button
-                                          type="button"
-                                          className="mat-btn mat-btn-outline mat-btn-sm"
-                                          style={{ padding: "2px 9px", fontSize: "0.72rem", borderColor: "#0D9488", color: "#0F766E", background: "#F0FDFA" }}
-                                          onClick={() => handleOpenAddFieldModal(secId)}
-                                        >
-                                          + Add Field
-                                        </button>
+                                        <div style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                                          <button
+                                            type="button"
+                                            className="mat-btn mat-btn-outline mat-btn-sm"
+                                            style={{ padding: "2px 8px", fontSize: "0.72rem", borderColor: "#D97706", color: "#92400E", background: "#FFFBEB" }}
+                                            onClick={() => handleOpenEditSectionModal(secId)}
+                                            title="Rename this section (English & Gujarati)"
+                                          >
+                                            ✏️ Rename
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="mat-btn mat-btn-outline mat-btn-sm"
+                                            style={{ padding: "2px 9px", fontSize: "0.72rem", borderColor: "#0D9488", color: "#0F766E", background: "#F0FDFA" }}
+                                            onClick={() => handleOpenAddFieldModal(secId)}
+                                          >
+                                            + Add Field
+                                          </button>
+                                        </div>
                                       )}
                                     </div>
                                     {items.length > 0 ? (
@@ -9752,27 +9780,25 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                         >
                                           ⬇️
                                         </button>
+                                        <button
+                                          type="button"
+                                          className="mat-btn mat-btn-outline mat-btn-sm"
+                                          title="Rename Section (English & Gujarati)"
+                                          style={{ padding: "2px 8px", fontSize: "0.74rem" }}
+                                          onClick={() => handleOpenEditSectionModal(isCustomSec ? secObj : secId)}
+                                        >
+                                          ✏️ Rename
+                                        </button>
                                         {isCustomSec && (
-                                          <>
-                                            <button
-                                              type="button"
-                                              className="mat-btn mat-btn-outline mat-btn-sm"
-                                              title="Rename Section"
-                                              style={{ padding: "2px 8px", fontSize: "0.74rem" }}
-                                              onClick={() => handleOpenEditSectionModal(secObj)}
-                                            >
-                                              ✏️ Rename
-                                            </button>
-                                            <button
-                                              type="button"
-                                              className="mat-btn mat-btn-danger mat-btn-sm"
-                                              title="Delete Section (fields move to Additional Details)"
-                                              style={{ padding: "2px 8px", fontSize: "0.74rem" }}
-                                              onClick={() => handleDeleteCustomSection(secObj)}
-                                            >
-                                              🗑️ Delete
-                                            </button>
-                                          </>
+                                          <button
+                                            type="button"
+                                            className="mat-btn mat-btn-danger mat-btn-sm"
+                                            title="Delete Section (fields move to Additional Details)"
+                                            style={{ padding: "2px 8px", fontSize: "0.74rem" }}
+                                            onClick={() => handleDeleteCustomSection(secObj)}
+                                          >
+                                            🗑️ Delete
+                                          </button>
                                         )}
                                       </>
                                     )}
