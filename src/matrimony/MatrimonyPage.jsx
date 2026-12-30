@@ -144,7 +144,18 @@ const formatFamilyPersonSummary = (d, langMode = "en") => {
 
 const formatSiblingsListSummary = (list = [], langMode = "en") => {
   if (!Array.isArray(list) || list.length === 0) return "";
-  return list
+  const bCount = list.filter((s) => s.relation === "Brother").length;
+  const sCount = list.filter((s) => s.relation === "Sister").length;
+  const countParts = [];
+  if (bCount > 0) {
+    countParts.push(langMode === "gu" ? `${bCount} ભાઈ` : `${bCount} ${bCount === 1 ? "Brother" : "Brothers"}`);
+  }
+  if (sCount > 0) {
+    countParts.push(langMode === "gu" ? `${sCount} બહેન` : `${sCount} ${sCount === 1 ? "Sister" : "Sisters"}`);
+  }
+  const countHeader = countParts.join(", ");
+
+  const detailItems = list
     .map((s, idx) => {
       const relObj = SIBLING_RELATION_OPTIONS.find((r) => r.value === s.relation);
       const rel = relObj ? (langMode === "gu" ? relObj.gu : relObj.value) : s.relation || "";
@@ -165,8 +176,10 @@ const formatSiblingsListSummary = (list = [], langMode = "en") => {
       const details = [nm, occ && org ? `${occ} (${org})` : occ || org].filter(Boolean).join(" — ");
       return details ? `${head}: ${details}` : head;
     })
-    .filter(Boolean)
-    .join("; ");
+    .filter(Boolean);
+
+  if (detailItems.length === 0) return countHeader;
+  return countHeader ? `${countHeader} | ${detailItems.join("; ")}` : detailItems.join("; ");
 };
 
 const parseFullNameParts = (fullName = "", surname = "") => {
@@ -3285,7 +3298,32 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     const activeL = bilingual ? primaryL : lang;
     const isEnFirst = activeL === "en";
     const list = Array.isArray(form.siblingsList) ? form.siblingsList : [];
+    const brotherCount = list.filter((s) => s.relation === "Brother").length;
+    const sisterCount = list.filter((s) => s.relation === "Sister").length;
     const isNoSiblings = list.length === 0 && /^no\s+brother\s+or\s+sister$/i.test(String(form.siblings || "").trim());
+
+    const handleSetSiblingCount = (relationType, rawNextCount) => {
+      const target = Math.max(0, Math.min(10, Number(rawNextCount) || 0));
+      updateSiblingsList((prev) => {
+        const curList = Array.isArray(prev) ? prev : [];
+        const brothers = curList.filter((s) => s.relation === "Brother");
+        const sisters = curList.filter((s) => s.relation === "Sister");
+        const others = curList.filter((s) => s.relation !== "Brother" && s.relation !== "Sister");
+        const adjust = (arr, rel) => {
+          if (arr.length === target) return arr;
+          if (arr.length > target) return arr.slice(0, target);
+          const extra = [];
+          for (let i = arr.length; i < target; i++) {
+            extra.push({ ...createEmptySibling(), id: `sib_${Date.now()}_${rel}_${i}_${Math.random().toString(36).slice(2, 5)}`, relation: rel });
+          }
+          return [...arr, ...extra];
+        };
+        const nextBrothers = relationType === "Brother" ? adjust(brothers, "Brother") : brothers;
+        const nextSisters = relationType === "Sister" ? adjust(sisters, "Sister") : sisters;
+        return [...nextBrothers, ...nextSisters, ...others];
+      });
+    };
+
     const handleToggleNoSiblings = () => {
       if (isNoSiblings) {
         setForm((prev) => ({
@@ -3356,6 +3394,111 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                 : (lang === "gu" ? "+ ભાઈ / બહેન ઉમેરો" : "+ Add Brother / Sister")}
             </button>
           </div>
+        </div>
+
+        {/* Quick Sibling Count Selector (Brothers & Sisters) */}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 10,
+            alignItems: "center",
+            background: "#FFFFFF",
+            border: "1.5px solid #FDE68A",
+            borderRadius: 10,
+            padding: "8px 12px",
+            marginBottom: 8
+          }}
+        >
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span style={{ fontWeight: 800, fontSize: "0.8rem", color: "#0C4A6E" }}>
+              👦 {bilingual ? (isEnFirst ? "Brothers • ભાઈ:" : "ભાઈ • Brothers:") : lang === "gu" ? "ભાઈ:" : "Brothers:"}
+            </span>
+            <button
+              type="button"
+              className="mat-btn mat-btn-outline mat-btn-sm"
+              style={{ padding: "2px 8px", fontWeight: 800 }}
+              disabled={brotherCount === 0}
+              onClick={() => handleSetSiblingCount("Brother", brotherCount - 1)}
+            >
+              −
+            </button>
+            <select
+              className="mat-select"
+              style={{ width: 64, padding: "4px 6px", fontWeight: 800, textAlign: "center", fontSize: "0.84rem" }}
+              value={brotherCount}
+              onChange={(e) => handleSetSiblingCount("Brother", e.target.value)}
+            >
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="mat-btn mat-btn-outline mat-btn-sm"
+              style={{ padding: "2px 8px", fontWeight: 800 }}
+              disabled={brotherCount >= 10}
+              onClick={() => handleSetSiblingCount("Brother", brotherCount + 1)}
+            >
+              +
+            </button>
+          </div>
+
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span style={{ fontWeight: 800, fontSize: "0.8rem", color: "#9D174D" }}>
+              👧 {bilingual ? (isEnFirst ? "Sisters • બહેન:" : "બહેન • Sisters:") : lang === "gu" ? "બહેન:" : "Sisters:"}
+            </span>
+            <button
+              type="button"
+              className="mat-btn mat-btn-outline mat-btn-sm"
+              style={{ padding: "2px 8px", fontWeight: 800 }}
+              disabled={sisterCount === 0}
+              onClick={() => handleSetSiblingCount("Sister", sisterCount - 1)}
+            >
+              −
+            </button>
+            <select
+              className="mat-select"
+              style={{ width: 64, padding: "4px 6px", fontWeight: 800, textAlign: "center", fontSize: "0.84rem" }}
+              value={sisterCount}
+              onChange={(e) => handleSetSiblingCount("Sister", e.target.value)}
+            >
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="mat-btn mat-btn-outline mat-btn-sm"
+              style={{ padding: "2px 8px", fontWeight: 800 }}
+              disabled={sisterCount >= 10}
+              onClick={() => handleSetSiblingCount("Sister", sisterCount + 1)}
+            >
+              +
+            </button>
+          </div>
+
+          {(brotherCount > 0 || sisterCount > 0) && (
+            <span
+              style={{
+                background: "#FEF3C7",
+                color: "#92400E",
+                border: "1px solid #F59E0B",
+                borderRadius: 999,
+                padding: "3px 10px",
+                fontSize: "0.75rem",
+                fontWeight: 800
+              }}
+            >
+              ✓ {brotherCount > 0 ? `${brotherCount} ${brotherCount === 1 ? "Brother" : "Brothers"}` : ""}
+              {brotherCount > 0 && sisterCount > 0 ? ", " : ""}
+              {sisterCount > 0 ? `${sisterCount} ${sisterCount === 1 ? "Sister" : "Sisters"}` : ""}
+              {" • "}
+              {brotherCount > 0 ? `${brotherCount} ભાઈ` : ""}
+              {brotherCount > 0 && sisterCount > 0 ? ", " : ""}
+              {sisterCount > 0 ? `${sisterCount} બહેન` : ""}
+            </span>
+          )}
         </div>
 
         {list.length === 0 ? (
