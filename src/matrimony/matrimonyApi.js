@@ -1502,9 +1502,14 @@ const lookupMasterGu = (masterTables, masterKey, rawVal) => {
   return GU_EXPORT_STATIC_MAP[clean] || "";
 };
 
+const formatOtherPrefixForExport = (val) =>
+  String(val || "")
+    .replace(/(^|[\s(,;])OT-/gi, "$1*")
+    .trim();
+
 const combineEnGu = (enVal, guVal) => {
-  const e = String(enVal || "").trim();
-  const g = String(guVal || "").trim();
+  const e = formatOtherPrefixForExport(enVal);
+  const g = formatOtherPrefixForExport(guVal);
   if (e && g && e.toLowerCase() !== g.toLowerCase()) return `${e}  |  ${g}`;
   return e || g || "-";
 };
@@ -1514,24 +1519,24 @@ const buildBilingualProfileRows = (p, customFields = [], supportTables = [], mas
   const expanded = expandCustomFieldDescriptors(customFields, supportTables, masterTables);
   const guF = p.guFields || {};
 
-  const surnameGu = lookupMasterGu(masterTables, "surnames", p.surname);
+  const surnameGu = guF.surname || lookupMasterGu(masterTables, "surnames", p.surname);
   const genderGu = GU_EXPORT_STATIC_MAP[p.gender] || "";
-  const heightGu = lookupMasterGu(masterTables, "heights", p.height);
-  const maritalGu = lookupMasterGu(masterTables, "maritalStatuses", p.maritalStatus);
-  const dietGu = lookupMasterGu(masterTables, "diets", p.diet);
-  const cityGu = lookupMasterGu(masterTables, "cities", p.city);
-  const villageGu = lookupMasterGu(masterTables, "nativeVillages", p.nativeVillage);
-  const mosalSurGu = lookupMasterGu(masterTables, "surnames", p.mosalSurname);
-  const mosalVilGu = lookupMasterGu(masterTables, "nativeVillages", p.mosalVillage);
+  const heightGu = guF.height || lookupMasterGu(masterTables, "heights", p.height);
+  const maritalGu = guF.maritalStatus || lookupMasterGu(masterTables, "maritalStatuses", p.maritalStatus);
+  const dietGu = guF.diet || lookupMasterGu(masterTables, "diets", p.diet);
+  const cityGu = guF.city || lookupMasterGu(masterTables, "cities", p.city);
+  const villageGu = guF.nativeVillage || lookupMasterGu(masterTables, "nativeVillages", p.nativeVillage);
+  const mosalSurGu = guF.mosalSurname || lookupMasterGu(masterTables, "surnames", p.mosalSurname);
+  const mosalVilGu = guF.mosalVillage || lookupMasterGu(masterTables, "nativeVillages", p.mosalVillage);
   const mosalEn = p.mosal || [p.mosalSurname, p.mosalVillage ? `(${p.mosalVillage})` : ""].filter(Boolean).join(" ");
   const mosalGu =
     guF.mosal ||
     [mosalSurGu || p.mosalSurname, mosalVilGu ? `(${mosalVilGu})` : ""].filter(Boolean).join(" ");
-  const gotraGu = lookupMasterGu(masterTables, "gotras", p.gotra);
-  const eduGu = lookupMasterGu(masterTables, "educations", p.education);
-  const occGu = lookupMasterGu(masterTables, "occupations", p.occupation);
-  const incGu = lookupMasterGu(masterTables, "incomes", p.income);
-  const managedGu = lookupMasterGu(masterTables, "managedBys", p.managedBy);
+  const gotraGu = guF.gotra || lookupMasterGu(masterTables, "gotras", p.gotra);
+  const eduGu = guF.education || lookupMasterGu(masterTables, "educations", p.education);
+  const occGu = guF.occupation || lookupMasterGu(masterTables, "occupations", p.occupation);
+  const incGu = guF.income || lookupMasterGu(masterTables, "incomes", p.income);
+  const managedGu = guF.managedBy || lookupMasterGu(masterTables, "managedBys", p.managedBy);
 
   const rows = [
     ["Full Name / પૂરું નામ", combineEnGu(p.fullName, guF.fullName)],
@@ -1589,24 +1594,24 @@ const buildBilingualBiodataSections = (p, customFields = [], supportTables = [],
   const expanded = expandCustomFieldDescriptors(customFields, supportTables, masterTables);
   const guF = p.guFields || {};
 
-  const surnameGu = lookupMasterGu(masterTables, "surnames", p.surname);
+  const surnameGu = guF.surname || lookupMasterGu(masterTables, "surnames", p.surname);
   const genderGu = GU_EXPORT_STATIC_MAP[p.gender] || "";
-  const heightGu = lookupMasterGu(masterTables, "heights", p.height);
-  const maritalGu = lookupMasterGu(masterTables, "maritalStatuses", p.maritalStatus);
-  const dietGu = lookupMasterGu(masterTables, "diets", p.diet);
-  const cityGu = lookupMasterGu(masterTables, "cities", p.city);
-  const villageGu = lookupMasterGu(masterTables, "nativeVillages", p.nativeVillage);
-  const mosalSurGu = lookupMasterGu(masterTables, "surnames", p.mosalSurname);
-  const mosalVilGu = lookupMasterGu(masterTables, "nativeVillages", p.mosalVillage);
+  const heightGu = guF.height || lookupMasterGu(masterTables, "heights", p.height);
+  const maritalGu = guF.maritalStatus || lookupMasterGu(masterTables, "maritalStatuses", p.maritalStatus);
+  const dietGu = guF.diet || lookupMasterGu(masterTables, "diets", p.diet);
+  const cityGu = guF.city || lookupMasterGu(masterTables, "cities", p.city);
+  const villageGu = guF.nativeVillage || lookupMasterGu(masterTables, "nativeVillages", p.nativeVillage);
+  const mosalSurGu = guF.mosalSurname || lookupMasterGu(masterTables, "surnames", p.mosalSurname);
+  const mosalVilGu = guF.mosalVillage || lookupMasterGu(masterTables, "nativeVillages", p.mosalVillage);
   const mosalEn = p.mosal || [p.mosalSurname, p.mosalVillage ? `(${p.mosalVillage})` : ""].filter(Boolean).join(" ");
   const mosalGu =
     guF.mosal ||
     [mosalSurGu || p.mosalSurname, mosalVilGu ? `(${mosalVilGu})` : ""].filter(Boolean).join(" ");
-  const gotraGu = lookupMasterGu(masterTables, "gotras", p.gotra);
-  const eduGu = lookupMasterGu(masterTables, "educations", p.education);
-  const occGu = lookupMasterGu(masterTables, "occupations", p.occupation);
-  const incGu = lookupMasterGu(masterTables, "incomes", p.income);
-  const managedGu = lookupMasterGu(masterTables, "managedBys", p.managedBy);
+  const gotraGu = guF.gotra || lookupMasterGu(masterTables, "gotras", p.gotra);
+  const eduGu = guF.education || lookupMasterGu(masterTables, "educations", p.education);
+  const occGu = guF.occupation || lookupMasterGu(masterTables, "occupations", p.occupation);
+  const incGu = guF.income || lookupMasterGu(masterTables, "incomes", p.income);
+  const managedGu = guF.managedBy || lookupMasterGu(masterTables, "managedBys", p.managedBy);
 
   const filterValid = (items) => items.filter(([, val]) => val && String(val).trim() !== "-");
 
@@ -1625,7 +1630,7 @@ const buildBilingualBiodataSections = (p, customFields = [], supportTables = [],
       desc.labelGu && desc.labelGu !== desc.labelEn
         ? `${desc.labelGu} (${desc.labelEn || desc.key})`
         : desc.labelEn || desc.key;
-    return [lbl, String(display)];
+    return [lbl, formatOtherPrefixForExport(display) || "-"];
   });
 
   const personalRows = filterValid([
