@@ -7590,6 +7590,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                       <table className="mat-table">
                         <thead>
                           <tr>
+                            <th style={{ width: 54, textAlign: "center" }}>{lang === "gu" ? "ક્રમ" : "Sr. No."}</th>
                             <th><ColumnHeaderFilter label={t.profileId} colKey="profileId" tableState={publicTable} /></th>
                             <th><ColumnHeaderFilter label={t.gender} colKey="gender" tableState={publicTable} /></th>
                             <th><ColumnHeaderFilter label={t.surname} colKey="surname" tableState={publicTable} /></th>
@@ -7615,15 +7616,16 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                         <tbody>
                           {publicTable.rows.length === 0 ? (
                             <tr>
-                              <td colSpan={11 + publicCustomColumns.length} style={{ textAlign: "center", padding: 28, color: "#64748B" }}>
+                              <td colSpan={12 + publicCustomColumns.length} style={{ textAlign: "center", padding: 28, color: "#64748B" }}>
                                 {t.noProfilesMatch}
                               </td>
                             </tr>
                           ) : (
-                          publicTable.rows.map((p) => {
+                          publicTable.rows.map((p, rowIdx) => {
                             const age = calculateAge(p.dob);
                             return (
                               <tr key={p.profileId}>
+                                <td style={{ textAlign: "center", fontWeight: 700, color: "#64748B" }}>{rowIdx + 1}</td>
                                 <td style={{ fontWeight: 700, color: "#0D4B5E" }}>{p.profileId}</td>
                                 <td>
                                   <span className={`mat-badge ${p.gender === "Male" ? "male" : "female"}`}>
@@ -10462,6 +10464,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                   <table className="mat-table">
                     <thead>
                       <tr>
+                        <th style={{ width: 54, textAlign: "center" }}>{lang === "gu" ? "ક્રમ" : "Sr. No."}</th>
                         <th style={{ width: 64, textAlign: "center" }}>Action</th>
                         <th>{t.photo}</th>
                         <th><ColumnHeaderFilter label={t.profileId} colKey="profileId" tableState={adminProfilesTable} /></th>
@@ -10479,16 +10482,17 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     <tbody>
                       {adminProfilesTable.rows.length === 0 ? (
                         <tr>
-                          <td colSpan={12} style={{ textAlign: "center", padding: 30, color: "#64748B" }}>
+                          <td colSpan={13} style={{ textAlign: "center", padding: 30, color: "#64748B" }}>
                             {t.noProfilesMatch}
                           </td>
                         </tr>
                       ) : (
-                        adminProfilesTable.rows.map((p) => {
+                        adminProfilesTable.rows.map((p, rowIdx) => {
                           const age = calculateAge(p.dob);
                           const cleanPhone = String(p.mobile || "").replace(/\D/g, "");
                           return (
                             <tr key={p.profileId}>
+                              <td style={{ textAlign: "center", fontWeight: 700, color: "#64748B" }}>{rowIdx + 1}</td>
                               <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
                                 <button
                                   type="button"
