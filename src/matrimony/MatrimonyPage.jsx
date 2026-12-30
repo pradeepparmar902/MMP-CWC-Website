@@ -21,6 +21,7 @@ import {
   expandCustomFieldDescriptors,
   exportDirectoryPdf,
   exportMasterExcel,
+  exportProfilesJson,
   exportSingleBiodataPdf,
   exportSurnameSummaryExcel,
   generateNextProfileId,
@@ -10397,6 +10398,21 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     >
                       📊 {adminProfilesTable.hasActive ? `Export Filtered (${adminProfilesTable.rows.length})` : t.exportExcel}
                     </button>
+                    <button
+                      className="mat-btn mat-btn-outline mat-btn-sm"
+                      style={{ borderColor: "#0284C7", color: "#0369A1", fontWeight: 700 }}
+                      onClick={() =>
+                        exportProfilesJson(
+                          adminProfilesTable.hasActive ? adminProfilesTable.rows : store.profiles || [],
+                          adminProfilesTable.hasActive
+                            ? "Matrimony_Filtered_Profiles.json"
+                            : "Matrimony_All_Profiles.json"
+                        )
+                      }
+                      title="Export all (or filtered) profiles as a JSON file"
+                    >
+                      📦 {adminProfilesTable.hasActive ? `JSON (${adminProfilesTable.rows.length})` : "Export JSON"}
+                    </button>
                   </div>
                 </h3>
 
@@ -10743,6 +10759,38 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             title={t.downloadBiodata}
                           >
                             📄 PDF
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline mat-btn-sm"
+                            style={{ borderColor: "#15803D", color: "#166534", fontWeight: 700 }}
+                            onClick={() => {
+                              const safeName = String(ap.fullName || ap.profileId || "Profile").replace(/[^a-zA-Z0-9_-]+/g, "_");
+                              exportMasterExcel(
+                                [ap],
+                                `${ap.profileId}_${safeName}.xlsx`,
+                                activeCustomFields,
+                                activeSupportTables,
+                                activeMasterTables
+                              );
+                              closePopup();
+                            }}
+                            title="Export this individual candidate as Excel (.xlsx)"
+                          >
+                            📊 Excel
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline mat-btn-sm"
+                            style={{ borderColor: "#0284C7", color: "#0369A1", fontWeight: 700 }}
+                            onClick={() => {
+                              const safeName = String(ap.fullName || ap.profileId || "Profile").replace(/[^a-zA-Z0-9_-]+/g, "_");
+                              exportProfilesJson([ap], `${ap.profileId}_${safeName}.json`);
+                              closePopup();
+                            }}
+                            title="Export this individual candidate as JSON (.json)"
+                          >
+                            📦 JSON
                           </button>
                           <button
                             type="button"

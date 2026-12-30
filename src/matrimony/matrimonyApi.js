@@ -1386,6 +1386,80 @@ export const importProfilesFromSpreadsheet = async (
   return { nextProfiles, addedCount, updatedCount, skippedCount };
 };
 
+export const exportProfilesJson = (profiles = [], fileName = "Matrimony_Profiles.json") => {
+  const list = Array.isArray(profiles) ? profiles : profiles ? [profiles] : [];
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    count: list.length,
+    profiles: list
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+export const exportProposalsExcel = (proposals = [], profiles = [], fileName = "Matrimony_Proposals.xlsx") => {
+  const pMap = new Map();
+  (profiles || []).forEach((p) => {
+    if (p?.profileId) pMap.set(p.profileId, p);
+  });
+  const rows = (proposals || []).map((mp, idx) => {
+    const sender = pMap.get(mp.toProfileId);
+    const receiver = pMap.get(mp.proposedProfileId);
+    return {
+      "Sr. No.": idx + 1,
+      "Proposal ID": mp.id || "",
+      "Proposed By ID": mp.toProfileId || "",
+      "Proposed By Name": sender?.fullName || sender?.surname || "",
+      "Proposed To ID": mp.proposedProfileId || "",
+      "Proposed To Name": receiver?.fullName || receiver?.surname || "",
+      Channel: mp.channel || "",
+      "Informed Date": mp.informedAt || "",
+      "Informed By": mp.informedBy || "",
+      Response: mp.response || "pending",
+      "Proposer Remark": mp.proposerComment || "",
+      "Receiver Remark": mp.responseComment || "",
+      "Updated At": mp.respondedAt || ""
+    };
+  });
+  const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Info: "No proposals found" }]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Proposals");
+  XLSX.writeFile(wb, fileName);
+};
+
+export const exportProposalsJson = (proposals = [], profiles = [], fileName = "Matrimony_Proposals.json") => {
+  const pMap = new Map();
+  (profiles || []).forEach((p) => {
+    if (p?.profileId) pMap.set(p.profileId, p);
+  });
+  const enriched = (proposals || []).map((mp) => ({
+    ...mp,
+    proposedByName: pMap.get(mp.toProfileId)?.fullName || "",
+    proposedToName: pMap.get(mp.proposedProfileId)?.fullName || ""
+  }));
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    count: enriched.length,
+    proposals: enriched
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
 export const exportSurnameSummaryExcel = (surnameRows, fileName = "Matrimony_Surname_Summary.xlsx") => {
   const rows = surnameRows.map((r) => ({
     Surname: r.surname,

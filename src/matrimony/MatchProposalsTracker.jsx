@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { exportProposalsExcel, exportProposalsJson } from "./matrimonyApi";
 
 const RESPONSE_META = {
   pending: { label: "⏳ Pending", bg: "#FEF3C7", color: "#92400E", border: "#FCD34D" },
@@ -573,6 +574,40 @@ export default function MatchProposalsTracker({
               🧪 Add 5M + 5F Dummy Profiles
             </button>
           )}
+          <button
+            type="button"
+            className="mat-btn mat-btn-outline mat-btn-sm"
+            style={{ borderColor: "#15803D", color: "#166534", fontWeight: 700 }}
+            onClick={() => {
+              const scoped = selectedCandidateId
+                ? (proposals || []).filter((mp) => mp.toProfileId === selectedCandidateId || mp.proposedProfileId === selectedCandidateId)
+                : proposals || [];
+              const fname = selectedCandidateId
+                ? `Matrimony_Proposals_${selectedCandidateId}.xlsx`
+                : "Matrimony_All_Proposals.xlsx";
+              exportProposalsExcel(scoped, profiles, fname);
+            }}
+            title={selectedCandidateId ? "Export this candidate's proposals to Excel" : "Export all proposals to Excel"}
+          >
+            📊 Excel {selectedCandidateId ? `(${selectedCandidateId})` : "(All)"}
+          </button>
+          <button
+            type="button"
+            className="mat-btn mat-btn-outline mat-btn-sm"
+            style={{ borderColor: "#0284C7", color: "#0369A1", fontWeight: 700 }}
+            onClick={() => {
+              const scoped = selectedCandidateId
+                ? (proposals || []).filter((mp) => mp.toProfileId === selectedCandidateId || mp.proposedProfileId === selectedCandidateId)
+                : proposals || [];
+              const fname = selectedCandidateId
+                ? `Matrimony_Proposals_${selectedCandidateId}.json`
+                : "Matrimony_All_Proposals.json";
+              exportProposalsJson(scoped, profiles, fname);
+            }}
+            title={selectedCandidateId ? "Export this candidate's proposals to JSON" : "Export all proposals to JSON"}
+          >
+            📦 JSON {selectedCandidateId ? `(${selectedCandidateId})` : "(All)"}
+          </button>
           {onRefresh && (
             <button
               type="button"
