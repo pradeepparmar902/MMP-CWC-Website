@@ -1363,14 +1363,24 @@ const extractNormalizedNameTriplet = (obj = {}) => {
 // Detects whether a (Name + Father Name + Surname) combination already exists in the profiles list
 export const findDuplicateProfileByNameCombo = (profiles = [], candidateObj = {}, excludeProfileId = "") => {
   const target = extractNormalizedNameTriplet(candidateObj);
-  if (!target.first || !target.father || !target.surname) return null;
+  const targetFull = String(candidateObj?.fullName || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const hasTriplet = Boolean(target.first && target.father && target.surname);
+  const hasFullAndSur = Boolean(targetFull && targetFull.includes(" ") && target.surname);
+  if (!hasTriplet && !hasFullAndSur) return null;
   const exId = String(excludeProfileId || "").trim().toUpperCase();
   return (
     (profiles || []).find((p) => {
       if (!p) return false;
       if (exId && String(p.profileId || "").trim().toUpperCase() === exId) return false;
       const cur = extractNormalizedNameTriplet(p);
-      return cur.first === target.first && cur.father === target.father && cur.surname === target.surname;
+      if (hasTriplet && cur.first === target.first && cur.father === target.father && cur.surname === target.surname) {
+        return true;
+      }
+      if (hasFullAndSur && cur.surname === target.surname) {
+        const curFull = String(p.fullName || "").trim().toLowerCase().replace(/\s+/g, " ");
+        if (curFull && curFull === targetFull) return true;
+      }
+      return false;
     }) || null
   );
 };
@@ -1460,6 +1470,7 @@ export const importProfilesFromSpreadsheet = async (
   let updatedCount = 0;
   let skippedCount = 0;
   let duplicateSkippedCount = 0;
+  const duplicateDetails = [];
   const nowIso = new Date().toISOString();
 
   for (let rowIdx = 0; rowIdx < rows.length; rowIdx++) {
@@ -1578,6 +1589,9 @@ export const importProfilesFromSpreadsheet = async (
       if (dupMatch) {
         skippedCount++;
         duplicateSkippedCount++;
+        duplicateDetails.push(
+          `Row ${excelRowNum} • "${payload.fullName}" already exists as ${dupMatch.profileId}`
+        );
         continue;
       }
       const assignedId = cleanId || generateNextProfileId(nextProfiles);
@@ -1605,7 +1619,7 @@ export const importProfilesFromSpreadsheet = async (
     }
   }
 
-  return { nextProfiles, addedCount, updatedCount, skippedCount, duplicateSkippedCount, unmatchedWarnings };
+  return { nextProfiles, addedCount, updatedCount, skippedCount, duplicateSkippedCount, duplicateDetails, unmatchedWarnings };
 };
 
 export const exportProfilesJson = async (profiles = [], fileName = "Matrimony_Profiles.json") => {

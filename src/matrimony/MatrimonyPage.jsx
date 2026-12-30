@@ -2981,14 +2981,20 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     e.target.value = "";
     if (!file || !isAdmin) return;
     try {
+      // Pull latest server store first so duplicate checks always compare against live database
+      const latestRes = await loadMatrimonyData(adminAuth?.idToken || "");
+      const baseStore =
+        latestRes?.data && latestRes.source !== "local" && latestRes.source !== "seeded"
+          ? latestRes.data
+          : store;
       const isJsonFile =
         String(file.name || "").toLowerCase().endsWith(".json") ||
         String(file.type || "").toLowerCase().includes("json");
       const uploadRes = isJsonFile
-        ? await importProfilesFromJson(file, store.profiles || [], getCurrentActorLabel())
+        ? await importProfilesFromJson(file, baseStore.profiles || [], getCurrentActorLabel())
         : await importProfilesFromSpreadsheet(
             file,
-            store.profiles || [],
+            baseStore.profiles || [],
             activeCustomFields,
             activeSupportTables,
             activeMasterTables,
@@ -3001,28 +3007,36 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         updatedCount,
         skippedCount,
         duplicateSkippedCount = 0,
+        duplicateDetails = [],
         unmatchedWarnings = []
       } = uploadRes;
       if (addedCount === 0 && updatedCount === 0) {
+        const dupListTxt = duplicateDetails.length ? `\n\n${duplicateDetails.slice(0, 12).join("\n")}` : "";
         alert(
           duplicateSkippedCount > 0
-            ? `All ${duplicateSkippedCount} row(s) were skipped because those Name + Father Name + Surname combinations already exist in the database.`
+            ? `Blocked: All ${duplicateSkippedCount} row(s) were skipped because those Name + Father Name + Surname combinations already exist in the database.${dupListTxt}`
             : isJsonFile
             ? "No valid profiles were found in the uploaded JSON file."
             : "No valid profile rows were found in the uploaded file. Please check column headers or use the Sample Template."
         );
         return;
       }
-      await persistStore({ ...store, profiles: nextProfiles, demoCleared: false });
+      await persistStore({ ...baseStore, profiles: nextProfiles, demoCleared: false });
       const summaryLine = `${isJsonFile ? "JSON Import" : "Database Upload"} Complete: ${addedCount} added, ${updatedCount} updated${skippedCount ? `, ${skippedCount} skipped` : ""}${unmatchedWarnings.length ? ` • ${unmatchedWarnings.length} unmatched dropdown value(s) auto-tagged OT-` : ""}!`;
       setAdminEditSavedMsg(summaryLine);
       setTimeout(() => setAdminEditSavedMsg(""), 8000);
       if (unmatchedWarnings.length > 0 || duplicateSkippedCount > 0) {
+        const dupTxt =
+          duplicateDetails.length > 0
+            ? `• Skipped ${duplicateSkippedCount} duplicate row(s):\n${duplicateDetails.slice(0, 10).join("\n")}${duplicateDetails.length > 10 ? `\n...and ${duplicateDetails.length - 10} more.` : ""}\n\n`
+            : duplicateSkippedCount > 0
+            ? `• Skipped ${duplicateSkippedCount} duplicate row(s) (Name + Father Name + Surname already in database).\n\n`
+            : "";
         const preview = unmatchedWarnings.slice(0, 12).join("\n");
         const more = unmatchedWarnings.length > 12 ? `\n...and ${unmatchedWarnings.length - 12} more.` : "";
         alert(
           `${summaryLine}\n\n` +
-            (duplicateSkippedCount > 0 ? `• Skipped ${duplicateSkippedCount} duplicate row(s) (Name + Father Name + Surname already in database).\n` : "") +
+            dupTxt +
             (unmatchedWarnings.length > 0
               ? `• Dropdown values not in Master Data were auto-tagged with "OT-":\n${preview}${more}`
               : "")
