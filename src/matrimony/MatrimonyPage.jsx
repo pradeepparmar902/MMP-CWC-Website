@@ -12297,15 +12297,31 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
               <div className="mat-card">
                 <h3 className="mat-card-title">
                   <span>📩 {t.tabAdminRequests} ({(store.contactRequests || []).length})</span>
-                  <button
-                    type="button"
-                    className="mat-btn mat-btn-outline mat-btn-sm"
-                    disabled={refreshing}
-                    onClick={handleRefreshData}
-                    title="Refresh latest contact requests from server"
-                  >
-                    {refreshing ? "⏳ Refreshing..." : `🔄 ${lang === "gu" ? "રિફ્રેશ" : "Refresh"}`}
-                  </button>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                    {(store.contactRequests || []).length > 0 && (
+                      <button
+                        type="button"
+                        className="mat-btn mat-btn-danger mat-btn-sm"
+                        disabled={saving}
+                        onClick={async () => {
+                          if (!window.confirm(`Permanently delete ALL ${(store.contactRequests || []).length} contact requests?`)) return;
+                          await persistStore({ ...store, contactRequests: [] });
+                        }}
+                        title="Delete all contact requests"
+                      >
+                        🗑️ Clear All
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="mat-btn mat-btn-outline mat-btn-sm"
+                      disabled={refreshing}
+                      onClick={handleRefreshData}
+                      title="Refresh latest contact requests from server"
+                    >
+                      {refreshing ? "⏳ Refreshing..." : `🔄 ${lang === "gu" ? "રિફ્રેશ" : "Refresh"}`}
+                    </button>
+                  </div>
                 </h3>
                 <ActiveTableFiltersBar
                   tableState={adminRequestsTable}
@@ -12328,6 +12344,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     <table className="mat-table">
                       <thead>
                         <tr>
+                          <th style={{ width: 54, textAlign: "center" }}>{lang === "gu" ? "ક્રમ" : "Sr. No."}</th>
                           <th><ColumnHeaderFilter label="Date" colKey="date" tableState={adminRequestsTable} /></th>
                           <th><ColumnHeaderFilter label="Target Profile" colKey="targetProfile" tableState={adminRequestsTable} /></th>
                           <th><ColumnHeaderFilter label="Requester Name" colKey="requesterName" tableState={adminRequestsTable} /></th>
@@ -12340,15 +12357,16 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                       <tbody>
                         {adminRequestsTable.rows.length === 0 ? (
                           <tr>
-                            <td colSpan={7} style={{ textAlign: "center", padding: 28, color: "#64748B" }}>
+                            <td colSpan={8} style={{ textAlign: "center", padding: 28, color: "#64748B" }}>
                               No matching requests.
                             </td>
                           </tr>
                         ) : (
-                        adminRequestsTable.rows.map((req) => {
+                        adminRequestsTable.rows.map((req, rowIdx) => {
                           const target = (store.profiles || []).find((p) => p.profileId === req.targetProfileId);
                           return (
                             <tr key={req.id}>
+                              <td style={{ textAlign: "center", fontWeight: 700, color: "#64748B" }}>{rowIdx + 1}</td>
                               <td style={{ fontSize: "0.78rem", color: "#64748B" }}>
                                 {req.createdAt ? new Date(req.createdAt).toLocaleDateString() : "-"}
                               </td>
@@ -12398,6 +12416,19 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                     onClick={() => handleUpdateRequestStatus(req.id, "closed")}
                                   >
                                     Close
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="mat-btn mat-btn-danger mat-btn-sm"
+                                    disabled={saving}
+                                    onClick={async () => {
+                                      if (!window.confirm(`Delete contact request from ${req.requesterName || req.requesterMobile || "this requester"}?`)) return;
+                                      const nextReqs = (store.contactRequests || []).filter((r) => r.id !== req.id);
+                                      await persistStore({ ...store, contactRequests: nextReqs });
+                                    }}
+                                    title="Delete this contact request"
+                                  >
+                                    🗑️ Delete
                                   </button>
                                 </div>
                               </td>
