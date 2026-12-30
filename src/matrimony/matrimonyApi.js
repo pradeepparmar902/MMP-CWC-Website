@@ -1230,9 +1230,26 @@ export const downloadProfilesImportTemplate = (
 
   if (Array.isArray(orderedKeys) && orderedKeys.length > 0) {
     // Dynamic template: ONLY active (unhidden) fields in the exact active form order
+    const hasFullName = orderedKeys.includes("fullName") && !fieldConfig?.fullName?.hidden;
+    const includeSurname = orderedKeys.includes("surname") && !fieldConfig?.surname?.hidden;
     for (const key of orderedKeys) {
       if (key === "photo") continue;
       if (fieldConfig?.[key]?.hidden) continue;
+      if (key === "fullName") {
+        // Mirror the exact 5-column Candidate Full Name block on the live form
+        sampleRow["Name"] = "Chandani";
+        sampleRow["Father Name"] = "Rameshbhai";
+        sampleRow["Grandfather Name"] = "Muljibhai";
+        if (includeSurname) sampleRow["Surname"] = "Parmar";
+        sampleRow["Mother Name"] = "Gitaben";
+        continue;
+      }
+      if (key === "surname" && hasFullName) continue;
+      if (key === "motherName" && hasFullName && sampleRow["Mother Name"]) {
+        // If Section 4 Mother's Name & Occupation is also active, add separate Mother Occupation column
+        sampleRow["Mother Occupation"] = "Homemaker";
+        continue;
+      }
       if (BUILTIN_TEMPLATE_SPEC[key]) {
         const [colLabel, sampleVal] = BUILTIN_TEMPLATE_SPEC[key];
         sampleRow[colLabel] = sampleVal;
@@ -1323,12 +1340,19 @@ export const importProfilesFromSpreadsheet = async (
     const isSamplePlaceholder = rawId.toLowerCase().includes("leave blank");
     const cleanId = isSamplePlaceholder ? "" : rawId;
 
-    const fullName = pickCell(row, ["Full Name", "Candidate Full Name", "Name"]);
+    const firstNameCol = pickCell(row, ["Name", "First Name", "Candidate First Name"]);
+    const fatherFirstCol = pickCell(row, ["Father Name", "Middle Name"]);
+    const grandfatherCol = pickCell(row, ["Grandfather Name"]);
     const surname = pickCell(row, ["Surname", "Last Name"]);
+    const motherFirstCol = pickCell(row, ["Mother Name", "Mother"]);
+    const rawFullNameCol = pickCell(row, ["Full Name", "Candidate Full Name"]);
+    const fullName =
+      rawFullNameCol ||
+      [firstNameCol, fatherFirstCol, surname].map((s) => String(s || "").trim()).filter(Boolean).join(" ");
     const mobile = pickCell(row, ["Mobile / WhatsApp", "Mobile", "Phone", "WhatsApp", "Contact"]);
 
     // Skip blank or sample rows
-    if (!fullName && !surname && !mobile) {
+    if (!fullName && !firstNameCol && !surname && !mobile) {
       skippedCount++;
       continue;
     }
@@ -1350,7 +1374,20 @@ export const importProfilesFromSpreadsheet = async (
       }
     }
 
+    const cleanSur = String(surname || "").replace(/^OT-/i, "").trim();
+    const combinedFatherName =
+      pickCell(row, ["Father Name & Occupation", "Father"]) ||
+      [fatherFirstCol, grandfatherCol, cleanSur].filter(Boolean).join(" ");
+    const combinedMotherName =
+      motherFirstCol && !motherFirstCol.includes(" ") && (fatherFirstCol || cleanSur)
+        ? [motherFirstCol, fatherFirstCol, cleanSur].filter(Boolean).join(" ")
+        : motherFirstCol;
+
     const payload = {
+      firstName: firstNameCol || (fullName.split(" ")[0] || ""),
+      middleName: fatherFirstCol || "",
+      grandfatherName: grandfatherCol || "",
+      motherFirstName: motherFirstCol && !motherFirstCol.includes(" ") ? motherFirstCol : "",
       fullName: fullName || surname,
       surname: surname || (fullName.split(" ").slice(-1)[0] || ""),
       gender,
@@ -1374,8 +1411,8 @@ export const importProfilesFromSpreadsheet = async (
       occupation: pickCell(row, ["Occupation", "Profession"]),
       company: pickCell(row, ["Company / Business", "Company"]),
       income: pickCell(row, ["Annual Income", "Income"]),
-      fatherName: pickCell(row, ["Father Name & Occupation", "Father Name", "Father"]),
-      motherName: pickCell(row, ["Mother Name", "Mother"]),
+      fatherName: combinedFatherName,
+      motherName: combinedMotherName,
       siblings: pickCell(row, ["Siblings"]),
       managedBy: pickCell(row, ["Managed By"]) || "Parents",
       mobile,
