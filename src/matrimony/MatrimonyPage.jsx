@@ -1557,6 +1557,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   // Registration Form state
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingProfileId, setEditingProfileId] = useState(null);
+  const [selfEditMode, setSelfEditMode] = useState(false);
+  const [selfEditError, setSelfEditError] = useState("");
+  const selfEditHandledRef = useRef(false);
   const [editingReturnTab, setEditingReturnTab] = useState("adminProfiles");
   const [adminEditNote, setAdminEditNote] = useState("");
   const [adminEditSavedMsg, setAdminEditSavedMsg] = useState("");
@@ -2645,14 +2648,21 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     }
 
     if (editingProfileId) {
+      const latestRes = await loadMatrimonyData(adminAuth?.idToken || "");
+      const baseStore =
+        latestRes?.data && latestRes.source !== "local" && latestRes.source !== "seeded"
+          ? latestRes.data
+          : store;
       const nowIso = new Date().toISOString();
       const savedId = editingProfileId;
-      const actor = getCurrentActorLabel();
-      const updatedProfiles = (store.profiles || []).map((p) => {
+      const isSelfEdit = selfEditMode && !isAdmin;
+      const actor = isSelfEdit ? "Candidate (Edit Link)" : getCurrentActorLabel();
+      let updatedSnapshot = null;
+      const updatedProfiles = (baseStore.profiles || []).map((p) => {
         if (p.profileId !== editingProfileId) return p;
-        const nextStatus = resolvedForm.status || p.status || "approved";
-        const becameApproved = nextStatus === "approved" && p.status !== "approved";
-        return {
+        const nextStatus = isSelfEdit ? p.status || "pending" : resolvedForm.status || p.status || "approved";
+        const becameApproved = !isSelfEdit && nextStatus === "approved" && p.status !== "approved";
+        const nextProf = {
           ...p,
           ...resolvedForm,
           customFields: resolvedCustomFields,
@@ -2676,19 +2686,38 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
             {
               editedAt: nowIso,
               by: actor,
-              note: adminEditNote.trim() || (isAdmin ? "Profile details updated by Admin" : "Profile updated by Member")
+              note:
+                adminEditNote.trim() ||
+                (isSelfEdit
+                  ? "Profile updated by Candidate via Edit Link"
+                  : isAdmin
+                  ? "Profile details updated by Admin"
+                  : "Profile updated by Member")
             },
             ...(Array.isArray(p.editHistory) ? p.editHistory : [])
           ].slice(0, 20)
         };
+        updatedSnapshot = nextProf;
+        return nextProf;
       });
-      await persistStore({ ...store, profiles: updatedProfiles });
+      await persistStore({ ...baseStore, profiles: updatedProfiles });
       setEditingProfileId(null);
+      setSelfEditMode(false);
+      setSelfEditError("");
       setAdminEditNote("");
       setForm(EMPTY_FORM);
-      setActiveTab(editingReturnTab || "adminProfiles");
-      setAdminEditSavedMsg(`Profile ${savedId} updated successfully!`);
-      setTimeout(() => setAdminEditSavedMsg(""), 4000);
+      if (isSelfEdit) {
+        try {
+          window.history.replaceState(null, "", "#/matrimony");
+        } catch {}
+        setSubmittedProfileId(savedId);
+        if (updatedSnapshot) setSubmittedProfileSnapshot(updatedSnapshot);
+        setActiveTab("register");
+      } else {
+        setActiveTab(editingReturnTab || "adminProfiles");
+        setAdminEditSavedMsg(`Profile ${savedId} updated successfully!`);
+        setTimeout(() => setAdminEditSavedMsg(""), 4000);
+      }
       return;
     }
 
@@ -3806,8 +3835,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     );
   };
 
-  const handleStartEditProfile = (profile) => {
-    if (!isAdmin || !profile) return;
+  const handleStartEditProfile = (profile, opts = {}) => {
+    const allowSelfEdit = Boolean(opts?.allowSelfEdit);
+    if ((!isAdmin && !allowSelfEdit) || !profile) return;
     const parsedLegacy = parseLegacyMosal(profile.mosal);
     const parsedEnName = parseFullNameParts(profile.fullName, profile.surname);
     const parsedGuName = parseFullNameParts(profile.guFields?.fullName || "", "");
@@ -3820,6 +3850,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         profile.grandfatherName ||
         profile.fatherDetails?.grandfatherName ||
         parseFullNameParts(profile.fatherDetails?.name || profile.fatherName || "", profile.surname).middleName,
+      motherFirstName:
+        profile.motherFirstName ||
+        profile.motherDetails?.firstName ||
+        parseFullNameParts(profile.motherDetails?.name || profile.motherName || "", profile.surname).firstName,
       mosalSurname: profile.mosalSurname || parsedLegacy.mosalSurname,
       mosalVillage: profile.mosalVillage || parsedLegacy.mosalVillage,
       fatherDetails: (() => {
@@ -3857,11 +3891,17 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         grandfatherName:
           profile.guFields?.grandfatherName ||
           profile.fatherDetails?.grandfatherNameGu ||
-          parseFullNameParts(profile.fatherDetails?.nameGu || profile.guFields?.fatherName || "", "").middleName
+          parseFullNameParts(profile.fatherDetails?.nameGu || profile.guFields?.fatherName || "", "").middleName,
+        motherFirstName:
+          profile.guFields?.motherFirstName ||
+          profile.motherDetails?.firstNameGu ||
+          parseFullNameParts(profile.motherDetails?.nameGu || profile.guFields?.motherName || "", "").firstName
       }
     });
     setEditingProfileId(profile.profileId);
-    setEditingReturnTab(activeTab === "register" ? "adminProfiles" : activeTab);
+    setSelfEditMode(allowSelfEdit);
+    setSelfEditError("");
+    setEditingReturnTab(allowSelfEdit ? "register" : activeTab === "register" ? "adminProfiles" : activeTab);
     setAdminEditNote("");
     setSubmittedProfileId("");
     setAdminViewProfile(null);
@@ -3872,6 +3912,85 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       // ignore
     }
   };
+
+  // Generate (or reuse) a private per-profile Edit Link so Admin can share it with the candidate to self-update
+  const ensureCandidateEditLink = async (profile) => {
+    if (!profile?.profileId) return "";
+    let token = String(profile.editToken || "").trim();
+    if (!token) {
+      token = `${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-6)}`;
+      const nextProfiles = (store.profiles || []).map((p) =>
+        p.profileId === profile.profileId ? { ...p, editToken: token } : p
+      );
+      await persistStore({ ...store, profiles: nextProfiles });
+    }
+    const baseOrigin =
+      typeof window !== "undefined" && window.location?.origin
+        ? window.location.origin
+        : "https://mmp-cwc.com";
+    return `${baseOrigin}/#/matrimony?edit=${encodeURIComponent(profile.profileId)}&token=${encodeURIComponent(token)}`;
+  };
+
+  const handleCopyCandidateEditLink = async (profile) => {
+    const url = await ensureCandidateEditLink(profile);
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setAdminEditSavedMsg(`🔗 Edit link copied for ${profile.profileId} (${profile.fullName})!`);
+      setTimeout(() => setAdminEditSavedMsg(""), 5000);
+    } catch {
+      window.prompt(`Copy private edit link for ${profile.profileId} (${profile.fullName}):`, url);
+    }
+  };
+
+  const handleSendCandidateEditLinkWhatsApp = async (profile) => {
+    const url = await ensureCandidateEditLink(profile);
+    if (!url) return;
+    const name = profile.fullName || profile.surname || profile.profileId;
+    const msg =
+      `Namaste ${name} (${profile.profileId}),\n` +
+      `Please use this private link to review & update your Matrimony Biodata on Mumbai Meghwal Panchayat (CWC):\n${url}\n\n` +
+      `નમસ્તે ${name} (${profile.profileId}),\n` +
+      `તમારો મેટ્રિમોની બાયોડેટા સુધારવા / અપડેટ કરવા માટે નીચેની લિંક પર ક્લિક કરો:\n${url}`;
+    const digits = String(profile.mobile || "").replace(/\D/g, "");
+    const waNum = digits.length === 10 ? `91${digits}` : digits;
+    const waUrl = waNum
+      ? `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(waUrl, "_blank", "noopener,noreferrer");
+  };
+
+  // Auto-open Candidate Self-Edit form when visiting a private ?edit=MAT-XXXX&token=... link
+  useEffect(() => {
+    if (loading || selfEditHandledRef.current) return;
+    try {
+      const hashStr = String(window.location.hash || "");
+      const qIdx = hashStr.indexOf("?");
+      const queryStr = qIdx !== -1 ? hashStr.slice(qIdx + 1) : String(window.location.search || "").replace(/^\?/, "");
+      if (!queryStr) return;
+      const params = new URLSearchParams(queryStr);
+      const editId = String(params.get("edit") || "").trim();
+      const token = String(params.get("token") || "").trim();
+      if (!editId || !token) return;
+
+      selfEditHandledRef.current = true;
+      const matched = (store.profiles || []).find(
+        (p) => String(p.profileId || "").trim().toUpperCase() === editId.toUpperCase()
+      );
+      if (matched && matched.editToken && String(matched.editToken).trim() === token) {
+        handleStartEditProfile(matched, { allowSelfEdit: true });
+      } else {
+        setActiveTab("register");
+        setSelfEditError(
+          lang === "gu"
+            ? "⚠️ આ એડિટ લિંક અમાન્ય અથવા સમાપ્ત થઈ ગઈ છે. કૃપા કરીને એડમિન પાસેથી નવી લિંક મેળવો."
+            : "⚠️ This biodata edit link is invalid or has expired. Please request a fresh edit link from the Matrimony Admin."
+        );
+      }
+    } catch {
+      // ignore malformed URL params
+    }
+  }, [loading, store.profiles]);
 
   const handleContactRequestSubmit = async (e) => {
     e.preventDefault();
@@ -8109,6 +8228,46 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     </h3>
                     <p className="mat-card-sub">{t.regFormSubtitle}</p>
 
+                    {selfEditError && (
+                      <div
+                        style={{
+                          background: "#FEF2F2",
+                          border: "1.5px solid #FCA5A5",
+                          borderLeft: "4px solid #DC2626",
+                          borderRadius: 10,
+                          padding: "10px 14px",
+                          marginBottom: 14,
+                          color: "#991B1B",
+                          fontWeight: 700,
+                          fontSize: "0.86rem"
+                        }}
+                      >
+                        {selfEditError}
+                      </div>
+                    )}
+
+                    {selfEditMode && !isAdmin && editingProfileId && (
+                      <div
+                        style={{
+                          background: "#ECFDF5",
+                          border: "1.5px solid #6EE7B7",
+                          borderLeft: "4px solid #059669",
+                          borderRadius: 10,
+                          padding: "12px 14px",
+                          marginBottom: 16
+                        }}
+                      >
+                        <div style={{ fontWeight: 800, color: "#065F46", fontSize: "0.92rem" }}>
+                          ✏️ {lang === "gu" ? `તમારો બાયોડેટા અપડેટ કરો — ${editingProfileId}` : `Update Your Biodata — ${editingProfileId}`}
+                        </div>
+                        <div style={{ fontSize: "0.8rem", color: "#047857", marginTop: 4 }}>
+                          {lang === "gu"
+                            ? "નીચેની વિગતો તપાસો અને જરૂરી સુધારા કરીને અંતે 'Update Biodata' બટન દબાવો."
+                            : "Please review your details below, make any needed corrections or add a photo, and click 'Save Changes' at the bottom."}
+                        </div>
+                      </div>
+                    )}
+
                     {isAdmin && editingProfileId && (
                       <div
                         style={{
@@ -10757,6 +10916,31 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             title="Edit & Correct Profile Data"
                           >
                             ✏️ {t.edit}
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-outline mat-btn-sm"
+                            style={{ borderColor: "#7C3AED", color: "#5B21B6", background: "#F5F3FF", fontWeight: 700 }}
+                            disabled={saving}
+                            onClick={async () => {
+                              await handleCopyCandidateEditLink(ap);
+                              closePopup();
+                            }}
+                            title="Generate & copy private edit link to share with this candidate"
+                          >
+                            🔗 Copy Edit Link
+                          </button>
+                          <button
+                            type="button"
+                            className="mat-btn mat-btn-success mat-btn-sm"
+                            disabled={saving}
+                            onClick={async () => {
+                              await handleSendCandidateEditLinkWhatsApp(ap);
+                              closePopup();
+                            }}
+                            title="Send private edit link directly to this candidate on WhatsApp"
+                          >
+                            💬 WA Edit Link
                           </button>
                           <button
                             type="button"
