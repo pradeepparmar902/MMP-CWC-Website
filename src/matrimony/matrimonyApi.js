@@ -1298,6 +1298,45 @@ const normalizeExcelDob = (raw) => {
   return s;
 };
 
+const extractNormalizedNameTriplet = (obj = {}) => {
+  const cleanSur = String(obj.surname || "").replace(/^OT-/i, "").trim();
+  let fName = String(obj.firstName || "").trim();
+  let mName = String(obj.middleName || "").trim();
+  if (!fName || !mName) {
+    const rawFull = String(obj.fullName || "").trim();
+    if (rawFull) {
+      let withoutSur = rawFull;
+      if (cleanSur) {
+        const esc = cleanSur.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        withoutSur = rawFull.replace(new RegExp(`\\s+${esc}$`, "i"), "").trim();
+      }
+      const tokens = withoutSur.split(/\s+/).filter(Boolean);
+      if (!fName && tokens.length >= 1) fName = tokens[0];
+      if (!mName && tokens.length >= 2) mName = tokens.slice(1).join(" ");
+    }
+  }
+  return {
+    first: fName.toLowerCase().replace(/\s+/g, " "),
+    father: mName.toLowerCase().replace(/\s+/g, " "),
+    surname: cleanSur.toLowerCase().replace(/\s+/g, " ")
+  };
+};
+
+// Detects whether a (Name + Father Name + Surname) combination already exists in the profiles list
+export const findDuplicateProfileByNameCombo = (profiles = [], candidateObj = {}, excludeProfileId = "") => {
+  const target = extractNormalizedNameTriplet(candidateObj);
+  if (!target.first || !target.father || !target.surname) return null;
+  const exId = String(excludeProfileId || "").trim().toUpperCase();
+  return (
+    (profiles || []).find((p) => {
+      if (!p) return false;
+      if (exId && String(p.profileId || "").trim().toUpperCase() === exId) return false;
+      const cur = extractNormalizedNameTriplet(p);
+      return cur.first === target.first && cur.father === target.father && cur.surname === target.surname;
+    }) || null
+  );
+};
+
 // Parse Excel/CSV file and merge/upsert into existing Matrimony profiles
 export const importProfilesFromSpreadsheet = async (
   file,
@@ -1436,6 +1475,12 @@ export const importProfilesFromSpreadsheet = async (
       };
       updatedCount++;
     } else {
+      // Prevent duplicate new entry with same Name + Father Name + Surname
+      const dupMatch = findDuplicateProfileByNameCombo(nextProfiles, payload, "");
+      if (dupMatch) {
+        skippedCount++;
+        continue;
+      }
       const assignedId = cleanId || generateNextProfileId(nextProfiles);
       const newProfile = {
         profileId: assignedId,
@@ -1556,6 +1601,12 @@ export const importProfilesFromJson = async (file, existingProfiles = [], actorL
       };
       updatedCount++;
     } else {
+      // Prevent duplicate new entry with same Name + Father Name + Surname
+      const dupMatch = findDuplicateProfileByNameCombo(nextProfiles, raw, "");
+      if (dupMatch) {
+        skippedCount++;
+        continue;
+      }
       const assignedId = cleanId || generateNextProfileId(nextProfiles);
       const newProf = {
         status: "approved",

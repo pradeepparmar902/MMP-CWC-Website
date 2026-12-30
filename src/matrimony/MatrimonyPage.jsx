@@ -24,6 +24,7 @@ import {
   exportProfilesJson,
   exportSingleBiodataPdf,
   exportSurnameSummaryExcel,
+  findDuplicateProfileByNameCombo,
   generateNextProfileId,
   getMatrimonyStorageInfo,
   getStoredAccessRoles,
@@ -2727,6 +2728,22 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       latestRes?.data && latestRes.source !== "local" && latestRes.source !== "seeded"
         ? latestRes.data
         : store;
+
+    // Duplicate control: block new entry if (Name + Father Name + Surname) already exists in database
+    const duplicateExisting = findDuplicateProfileByNameCombo(baseStore.profiles || [], resolvedForm, "");
+    if (duplicateExisting) {
+      const dupName = resolvedForm.fullName || [resolvedForm.firstName, resolvedForm.middleName, resolvedForm.surname].filter(Boolean).join(" ");
+      const dupMsgEn = `Duplicate entry blocked: "${dupName}" already exists in the database under Profile ID ${duplicateExisting.profileId}. Duplicate entries are not allowed.`;
+      const dupMsgGu = `ડુપ્લિકેટ એન્ટ્રી: "${dupName}" પહેલાથી જ પ્રોફાઇલ નંબર ${duplicateExisting.profileId} થી ડેટાબેઝમાં નોંધાયેલ છે. ફરીથી એન્ટ્રી કરી શકાશે નહીં.`;
+      setValidationErrors({ fullName: true, surname: true });
+      setFormError(lang === "gu" ? `${dupMsgGu} (${dupMsgEn})` : `${dupMsgEn} (${dupMsgGu})`);
+      try {
+        window.alert(lang === "gu" ? `${dupMsgGu}\n\n${dupMsgEn}` : `${dupMsgEn}\n\n${dupMsgGu}`);
+        const el = document.querySelector('[data-field-key="fullName"]');
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+      } catch {}
+      return;
+    }
 
     const nowIso = new Date().toISOString();
     const actor = getCurrentActorLabel();
@@ -9392,6 +9409,33 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                         {form.guFields?.fullName ? `  •  ${form.guFields.fullName}` : ""}
                                       </div>
                                     )}
+                                    {(() => {
+                                      const liveDup = findDuplicateProfileByNameCombo(
+                                        store.profiles || [],
+                                        form,
+                                        editingProfileId || ""
+                                      );
+                                      if (!liveDup) return null;
+                                      return (
+                                        <div
+                                          style={{
+                                            marginTop: 8,
+                                            padding: "8px 11px",
+                                            background: "#FEF2F2",
+                                            border: "2px solid #DC2626",
+                                            borderRadius: 8,
+                                            fontSize: "0.8rem",
+                                            color: "#991B1B",
+                                            fontWeight: 800
+                                          }}
+                                        >
+                                          ⚠️{" "}
+                                          {isEnPrimary
+                                            ? `This Name + Father Name + Surname already exists in the database under Profile ID ${liveDup.profileId}. Duplicate entry is not allowed.`
+                                            : `આ નામ + પિતાનું નામ + અટક પહેલાથી જ પ્રોફાઇલ નંબર ${liveDup.profileId} થી ડેટાબેઝમાં નોંધાયેલ છે. ડુપ્લિકેટ એન્ટ્રી કરી શકાશે નહીં.`}
+                                        </div>
+                                      );
+                                    })()}
                                   </div>
                                 );
                               })();
