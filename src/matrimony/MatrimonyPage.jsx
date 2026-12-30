@@ -29,6 +29,7 @@ import {
   getStoredAccessRoles,
   getStoredAdminAuth,
   hasMatrimonyAdminAccess,
+  importProfilesFromJson,
   importProfilesFromSpreadsheet,
   loadMatrimonyData,
   openProposedMatchesWhatsAppText,
@@ -2934,26 +2935,34 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     e.target.value = "";
     if (!file || !isAdmin) return;
     try {
-      const { nextProfiles, addedCount, updatedCount, skippedCount } =
-        await importProfilesFromSpreadsheet(
-          file,
-          store.profiles || [],
-          activeCustomFields,
-          activeSupportTables,
-          activeMasterTables,
-          getCurrentActorLabel()
-        );
+      const isJsonFile =
+        String(file.name || "").toLowerCase().endsWith(".json") ||
+        String(file.type || "").toLowerCase().includes("json");
+      const { nextProfiles, addedCount, updatedCount, skippedCount } = isJsonFile
+        ? await importProfilesFromJson(file, store.profiles || [], getCurrentActorLabel())
+        : await importProfilesFromSpreadsheet(
+            file,
+            store.profiles || [],
+            activeCustomFields,
+            activeSupportTables,
+            activeMasterTables,
+            getCurrentActorLabel()
+          );
       if (addedCount === 0 && updatedCount === 0) {
-        alert("No valid profile rows were found in the uploaded file. Please check column headers or use the Sample Template.");
+        alert(
+          isJsonFile
+            ? "No valid profiles were found in the uploaded JSON file."
+            : "No valid profile rows were found in the uploaded file. Please check column headers or use the Sample Template."
+        );
         return;
       }
       await persistStore({ ...store, profiles: nextProfiles, demoCleared: false });
       setAdminEditSavedMsg(
-        `Database Upload Complete: ${addedCount} added, ${updatedCount} updated${skippedCount ? `, ${skippedCount} skipped` : ""}!`
+        `${isJsonFile ? "JSON Import" : "Database Upload"} Complete: ${addedCount} added, ${updatedCount} updated${skippedCount ? `, ${skippedCount} skipped` : ""}!`
       );
       setTimeout(() => setAdminEditSavedMsg(""), 6000);
     } catch (err) {
-      alert(`Upload failed: ${err?.message || "Invalid Excel / CSV file"}`);
+      alert(`Upload failed: ${err?.message || "Invalid Excel / CSV / JSON file"}`);
     }
   };
 
@@ -10357,12 +10366,12 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     <label
                       className="mat-btn mat-btn-success mat-btn-sm"
                       style={{ cursor: "pointer", margin: 0 }}
-                      title="Bulk upload new profiles or update existing profiles by Profile ID from Excel / CSV"
+                      title="Bulk upload new profiles or update existing profiles by Profile ID from Excel, CSV, or JSON (with photos)"
                     >
-                      📥 Upload Excel / CSV
+                      📥 Upload Excel / CSV / JSON
                       <input
                         type="file"
-                        accept=".xlsx,.xls,.csv"
+                        accept=".xlsx,.xls,.csv,.json"
                         style={{ display: "none" }}
                         disabled={saving}
                         onChange={handleBulkUploadProfilesFile}
@@ -12547,10 +12556,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                   </p>
                   <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
                     <label className="mat-btn mat-btn-success" style={{ cursor: "pointer", margin: 0 }}>
-                      📥 Upload Profiles (Excel / CSV)
+                      📥 Upload Profiles (Excel / CSV / JSON)
                       <input
                         type="file"
-                        accept=".xlsx,.xls,.csv"
+                        accept=".xlsx,.xls,.csv,.json"
                         style={{ display: "none" }}
                         disabled={saving}
                         onChange={handleBulkUploadProfilesFile}

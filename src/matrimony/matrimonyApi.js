@@ -1386,12 +1386,27 @@ export const importProfilesFromSpreadsheet = async (
   return { nextProfiles, addedCount, updatedCount, skippedCount };
 };
 
-export const exportProfilesJson = (profiles = [], fileName = "Matrimony_Profiles.json") => {
+export const exportProfilesJson = async (profiles = [], fileName = "Matrimony_Profiles.json") => {
   const list = Array.isArray(profiles) ? profiles : profiles ? [profiles] : [];
+  // Embed remote Google Drive photo URLs as base64 data URLs so the JSON is a 100% self-contained backup
+  const enriched = await Promise.all(
+    list.map(async (p) => {
+      if (!p?.photo || typeof p.photo !== "string" || p.photo.startsWith("data:")) return p;
+      try {
+        const dataUrl = await loadImageSafeForCanvas(p.photo);
+        if (dataUrl && dataUrl.startsWith("data:")) {
+          return { ...p, photo: dataUrl, photoOriginalUrl: p.photo };
+        }
+      } catch {
+        // Fallback to keeping original URL if offline/unreachable
+      }
+      return p;
+    })
+  );
   const payload = {
     exportedAt: new Date().toISOString(),
-    count: list.length,
-    profiles: list
+    count: enriched.length,
+    profiles: enriched
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -1402,6 +1417,90 @@ export const exportProfilesJson = (profiles = [], fileName = "Matrimony_Profiles
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+export const importProfilesFromJson = async (file, existingProfiles = [], actorLabel = "Admin") => {
+  const text = await file.text();
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("Invalid JSON file format.");
+  }
+
+  let incomingList = [];
+  if (Array.isArray(parsed)) {
+    incomingList = parsed;
+  } else if (parsed && Array.isArray(parsed.profiles)) {
+    incomingList = parsed.profiles;
+  } else if (parsed && typeof parsed === "object" && (parsed.profileId || parsed.fullName || parsed.surname)) {
+    incomingList = [parsed];
+  } else {
+    throw new Error("No profiles array found in JSON file.");
+  }
+
+  const nextProfiles = [...(existingProfiles || [])];
+  const byIdIndex = new Map();
+  nextProfiles.forEach((p, idx) => {
+    if (p?.profileId) byIdIndex.set(String(p.profileId).trim().toUpperCase(), idx);
+  });
+
+  const nowIso = new Date().toISOString();
+  let addedCount = 0;
+  let updatedCount = 0;
+  let skippedCount = 0;
+
+  for (const raw of incomingList) {
+    if (!raw || typeof raw !== "object") {
+      skippedCount++;
+      continue;
+    }
+    const cleanId = String(raw.profileId || "").trim();
+    const upperId = cleanId.toUpperCase();
+    const hasCoreInfo = Boolean(cleanId || raw.fullName || raw.surname || raw.mobile);
+    if (!hasCoreInfo) {
+      skippedCount++;
+      continue;
+    }
+
+    if (upperId && byIdIndex.has(upperId)) {
+      const idx = byIdIndex.get(upperId);
+      const prev = nextProfiles[idx];
+      nextProfiles[idx] = {
+        ...prev,
+        ...raw,
+        profileId: prev.profileId,
+        photo: raw.photo || prev.photo || "",
+        guFields: { ...(prev.guFields || {}), ...(raw.guFields || {}) },
+        customFields: { ...(prev.customFields || {}), ...(raw.customFields || {}) },
+        updatedBy: actorLabel,
+        updatedAt: nowIso
+      };
+      updatedCount++;
+    } else {
+      const assignedId = cleanId || generateNextProfileId(nextProfiles);
+      const newProf = {
+        status: "approved",
+        ...raw,
+        profileId: assignedId,
+        photo: raw.photo || "",
+        guFields: raw.guFields && typeof raw.guFields === "object" ? raw.guFields : {},
+        customFields: raw.customFields && typeof raw.customFields === "object" ? raw.customFields : {},
+        submittedBy: raw.submittedBy || actorLabel,
+        createdAt: raw.createdAt || nowIso,
+        updatedBy: actorLabel,
+        updatedAt: nowIso
+      };
+      nextProfiles.unshift(newProf);
+      byIdIndex.clear();
+      nextProfiles.forEach((p, i) => {
+        if (p?.profileId) byIdIndex.set(String(p.profileId).trim().toUpperCase(), i);
+      });
+      addedCount++;
+    }
+  }
+
+  return { nextProfiles, addedCount, updatedCount, skippedCount };
 };
 
 export const exportProposalsExcel = (proposals = [], profiles = [], fileName = "Matrimony_Proposals.xlsx") => {
