@@ -2984,7 +2984,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       const isJsonFile =
         String(file.name || "").toLowerCase().endsWith(".json") ||
         String(file.type || "").toLowerCase().includes("json");
-      const { nextProfiles, addedCount, updatedCount, skippedCount } = isJsonFile
+      const uploadRes = isJsonFile
         ? await importProfilesFromJson(file, store.profiles || [], getCurrentActorLabel())
         : await importProfilesFromSpreadsheet(
             file,
@@ -2992,21 +2992,42 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
             activeCustomFields,
             activeSupportTables,
             activeMasterTables,
-            getCurrentActorLabel()
+            getCurrentActorLabel(),
+            activeMasterData
           );
+      const {
+        nextProfiles,
+        addedCount,
+        updatedCount,
+        skippedCount,
+        duplicateSkippedCount = 0,
+        unmatchedWarnings = []
+      } = uploadRes;
       if (addedCount === 0 && updatedCount === 0) {
         alert(
-          isJsonFile
+          duplicateSkippedCount > 0
+            ? `All ${duplicateSkippedCount} row(s) were skipped because those Name + Father Name + Surname combinations already exist in the database.`
+            : isJsonFile
             ? "No valid profiles were found in the uploaded JSON file."
             : "No valid profile rows were found in the uploaded file. Please check column headers or use the Sample Template."
         );
         return;
       }
       await persistStore({ ...store, profiles: nextProfiles, demoCleared: false });
-      setAdminEditSavedMsg(
-        `${isJsonFile ? "JSON Import" : "Database Upload"} Complete: ${addedCount} added, ${updatedCount} updated${skippedCount ? `, ${skippedCount} skipped` : ""}!`
-      );
-      setTimeout(() => setAdminEditSavedMsg(""), 6000);
+      const summaryLine = `${isJsonFile ? "JSON Import" : "Database Upload"} Complete: ${addedCount} added, ${updatedCount} updated${skippedCount ? `, ${skippedCount} skipped` : ""}${unmatchedWarnings.length ? ` • ${unmatchedWarnings.length} unmatched dropdown value(s) auto-tagged OT-` : ""}!`;
+      setAdminEditSavedMsg(summaryLine);
+      setTimeout(() => setAdminEditSavedMsg(""), 8000);
+      if (unmatchedWarnings.length > 0 || duplicateSkippedCount > 0) {
+        const preview = unmatchedWarnings.slice(0, 12).join("\n");
+        const more = unmatchedWarnings.length > 12 ? `\n...and ${unmatchedWarnings.length - 12} more.` : "";
+        alert(
+          `${summaryLine}\n\n` +
+            (duplicateSkippedCount > 0 ? `• Skipped ${duplicateSkippedCount} duplicate row(s) (Name + Father Name + Surname already in database).\n` : "") +
+            (unmatchedWarnings.length > 0
+              ? `• Dropdown values not in Master Data were auto-tagged with "OT-":\n${preview}${more}`
+              : "")
+        );
+      }
     } catch (err) {
       alert(`Upload failed: ${err?.message || "Invalid Excel / CSV / JSON file"}`);
     }
@@ -10591,7 +10612,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           activeCustomFields,
                           activeSupportTables,
                           activeMasterTables,
-                          { fieldConfig: activeFieldConfig, orderedKeys: activeOrderedKeys }
+                          { fieldConfig: activeFieldConfig, orderedKeys: activeOrderedKeys, masterData: activeMasterData }
                         );
                       }}
                       title="Download dynamic Excel template containing ONLY currently active (unhidden) form columns"
@@ -12839,7 +12860,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           activeCustomFields,
                           activeSupportTables,
                           activeMasterTables,
-                          { fieldConfig: activeFieldConfig, orderedKeys: activeOrderedKeys }
+                          { fieldConfig: activeFieldConfig, orderedKeys: activeOrderedKeys, masterData: activeMasterData }
                         );
                       }}
                     >

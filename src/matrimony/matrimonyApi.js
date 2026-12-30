@@ -1216,7 +1216,7 @@ export const downloadProfilesImportTemplate = (
   masterTables = {},
   options = {}
 ) => {
-  const { fieldConfig = {}, orderedKeys = null } = options || {};
+  const { fieldConfig = {}, orderedKeys = null, masterData = {} } = options || {};
   const expanded = expandCustomFieldDescriptors(customFields, supportTables, masterTables);
   const expandedByKey = new Map();
   for (const desc of expanded) {
@@ -1273,6 +1273,44 @@ export const downloadProfilesImportTemplate = (
   const ws = XLSX.utils.json_to_sheet([sampleRow]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Upload Template");
+
+  // Sheet 2: Master Values Reference (lists exact allowed dropdown values for all active dropdowns)
+  const masterRefCols = [
+    ["Surname", "surnames"],
+    ["Mosal Surname", "surnames"],
+    ["Height", "heights"],
+    ["Marital Status", "maritalStatuses"],
+    ["Diet", "diets"],
+    ["Current City", "cities"],
+    ["Native Village (Vatan)", "nativeVillages"],
+    ["Mosal Village", "nativeVillages"],
+    ["Gotra / Kuldevi", "gotras"],
+    ["Education", "educations"],
+    ["Occupation", "occupations"],
+    ["Annual Income", "incomes"],
+    ["Managed By", "managedBys"]
+  ].filter(([colHeader]) => Object.prototype.hasOwnProperty.call(sampleRow, colHeader));
+
+  if (masterRefCols.length > 0 && masterData && typeof masterData === "object") {
+    const colLists = masterRefCols.map(([colHeader, mKey]) => ({
+      header: colHeader,
+      values: Array.isArray(masterData[mKey]) ? masterData[mKey] : []
+    }));
+    const maxLen = colLists.reduce((m, c) => Math.max(m, c.values.length), 0);
+    if (maxLen > 0) {
+      const refRows = [];
+      for (let i = 0; i < maxLen; i++) {
+        const r = {};
+        for (const c of colLists) {
+          r[c.header] = c.values[i] ?? "";
+        }
+        refRows.push(r);
+      }
+      const refWs = XLSX.utils.json_to_sheet(refRows);
+      XLSX.utils.book_append_sheet(wb, refWs, "Master Values");
+    }
+  }
+
   XLSX.writeFile(wb, "Matrimony_Bulk_Upload_Template.xlsx");
 };
 
@@ -1344,7 +1382,8 @@ export const importProfilesFromSpreadsheet = async (
   customFields = [],
   supportTables = [],
   masterTables = {},
-  actorName = "Admin"
+  actorName = "Admin",
+  masterData = {}
 ) => {
   const { rows } = await parseCsvOrExcelTable(file);
   if (!rows || rows.length === 0) {
@@ -1363,6 +1402,54 @@ export const importProfilesFromSpreadsheet = async (
     return "";
   };
 
+  // Build case-insensitive lookup maps for Master Data dropdown auto-matching & OT- flagging
+  const masterLookupMaps = {};
+  const getMasterList = (mKey) => {
+    if (Array.isArray(masterData?.[mKey]) && masterData[mKey].length > 0) return masterData[mKey];
+    const tbl = masterTables?.[mKey];
+    if (tbl && Array.isArray(tbl.rows) && tbl.primaryColumn) {
+      return tbl.rows.map((r) => String(r?.[tbl.primaryColumn] || "").trim()).filter(Boolean);
+    }
+    return [];
+  };
+  [
+    "surnames",
+    "heights",
+    "maritalStatuses",
+    "diets",
+    "cities",
+    "nativeVillages",
+    "gotras",
+    "educations",
+    "occupations",
+    "incomes",
+    "managedBys"
+  ].forEach((mKey) => {
+    const map = new Map();
+    getMasterList(mKey).forEach((opt) => {
+      const s = String(opt || "").trim();
+      if (s) map.set(s.toLowerCase(), s);
+    });
+    masterLookupMaps[mKey] = map;
+  });
+
+  const unmatchedWarnings = [];
+  const resolveMasterVal = (rawVal, mKey, fieldLabel, rowNum) => {
+    const str = String(rawVal || "").trim();
+    if (!str) return "";
+    const clean = str.replace(/^OT-/i, "").trim();
+    if (!clean) return "";
+    const lookup = masterLookupMaps[mKey];
+    if (lookup && lookup.size > 0) {
+      const exact = lookup.get(clean.toLowerCase());
+      if (exact) return exact; // Auto-normalized to canonical Master Data spelling
+      const tagged = `OT-${clean}`;
+      unmatchedWarnings.push(`Row ${rowNum} • ${fieldLabel}: "${clean}" → ${tagged}`);
+      return tagged;
+    }
+    return str;
+  };
+
   const expanded = expandCustomFieldDescriptors(customFields, supportTables, masterTables);
   const nextProfiles = [...(existingProfiles || [])];
   const byIdIndex = new Map(
@@ -1372,9 +1459,12 @@ export const importProfilesFromSpreadsheet = async (
   let addedCount = 0;
   let updatedCount = 0;
   let skippedCount = 0;
+  let duplicateSkippedCount = 0;
   const nowIso = new Date().toISOString();
 
-  for (const row of rows) {
+  for (let rowIdx = 0; rowIdx < rows.length; rowIdx++) {
+    const row = rows[rowIdx];
+    const excelRowNum = rowIdx + 2; // Row 1 is header
     const rawId = pickCell(row, ["Profile ID", "ProfileID", "ID"]);
     const isSamplePlaceholder = rawId.toLowerCase().includes("leave blank");
     const cleanId = isSamplePlaceholder ? "" : rawId;
@@ -1422,38 +1512,46 @@ export const importProfilesFromSpreadsheet = async (
         ? [motherFirstCol, fatherFirstCol, cleanSur].filter(Boolean).join(" ")
         : motherFirstCol;
 
+    const rawSurnameVal = surname || (fullName.split(" ").slice(-1)[0] || "");
+    const resolvedSurname = resolveMasterVal(rawSurnameVal, "surnames", "Surname", excelRowNum);
+    const resolvedMosalSur = resolveMasterVal(pickCell(row, ["Mosal Surname"]), "surnames", "Mosal Surname", excelRowNum);
+    const resolvedMosalVil = resolveMasterVal(pickCell(row, ["Mosal Village"]), "nativeVillages", "Mosal Village", excelRowNum);
+
     const payload = {
       firstName: firstNameCol || (fullName.split(" ")[0] || ""),
       middleName: fatherFirstCol || "",
       grandfatherName: grandfatherCol || "",
       motherFirstName: motherFirstCol && !motherFirstCol.includes(" ") ? motherFirstCol : "",
-      fullName: fullName || surname,
-      surname: surname || (fullName.split(" ").slice(-1)[0] || ""),
+      fullName:
+        rawFullNameCol ||
+        [firstNameCol, fatherFirstCol, resolvedSurname.replace(/^OT-/i, "")].map((s) => String(s || "").trim()).filter(Boolean).join(" ") ||
+        resolvedSurname.replace(/^OT-/i, ""),
+      surname: resolvedSurname,
       gender,
       dob: normalizeExcelDob(pickCell(row, ["Date of Birth", "DOB", "Birth Date"])),
-      height: pickCell(row, ["Height"]),
-      maritalStatus: pickCell(row, ["Marital Status"]) || "Never Married",
-      diet: pickCell(row, ["Diet"]) || "Vegetarian",
-      nativeVillage: pickCell(row, ["Native Village (Vatan)", "Native Village", "Vatan", "Village"]),
-      mosalSurname: pickCell(row, ["Mosal Surname"]),
-      mosalVillage: pickCell(row, ["Mosal Village"]),
+      height: resolveMasterVal(pickCell(row, ["Height"]), "heights", "Height", excelRowNum),
+      maritalStatus: resolveMasterVal(pickCell(row, ["Marital Status"]) || "Never Married", "maritalStatuses", "Marital Status", excelRowNum),
+      diet: resolveMasterVal(pickCell(row, ["Diet"]) || "Vegetarian", "diets", "Diet", excelRowNum),
+      nativeVillage: resolveMasterVal(pickCell(row, ["Native Village (Vatan)", "Native Village", "Vatan", "Village"]), "nativeVillages", "Native Village", excelRowNum),
+      mosalSurname: resolvedMosalSur,
+      mosalVillage: resolvedMosalVil,
       mosal:
         pickCell(row, ["Mosal Surname & Village", "Mosal"]) ||
-        [pickCell(row, ["Mosal Surname"]), pickCell(row, ["Mosal Village"]) ? `(${pickCell(row, ["Mosal Village"])})` : ""]
+        [resolvedMosalSur, resolvedMosalVil ? `(${resolvedMosalVil})` : ""]
           .filter(Boolean)
           .join(" "),
-      gotra: pickCell(row, ["Gotra / Kuldevi", "Gotra"]),
-      city: pickCell(row, ["Current City", "City", "Location"]),
+      gotra: resolveMasterVal(pickCell(row, ["Gotra / Kuldevi", "Gotra"]), "gotras", "Gotra", excelRowNum),
+      city: resolveMasterVal(pickCell(row, ["Current City", "City", "Location"]), "cities", "Current City", excelRowNum),
       currentAddress: pickCell(row, ["Current Address", "Current Residential Address", "Address"]),
       isNri,
-      education: pickCell(row, ["Education", "Qualification"]),
-      occupation: pickCell(row, ["Occupation", "Profession"]),
+      education: resolveMasterVal(pickCell(row, ["Education", "Qualification"]), "educations", "Education", excelRowNum),
+      occupation: resolveMasterVal(pickCell(row, ["Occupation", "Profession"]), "occupations", "Occupation", excelRowNum),
       company: pickCell(row, ["Company / Business", "Company"]),
-      income: pickCell(row, ["Annual Income", "Income"]),
+      income: resolveMasterVal(pickCell(row, ["Annual Income", "Income"]), "incomes", "Annual Income", excelRowNum),
       fatherName: combinedFatherName,
       motherName: combinedMotherName,
       siblings: pickCell(row, ["Siblings"]),
-      managedBy: pickCell(row, ["Managed By"]) || "Parents",
+      managedBy: resolveMasterVal(pickCell(row, ["Managed By"]) || "Parent", "managedBys", "Managed By", excelRowNum),
       mobile,
       email: pickCell(row, ["Email", "Email Address"]),
       paymentMode: pickCell(row, ["Payment Mode"]).toLowerCase() === "paid" ? "paid" : "free",
@@ -1479,6 +1577,7 @@ export const importProfilesFromSpreadsheet = async (
       const dupMatch = findDuplicateProfileByNameCombo(nextProfiles, payload, "");
       if (dupMatch) {
         skippedCount++;
+        duplicateSkippedCount++;
         continue;
       }
       const assignedId = cleanId || generateNextProfileId(nextProfiles);
@@ -1506,7 +1605,7 @@ export const importProfilesFromSpreadsheet = async (
     }
   }
 
-  return { nextProfiles, addedCount, updatedCount, skippedCount };
+  return { nextProfiles, addedCount, updatedCount, skippedCount, duplicateSkippedCount, unmatchedWarnings };
 };
 
 export const exportProfilesJson = async (profiles = [], fileName = "Matrimony_Profiles.json") => {
