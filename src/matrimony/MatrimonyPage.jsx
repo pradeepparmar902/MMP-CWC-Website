@@ -5640,7 +5640,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     }
 
     const keys = getEffectiveSectionOrder(sectionKey);
+    const hasFullNameInReorderSec = keys.includes("fullName");
+    const defaultFullSpanKeys = new Set(["fullName", "currentAddress", "company", "fatherName", "motherName", "siblings", "notes"]);
     const renderedCards = keys.map((fieldKey, idx) => {
+      if (fieldKey === "surname" && hasFullNameInReorderSec) return null;
       const fieldIsHidden = isFieldHidden(fieldKey);
       if (fieldIsHidden && !(isAdmin && reorderMode)) return null;
       const node = allBuiltInMap[fieldKey]
@@ -5651,7 +5654,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       const customObj = activeCustomFields.find((f) => f.id === fieldKey);
       const fieldSpan = customObj
         ? customObj.colSpan || "1"
-        : activeFieldConfig?.[fieldKey]?.colSpan || "1";
+        : activeFieldConfig?.[fieldKey]?.colSpan || (defaultFullSpanKeys.has(fieldKey) ? "full" : "1");
       const spanClass =
         fieldSpan === "full" ? "mat-span-full" : fieldSpan === "2" ? "mat-span-2" : "";
 
@@ -9277,13 +9280,34 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                         fullName: (
                           <div className="mat-field">
                             <label className="mat-label">{getBuiltInLabel("fullName", t.lblFullName)}</label>
-                            <input
-                              className="mat-input"
-                              required
-                              value={form.fullName}
-                              onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                              placeholder={t.phFullName || "e.g. Rohan Rameshbhai Parmar"}
-                            />
+                            <div
+                              style={{
+                                display: "grid",
+                                gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                                gap: 8
+                              }}
+                            >
+                              <div style={{ background: "#F8FAFC", border: "1px solid #CBD5E1", borderRadius: 8, padding: "6px 8px" }}>
+                                <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#0D4B5E", marginBottom: 4 }}>1. Name • નામ *</div>
+                                <input className="mat-input" style={{ padding: "5px 8px", fontSize: "0.8rem" }} readOnly value={form.firstName || ""} placeholder="e.g. Chandani" />
+                              </div>
+                              <div style={{ background: "#F8FAFC", border: "1px solid #CBD5E1", borderRadius: 8, padding: "6px 8px" }}>
+                                <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#0D4B5E", marginBottom: 4 }}>2. Father Name • પિતાનું નામ</div>
+                                <input className="mat-input" style={{ padding: "5px 8px", fontSize: "0.8rem" }} readOnly value={form.middleName || ""} placeholder="e.g. Rameshbhai" />
+                              </div>
+                              <div style={{ background: "#F8FAFC", border: "1px solid #CBD5E1", borderRadius: 8, padding: "6px 8px" }}>
+                                <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#0D4B5E", marginBottom: 4 }}>3. Grandfather Name • દાદાનું નામ</div>
+                                <input className="mat-input" style={{ padding: "5px 8px", fontSize: "0.8rem" }} readOnly value={form.grandfatherName || ""} placeholder="e.g. Muljibhai" />
+                              </div>
+                              <div style={{ background: "#F8FAFC", border: "1px solid #CBD5E1", borderRadius: 8, padding: "6px 8px" }}>
+                                <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#0D4B5E", marginBottom: 4 }}>4. Surname • અટક *</div>
+                                <input className="mat-input" style={{ padding: "5px 8px", fontSize: "0.8rem" }} readOnly value={form.surname || ""} placeholder="-- Surname --" />
+                              </div>
+                              <div style={{ background: "#F8FAFC", border: "1px solid #CBD5E1", borderRadius: 8, padding: "6px 8px" }}>
+                                <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#0D4B5E", marginBottom: 4 }}>5. Mother Name • માતાનું નામ</div>
+                                <input className="mat-input" style={{ padding: "5px 8px", fontSize: "0.8rem" }} readOnly value={form.motherFirstName || ""} placeholder="e.g. Gitaben" />
+                              </div>
+                            </div>
                           </div>
                         ),
                         surname: (
