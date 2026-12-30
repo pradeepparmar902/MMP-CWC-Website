@@ -1225,7 +1225,7 @@ export const downloadProfilesImportTemplate = (
 
   const sampleRow = {
     "Profile ID": "(Leave blank for new, or MAT-1001 to update existing)",
-    Status: "approved"
+    Status: "pending"
   };
 
   if (Array.isArray(orderedKeys) && orderedKeys.length > 0) {
@@ -1489,9 +1489,9 @@ export const importProfilesFromSpreadsheet = async (
     const genderRaw = pickCell(row, ["Gender", "Sex"]).toLowerCase();
     const gender = genderRaw.startsWith("f") ? "Female" : "Male";
     const statusRaw = pickCell(row, ["Status"]).toLowerCase();
-    const status = ["pending", "approved", "rejected", "married"].includes(statusRaw)
+    const status = ["pending", "approved", "rejected", "married", "engaged_app", "engaged_outside"].includes(statusRaw)
       ? statusRaw
-      : "approved";
+      : "pending";
     const nriRaw = pickCell(row, ["NRI", "Is NRI"]).toLowerCase();
     const isNri = ["yes", "true", "1", "y", "nri"].includes(nriRaw);
 
@@ -1708,7 +1708,7 @@ export const importProfilesFromJson = async (file, existingProfiles = [], actorL
       }
       const assignedId = cleanId || generateNextProfileId(nextProfiles);
       const newProf = {
-        status: "approved",
+        status: "pending",
         ...raw,
         profileId: assignedId,
         photo: raw.photo || "",
