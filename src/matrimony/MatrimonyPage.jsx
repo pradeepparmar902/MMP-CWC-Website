@@ -144,14 +144,38 @@ const formatFamilyPersonSummary = (d, langMode = "en") => {
 
 const formatSiblingsListSummary = (list = [], langMode = "en") => {
   if (!Array.isArray(list) || list.length === 0) return "";
-  const bCount = list.filter((s) => s.relation === "Brother").length;
-  const sCount = list.filter((s) => s.relation === "Sister").length;
+  const bmCount = list.filter((s) => s.relation === "Brother" && s.maritalStatus === "Married").length;
+  const buCount = list.filter((s) => s.relation === "Brother" && s.maritalStatus !== "Married").length;
+  const smCount = list.filter((s) => s.relation === "Sister" && s.maritalStatus === "Married").length;
+  const suCount = list.filter((s) => s.relation === "Sister" && s.maritalStatus !== "Married").length;
   const countParts = [];
-  if (bCount > 0) {
-    countParts.push(langMode === "gu" ? `${bCount} ભાઈ` : `${bCount} ${bCount === 1 ? "Brother" : "Brothers"}`);
+  if (bmCount > 0) {
+    countParts.push(
+      langMode === "gu"
+        ? `${bmCount} ભાઈ (પરિણીત)`
+        : `${bmCount} ${bmCount === 1 ? "Brother" : "Brothers"} (Married)`
+    );
   }
-  if (sCount > 0) {
-    countParts.push(langMode === "gu" ? `${sCount} બહેન` : `${sCount} ${sCount === 1 ? "Sister" : "Sisters"}`);
+  if (buCount > 0) {
+    countParts.push(
+      langMode === "gu"
+        ? `${buCount} ભાઈ (અપરિણીત)`
+        : `${buCount} ${buCount === 1 ? "Brother" : "Brothers"} (Unmarried)`
+    );
+  }
+  if (smCount > 0) {
+    countParts.push(
+      langMode === "gu"
+        ? `${smCount} બહેન (પરિણીત)`
+        : `${smCount} ${smCount === 1 ? "Sister" : "Sisters"} (Married)`
+    );
+  }
+  if (suCount > 0) {
+    countParts.push(
+      langMode === "gu"
+        ? `${suCount} બહેન (અપરિણીત)`
+        : `${suCount} ${suCount === 1 ? "Sister" : "Sisters"} (Unmarried)`
+    );
   }
   const countHeader = countParts.join(", ");
 
@@ -3298,29 +3322,40 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     const activeL = bilingual ? primaryL : lang;
     const isEnFirst = activeL === "en";
     const list = Array.isArray(form.siblingsList) ? form.siblingsList : [];
-    const brotherCount = list.filter((s) => s.relation === "Brother").length;
-    const sisterCount = list.filter((s) => s.relation === "Sister").length;
+    const broMarriedCount = list.filter((s) => s.relation === "Brother" && s.maritalStatus === "Married").length;
+    const broUnmarriedCount = list.filter((s) => s.relation === "Brother" && s.maritalStatus !== "Married").length;
+    const sisMarriedCount = list.filter((s) => s.relation === "Sister" && s.maritalStatus === "Married").length;
+    const sisUnmarriedCount = list.filter((s) => s.relation === "Sister" && s.maritalStatus !== "Married").length;
     const isNoSiblings = list.length === 0 && /^no\s+brother\s+or\s+sister$/i.test(String(form.siblings || "").trim());
 
-    const handleSetSiblingCount = (relationType, rawNextCount) => {
+    const handleSetSiblingBucketCount = (relationType, maritalType, rawNextCount) => {
       const target = Math.max(0, Math.min(10, Number(rawNextCount) || 0));
       updateSiblingsList((prev) => {
         const curList = Array.isArray(prev) ? prev : [];
-        const brothers = curList.filter((s) => s.relation === "Brother");
-        const sisters = curList.filter((s) => s.relation === "Sister");
+        const bm = curList.filter((s) => s.relation === "Brother" && s.maritalStatus === "Married");
+        const bu = curList.filter((s) => s.relation === "Brother" && s.maritalStatus !== "Married");
+        const sm = curList.filter((s) => s.relation === "Sister" && s.maritalStatus === "Married");
+        const su = curList.filter((s) => s.relation === "Sister" && s.maritalStatus !== "Married");
         const others = curList.filter((s) => s.relation !== "Brother" && s.relation !== "Sister");
-        const adjust = (arr, rel) => {
+        const adjust = (arr, rel, mar) => {
           if (arr.length === target) return arr;
           if (arr.length > target) return arr.slice(0, target);
           const extra = [];
           for (let i = arr.length; i < target; i++) {
-            extra.push({ ...createEmptySibling(), id: `sib_${Date.now()}_${rel}_${i}_${Math.random().toString(36).slice(2, 5)}`, relation: rel });
+            extra.push({
+              ...createEmptySibling(),
+              id: `sib_${Date.now()}_${rel}_${mar}_${i}_${Math.random().toString(36).slice(2, 5)}`,
+              relation: rel,
+              maritalStatus: mar
+            });
           }
           return [...arr, ...extra];
         };
-        const nextBrothers = relationType === "Brother" ? adjust(brothers, "Brother") : brothers;
-        const nextSisters = relationType === "Sister" ? adjust(sisters, "Sister") : sisters;
-        return [...nextBrothers, ...nextSisters, ...others];
+        const nextBm = relationType === "Brother" && maritalType === "Married" ? adjust(bm, "Brother", "Married") : bm;
+        const nextBu = relationType === "Brother" && maritalType === "Unmarried" ? adjust(bu, "Brother", "Unmarried") : bu;
+        const nextSm = relationType === "Sister" && maritalType === "Married" ? adjust(sm, "Sister", "Married") : sm;
+        const nextSu = relationType === "Sister" && maritalType === "Unmarried" ? adjust(su, "Sister", "Unmarried") : su;
+        return [...nextBm, ...nextBu, ...nextSm, ...nextSu, ...others];
       });
     };
 
@@ -3396,108 +3431,126 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
           </div>
         </div>
 
-        {/* Quick Sibling Count Selector (Brothers & Sisters) */}
+        {/* Quick Sibling Count Selector (Married & Unmarried Brothers / Sisters) */}
         <div
           style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 10,
-            alignItems: "center",
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+            gap: 8,
             background: "#FFFFFF",
             border: "1.5px solid #FDE68A",
             borderRadius: 10,
-            padding: "8px 12px",
+            padding: "9px 11px",
             marginBottom: 8
           }}
         >
-          <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontWeight: 800, fontSize: "0.8rem", color: "#0C4A6E" }}>
-              👦 {bilingual ? (isEnFirst ? "Brothers • ભાઈ:" : "ભાઈ • Brothers:") : lang === "gu" ? "ભાઈ:" : "Brothers:"}
-            </span>
-            <button
-              type="button"
-              className="mat-btn mat-btn-outline mat-btn-sm"
-              style={{ padding: "2px 8px", fontWeight: 800 }}
-              disabled={brotherCount === 0}
-              onClick={() => handleSetSiblingCount("Brother", brotherCount - 1)}
-            >
-              −
-            </button>
-            <select
-              className="mat-select"
-              style={{ width: 64, padding: "4px 6px", fontWeight: 800, textAlign: "center", fontSize: "0.84rem" }}
-              value={brotherCount}
-              onChange={(e) => handleSetSiblingCount("Brother", e.target.value)}
-            >
-              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="mat-btn mat-btn-outline mat-btn-sm"
-              style={{ padding: "2px 8px", fontWeight: 800 }}
-              disabled={brotherCount >= 10}
-              onClick={() => handleSetSiblingCount("Brother", brotherCount + 1)}
-            >
-              +
-            </button>
-          </div>
-
-          <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontWeight: 800, fontSize: "0.8rem", color: "#9D174D" }}>
-              👧 {bilingual ? (isEnFirst ? "Sisters • બહેન:" : "બહેન • Sisters:") : lang === "gu" ? "બહેન:" : "Sisters:"}
-            </span>
-            <button
-              type="button"
-              className="mat-btn mat-btn-outline mat-btn-sm"
-              style={{ padding: "2px 8px", fontWeight: 800 }}
-              disabled={sisterCount === 0}
-              onClick={() => handleSetSiblingCount("Sister", sisterCount - 1)}
-            >
-              −
-            </button>
-            <select
-              className="mat-select"
-              style={{ width: 64, padding: "4px 6px", fontWeight: 800, textAlign: "center", fontSize: "0.84rem" }}
-              value={sisterCount}
-              onChange={(e) => handleSetSiblingCount("Sister", e.target.value)}
-            >
-              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="mat-btn mat-btn-outline mat-btn-sm"
-              style={{ padding: "2px 8px", fontWeight: 800 }}
-              disabled={sisterCount >= 10}
-              onClick={() => handleSetSiblingCount("Sister", sisterCount + 1)}
-            >
-              +
-            </button>
-          </div>
-
-          {(brotherCount > 0 || sisterCount > 0) && (
-            <span
+          {[
+            {
+              rel: "Brother",
+              mar: "Married",
+              count: broMarriedCount,
+              icon: "👦",
+              color: "#0C4A6E",
+              bg: "#F0F9FF",
+              border: "#BAE6FD",
+              label: bilingual ? (isEnFirst ? "Brother (Married • પરિણીત)" : "ભાઈ (પરિણીત • Married)") : lang === "gu" ? "ભાઈ (પરિણીત)" : "Brother (Married)"
+            },
+            {
+              rel: "Brother",
+              mar: "Unmarried",
+              count: broUnmarriedCount,
+              icon: "👦",
+              color: "#0369A1",
+              bg: "#F8FAFC",
+              border: "#CBD5E1",
+              label: bilingual ? (isEnFirst ? "Brother (Unmarried • અપરિણીત)" : "ભાઈ (અપરિણીત • Unmarried)") : lang === "gu" ? "ભાઈ (અપરિણીત)" : "Brother (Unmarried)"
+            },
+            {
+              rel: "Sister",
+              mar: "Married",
+              count: sisMarriedCount,
+              icon: "👧",
+              color: "#9D174D",
+              bg: "#FDF2F8",
+              border: "#FBCFE8",
+              label: bilingual ? (isEnFirst ? "Sister (Married • પરિણીત)" : "બહેન (પરિણીત • Married)") : lang === "gu" ? "બહેન (પરિણીત)" : "Sister (Married)"
+            },
+            {
+              rel: "Sister",
+              mar: "Unmarried",
+              count: sisUnmarriedCount,
+              icon: "👧",
+              color: "#BE185D",
+              bg: "#FFF1F2",
+              border: "#FECDD3",
+              label: bilingual ? (isEnFirst ? "Sister (Unmarried • અપરિણીત)" : "બહેન (અપરિણીત • Unmarried)") : lang === "gu" ? "બહેન (અપરિણીત)" : "Sister (Unmarried)"
+            }
+          ].map((b) => (
+            <div
+              key={`${b.rel}_${b.mar}`}
               style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 6,
+                background: b.bg,
+                border: `1px solid ${b.border}`,
+                borderRadius: 8,
+                padding: "6px 8px"
+              }}
+            >
+              <span style={{ fontWeight: 700, fontSize: "0.74rem", color: b.color }}>
+                {b.icon} {b.label}
+              </span>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+                <button
+                  type="button"
+                  className="mat-btn mat-btn-outline mat-btn-sm"
+                  style={{ padding: "2px 7px", fontWeight: 800 }}
+                  disabled={b.count === 0}
+                  onClick={() => handleSetSiblingBucketCount(b.rel, b.mar, b.count - 1)}
+                >
+                  −
+                </button>
+                <select
+                  className="mat-select"
+                  style={{ width: 52, padding: "3px 4px", fontWeight: 800, textAlign: "center", fontSize: "0.82rem" }}
+                  value={b.count}
+                  onChange={(e) => handleSetSiblingBucketCount(b.rel, b.mar, e.target.value)}
+                >
+                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="mat-btn mat-btn-outline mat-btn-sm"
+                  style={{ padding: "2px 7px", fontWeight: 800 }}
+                  disabled={b.count >= 10}
+                  onClick={() => handleSetSiblingBucketCount(b.rel, b.mar, b.count + 1)}
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          ))}
+          {list.length > 0 && (
+            <div
+              style={{
+                gridColumn: "1 / -1",
                 background: "#FEF3C7",
                 color: "#92400E",
                 border: "1px solid #F59E0B",
-                borderRadius: 999,
-                padding: "3px 10px",
-                fontSize: "0.75rem",
+                borderRadius: 8,
+                padding: "5px 10px",
+                fontSize: "0.76rem",
                 fontWeight: 800
               }}
             >
-              ✓ {brotherCount > 0 ? `${brotherCount} ${brotherCount === 1 ? "Brother" : "Brothers"}` : ""}
-              {brotherCount > 0 && sisterCount > 0 ? ", " : ""}
-              {sisterCount > 0 ? `${sisterCount} ${sisterCount === 1 ? "Sister" : "Sisters"}` : ""}
-              {" • "}
-              {brotherCount > 0 ? `${brotherCount} ભાઈ` : ""}
-              {brotherCount > 0 && sisterCount > 0 ? ", " : ""}
-              {sisterCount > 0 ? `${sisterCount} બહેન` : ""}
-            </span>
+              ✓ {formatSiblingsListSummary(list, "en").split(" | ")[0]}
+              {"  •  "}
+              {formatSiblingsListSummary(list, "gu").split(" | ")[0]}
+            </div>
           )}
         </div>
 
