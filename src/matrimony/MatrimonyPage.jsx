@@ -13444,10 +13444,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                       </label>
                     </div>
 
-                    <div className="mat-switch-row" style={{ marginBottom: 10 }}>
+                    <div className="mat-switch-row" style={{ marginBottom: 12 }}>
                       <div>
                         <div style={{ fontWeight: 700, fontSize: "0.88rem", color: "#4338CA" }}>
-                          🌙 Daily 11:00 PM Full App Backup (Master Switch)
+                          🌙 Daily 11:00 PM Matrimony &amp; Full App Backup (Master Switch)
                         </div>
                         <div style={{ fontSize: "0.76rem", color: "#64748B", marginTop: 2 }}>
                           {settingsDraft.dailyFullBackupEnabled !== false
@@ -13464,35 +13464,6 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             setSettingsDraft(nextSettings);
                             await persistStore({ ...store, settings: nextSettings });
                             setSettingsSavedMsg(e.target.checked ? "Daily Full Backup ON" : "Daily Full Backup PAUSED");
-                            setTimeout(() => setSettingsSavedMsg(""), 2500);
-                          }}
-                        />
-                        <span className="mat-slider" />
-                      </label>
-                    </div>
-
-                    <div className="mat-switch-row" style={{ marginBottom: 12 }}>
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: "0.88rem", color: "#B45309" }}>
-                          📋 Event &amp; Education Registrations Daily Backup (JSON + Excel CSV)
-                        </div>
-                        <div style={{ fontSize: "0.76rem", color: "#64748B", marginTop: 2 }}>
-                          {settingsDraft.dailyEventRegBackupEnabled !== false
-                            ? "ON — includes all Event & Education Registrations (JSON + CSV) in the nightly backup email."
-                            : "OFF — Event Registrations backup is paused (other app backups continue)."}
-                        </div>
-                      </div>
-                      <label className="mat-switch" title="Turn Event Registration Daily Backup ON or OFF">
-                        <input
-                          type="checkbox"
-                          checked={settingsDraft.dailyEventRegBackupEnabled !== false}
-                          onChange={async (e) => {
-                            const nextSettings = { ...settingsDraft, dailyEventRegBackupEnabled: e.target.checked };
-                            setSettingsDraft(nextSettings);
-                            await persistStore({ ...store, settings: nextSettings });
-                            setSettingsSavedMsg(
-                              e.target.checked ? "Event Registration Backup ON" : "Event Registration Backup PAUSED"
-                            );
                             setTimeout(() => setSettingsSavedMsg(""), 2500);
                           }}
                         />

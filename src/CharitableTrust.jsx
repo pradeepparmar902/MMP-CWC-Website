@@ -49888,6 +49888,34 @@ function AdminRegistrations({ mob, C, setC, auth, onPreviewDashboard, onOpenUser
               </button>
             </div>
 
+            {/* Event Registrations Daily Auto-Backup Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                const nextVal = C?.eventRegDailyBackupEnabled === false ? true : false;
+                const updatedC = { ...C, eventRegDailyBackupEnabled: nextVal };
+                if (setC) setC(updatedC);
+                saveToFb(updatedC);
+              }}
+              style={{
+                padding: "4px 11px",
+                borderRadius: 16,
+                border: C?.eventRegDailyBackupEnabled === false ? "1.5px solid #FCA5A5" : "1.5px solid #6EE7B7",
+                background: C?.eventRegDailyBackupEnabled === false ? "#FEF2F2" : "#ECFDF5",
+                color: C?.eventRegDailyBackupEnabled === false ? "#B91C1C" : "#047857",
+                fontSize: ".76rem",
+                fontWeight: 700,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5
+              }}
+              title="Turn nightly 11:00 PM Event & Education Registrations JSON + CSV backup ON or OFF"
+            >
+              <span>{C?.eventRegDailyBackupEnabled === false ? "⏸️" : "💾"}</span>
+              <span>Daily Backup: {C?.eventRegDailyBackupEnabled === false ? "OFF" : "ON"}</span>
+            </button>
+
             {/* Select Event Filter Container */}
             <div style={{display:"flex",alignItems:"center",gap:6,background:"#F1F5F9",padding:"3px 8px",borderRadius:20,border:"1.5px solid #CBD5E1",flexWrap:"wrap"}}>
               <span style={{fontSize:".75rem",fontWeight:800,color:"#334155",display:"flex",alignItems:"center",gap:4,paddingLeft:2}}>

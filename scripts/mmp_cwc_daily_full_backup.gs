@@ -110,7 +110,33 @@ function runDailyFullBackup() {
     summaryRows.push(["Google Drive • " + fName, extraNote]);
   }
 
-  // ── 2. Collect ALL Paginated Hostinger MySQL Collections (Event Registrations, Donations, Volunteers, Contacts) ──
+  // ── 2. Collect Full Website Config first (also checks Event Registrations Daily Backup toggle) ──
+  try {
+    var cfgResp = UrlFetchApp.fetch(BACKUP_CONFIG.HOSTINGER_API_BASE + "/site/config", {
+      method: "get",
+      muteHttpExceptions: true
+    });
+    if (cfgResp.getResponseCode() >= 200 && cfgResp.getResponseCode() < 300) {
+      var cfgText = cfgResp.getContentText("UTF-8");
+      var cfgKb = Math.max(1, Math.round(cfgText.length / 1024));
+      zipBlobs.push(Utilities.newBlob(cfgText, "application/json", "hostinger_site_config.json"));
+      summaryRows.push(["Hostinger • Website & Events Config", cfgKb + " KB"]);
+      try {
+        var cfgDoc = JSON.parse(cfgText);
+        var cfgRaw = cfgDoc && cfgDoc.fields && cfgDoc.fields.data && cfgDoc.fields.data.stringValue;
+        var parsedSiteCfg = cfgRaw ? JSON.parse(cfgRaw) : cfgDoc;
+        if (parsedSiteCfg && parsedSiteCfg.eventRegDailyBackupEnabled === false) {
+          includeEventRegistrations = false;
+        }
+      } catch (e) {}
+    } else {
+      summaryRows.push(["Hostinger • Website & Events Config", "Skipped (HTTP " + cfgResp.getResponseCode() + ")"]);
+    }
+  } catch (err) {
+    summaryRows.push(["Hostinger • Website & Events Config", "Error: " + err.message]);
+  }
+
+  // ── 3. Collect ALL Paginated Hostinger MySQL Collections (Event Registrations, Donations, Volunteers, Contacts) ──
   var paginatedCollections = [
     { key: "registrations", label: "Event & Education Registrations" },
     { key: "donations", label: "Donations" },
@@ -121,7 +147,7 @@ function runDailyFullBackup() {
   for (var i = 0; i < paginatedCollections.length; i++) {
     var col = paginatedCollections[i];
     if (col.key === "registrations" && !includeEventRegistrations) {
-      summaryRows.push(["Hostinger • " + col.label, "⏸️ Paused in Admin Settings"]);
+      summaryRows.push(["Hostinger • " + col.label, "⏸️ Paused in Event Registrations Admin"]);
       continue;
     }
     try {
@@ -159,24 +185,6 @@ function runDailyFullBackup() {
     } catch (err) {
       summaryRows.push(["Hostinger • " + col.label, "Error: " + err.message]);
     }
-  }
-
-  // ── 3. Collect Full Website Config (Events, Event Forms, Home, Team, Gallery, Storage Routing) ──
-  try {
-    var cfgResp = UrlFetchApp.fetch(BACKUP_CONFIG.HOSTINGER_API_BASE + "/site/config", {
-      method: "get",
-      muteHttpExceptions: true
-    });
-    if (cfgResp.getResponseCode() >= 200 && cfgResp.getResponseCode() < 300) {
-      var cfgText = cfgResp.getContentText("UTF-8");
-      var cfgKb = Math.max(1, Math.round(cfgText.length / 1024));
-      zipBlobs.push(Utilities.newBlob(cfgText, "application/json", "hostinger_site_config.json"));
-      summaryRows.push(["Hostinger • Website & Events Config", cfgKb + " KB"]);
-    } else {
-      summaryRows.push(["Hostinger • Website & Events Config", "Skipped (HTTP " + cfgResp.getResponseCode() + ")"]);
-    }
-  } catch (err) {
-    summaryRows.push(["Hostinger • Website & Events Config", "Error: " + err.message]);
   }
 
   // ── 4. Bundle Full App Database ZIP & Save to Google Drive Daily_Backups ──
