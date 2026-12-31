@@ -13407,15 +13407,19 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                         <input
                           type="checkbox"
                           checked={settingsDraft.autoEmailBackupEnabled !== false}
-                          onChange={(e) =>
-                            setSettingsDraft({ ...settingsDraft, autoEmailBackupEnabled: e.target.checked })
-                          }
+                          onChange={async (e) => {
+                            const nextSettings = { ...settingsDraft, autoEmailBackupEnabled: e.target.checked };
+                            setSettingsDraft(nextSettings);
+                            await persistStore({ ...store, settings: nextSettings });
+                            setSettingsSavedMsg(e.target.checked ? "Instant Email Backup ON" : "Instant Email Backup OFF");
+                            setTimeout(() => setSettingsSavedMsg(""), 2500);
+                          }}
                         />
                         <span className="mat-slider" />
                       </label>
                     </div>
 
-                    <div className="mat-switch-row" style={{ marginBottom: 12 }}>
+                    <div className="mat-switch-row" style={{ marginBottom: 10 }}>
                       <div>
                         <div style={{ fontWeight: 700, fontSize: "0.86rem", color: "#1E3A5F" }}>
                           Also Email on Candidate Edit Link Updates
@@ -13428,9 +13432,40 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                         <input
                           type="checkbox"
                           checked={settingsDraft.autoEmailBackupOnEdit !== false}
-                          onChange={(e) =>
-                            setSettingsDraft({ ...settingsDraft, autoEmailBackupOnEdit: e.target.checked })
-                          }
+                          onChange={async (e) => {
+                            const nextSettings = { ...settingsDraft, autoEmailBackupOnEdit: e.target.checked };
+                            setSettingsDraft(nextSettings);
+                            await persistStore({ ...store, settings: nextSettings });
+                            setSettingsSavedMsg(e.target.checked ? "Edit Link Backup ON" : "Edit Link Backup OFF");
+                            setTimeout(() => setSettingsSavedMsg(""), 2500);
+                          }}
+                        />
+                        <span className="mat-slider" />
+                      </label>
+                    </div>
+
+                    <div className="mat-switch-row" style={{ marginBottom: 12 }}>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: "0.88rem", color: "#4338CA" }}>
+                          🌙 Daily 11:00 PM Full App Backup (Matrimony + Events + All DBs)
+                        </div>
+                        <div style={{ fontSize: "0.76rem", color: "#64748B", marginTop: 2 }}>
+                          {settingsDraft.dailyFullBackupEnabled !== false
+                            ? "ON — nightly full backup will run and email automatically at 11:00 PM IST."
+                            : "OFF — nightly full backup is paused until you turn this switch back ON."}
+                        </div>
+                      </div>
+                      <label className="mat-switch" title="Turn Daily Full Backup ON or OFF">
+                        <input
+                          type="checkbox"
+                          checked={settingsDraft.dailyFullBackupEnabled !== false}
+                          onChange={async (e) => {
+                            const nextSettings = { ...settingsDraft, dailyFullBackupEnabled: e.target.checked };
+                            setSettingsDraft(nextSettings);
+                            await persistStore({ ...store, settings: nextSettings });
+                            setSettingsSavedMsg(e.target.checked ? "Daily Full Backup ON" : "Daily Full Backup PAUSED");
+                            setTimeout(() => setSettingsSavedMsg(""), 2500);
+                          }}
                         />
                         <span className="mat-slider" />
                       </label>

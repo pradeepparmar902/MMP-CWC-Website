@@ -116,6 +116,7 @@ export const DEFAULT_MATRIMONY_SETTINGS = {
   pdfFooterText: "Office: C/o. B - 4, Sant Veer Meghmaya Marg, Tulsiwadi, Mahalaxmi, Mumbai - 400034 • Mob. 97692 13507 • E-mail: mmpcwc13507@gmail.com",
   autoEmailBackupEnabled: true,
   autoEmailBackupOnEdit: true,
+  dailyFullBackupEnabled: true,
   autoEmailBackupTo: "mmpcwc13507@gmail.com"
 };
 
