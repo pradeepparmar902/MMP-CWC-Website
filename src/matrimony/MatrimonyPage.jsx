@@ -10830,15 +10830,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     >
                       + {t.addOfflineProfile}
                     </button>
-                    {!hasDemoData ? (
-                      <button
-                        className="mat-btn mat-btn-teal mat-btn-sm"
-                        disabled={saving}
-                        onClick={handleLoadDemoData}
-                      >
-                        ✨ Load Demo Data (12)
-                      </button>
-                    ) : (
+                    {hasDemoData && (
                       <button
                         className="mat-btn mat-btn-danger mat-btn-sm"
                         disabled={saving}
@@ -13602,31 +13594,21 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                   </div>
                 </div>
 
-                {/* Demo / Test Data Controls */}
-                <div className="mat-card" style={{ borderLeft: "4px solid #D97706" }}>
-                  <h3 className="mat-card-title">🧪 Demo / Testing Data (Google Drive Sync)</h3>
-                  <p className="mat-card-sub">
-                    Load 12 sample community profiles (across Parmar, Gohil, Makwana, Solanki, Padaya, Chauhan — Male & Female, all age brackets, NRI, Pending & Married) plus 2 sample contact requests to test the Dashboard, Surname Table, Privacy Masking, and Exports.
-                  </p>
-                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                {hasDemoData && (
+                  <div className="mat-card" style={{ borderLeft: "4px solid #DC2626" }}>
+                    <h3 className="mat-card-title">🗑️ Remove Legacy Demo Data</h3>
+                    <p className="mat-card-sub">
+                      Legacy sample/demo entries are present. Click below to remove demo entries only (your real entries will not be touched).
+                    </p>
                     <button
-                      className="mat-btn mat-btn-teal"
+                      className="mat-btn mat-btn-danger"
                       disabled={saving}
-                      onClick={handleLoadDemoData}
+                      onClick={handleClearDemoData}
                     >
-                      ✨ {saving ? "Saving..." : "Load 12 Demo Profiles to Google Drive"}
+                      🗑️ Clear Demo Data Only
                     </button>
-                    {hasDemoData && (
-                      <button
-                        className="mat-btn mat-btn-danger"
-                        disabled={saving}
-                        onClick={handleClearDemoData}
-                      >
-                        🗑️ Clear Demo Data Only
-                      </button>
-                    )}
                   </div>
-                </div>
+                )}
 
                 {/* Danger Zone: Reset Submit Form Layout (Double Password Protected) */}
                 <div className="mat-card" style={{ borderLeft: "4px solid #DC2626", background: "#FFFBFB" }}>

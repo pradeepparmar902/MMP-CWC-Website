@@ -1032,8 +1032,8 @@ export const loadMatrimonyData = async (idToken = "") => {
     }
   }
 
-  // Fallback demo profiles in memory ONLY — NEVER auto-overwrite server database on a failed/transient load!
-  const seeded = {
+  // Return empty in-memory store on failed/first load — NEVER inject or save dummy profiles automatically
+  const emptyStore = {
     settings: { ...DEFAULT_MATRIMONY_SETTINGS },
     masterData: mergeMasterData(DEFAULT_MASTER_DATA),
     masterTables: {},
@@ -1044,13 +1044,13 @@ export const loadMatrimonyData = async (idToken = "") => {
     customFields: [],
     formFieldOrder: {},
     formFieldConfig: {},
-    profiles: [...DUMMY_MATRIMONY_PROFILES],
-    contactRequests: [...DUMMY_CONTACT_REQUESTS],
+    profiles: [],
+    contactRequests: [],
     matchProposals: [],
-    demoCleared: false,
-    updatedAt: new Date().toISOString()
+    demoCleared: true,
+    updatedAt: null
   };
-  return { data: seeded, source: "seeded" };
+  return { data: emptyStore, source: "empty" };
 };
 
 // Save Matrimony data via Hybrid Storage Router (Google Drive DB or Hostinger MySQL `matrimony` table)
