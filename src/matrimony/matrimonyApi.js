@@ -1032,7 +1032,7 @@ export const loadMatrimonyData = async (idToken = "") => {
     }
   }
 
-  // Auto-seed demo profiles on first visit when database is empty (until Admin clicks "Clear Demo Data")
+  // Fallback demo profiles in memory ONLY — NEVER auto-overwrite server database on a failed/transient load!
   const seeded = {
     settings: { ...DEFAULT_MATRIMONY_SETTINGS },
     masterData: mergeMasterData(DEFAULT_MASTER_DATA),
@@ -1050,7 +1050,6 @@ export const loadMatrimonyData = async (idToken = "") => {
     demoCleared: false,
     updatedAt: new Date().toISOString()
   };
-  await saveMatrimonyData(seeded, idToken);
   return { data: seeded, source: "seeded" };
 };
 
