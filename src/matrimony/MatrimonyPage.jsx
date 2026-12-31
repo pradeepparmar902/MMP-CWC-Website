@@ -2660,6 +2660,19 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       const nowIso = new Date().toISOString();
       const savedId = editingProfileId;
       const isSelfEdit = selfEditMode && !isAdmin;
+      if (isSelfEdit) {
+        const liveTarget = (baseStore.profiles || []).find((p) => p.profileId === editingProfileId);
+        if (!liveTarget || !liveTarget.editToken || liveTarget.editLinkEnabled === false) {
+          setEditingProfileId(null);
+          setSelfEditMode(false);
+          setSelfEditError(
+            lang === "gu"
+              ? "🔒 આ બાયોડેટા એડિટ લિંક એડમિન દ્વારા બંધ કરવામાં આવી છે. જો તમારે ફેરફાર કરવા હોય તો કૃપા કરીને એડમિનનો સંપર્ક કરો."
+              : "🔒 This biodata edit link has been closed by the Matrimony Admin. Please contact the Admin to reopen it if you need to make changes."
+          );
+          return;
+        }
+      }
       const actor = isSelfEdit ? "Candidate (Edit Link)" : getCurrentActorLabel();
       let updatedSnapshot = null;
       const updatedProfiles = (baseStore.profiles || []).map((p) => {
@@ -3972,10 +3985,15 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   const ensureCandidateEditLink = async (profile) => {
     if (!profile?.profileId) return "";
     let token = String(profile.editToken || "").trim();
+    const needsEnable = !token || profile.editLinkEnabled === false;
     if (!token) {
       token = `${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-6)}`;
+    }
+    if (needsEnable) {
       const nextProfiles = (store.profiles || []).map((p) =>
-        p.profileId === profile.profileId ? { ...p, editToken: token } : p
+        p.profileId === profile.profileId
+          ? { ...p, editToken: token, editLinkEnabled: true, editLinkUpdatedAt: new Date().toISOString() }
+          : p
       );
       await persistStore({ ...store, profiles: nextProfiles });
     }
@@ -3984,6 +4002,37 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         ? window.location.origin
         : "https://mmp-cwc.com";
     return `${baseOrigin}/#/matrimony?edit=${encodeURIComponent(profile.profileId)}&token=${encodeURIComponent(token)}`;
+  };
+
+  const handleToggleCandidateEditLink = async (profile, nextEnabled) => {
+    if (!profile?.profileId) return;
+    let token = String(profile.editToken || "").trim();
+    if (nextEnabled && !token) {
+      token = `${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-6)}`;
+    }
+    const nowIso = new Date().toISOString();
+    const nextProfiles = (store.profiles || []).map((p) =>
+      p.profileId === profile.profileId
+        ? {
+            ...p,
+            editToken: token || p.editToken || "",
+            editLinkEnabled: Boolean(nextEnabled),
+            editLinkUpdatedAt: nowIso
+          }
+        : p
+    );
+    await persistStore({ ...store, profiles: nextProfiles });
+    setAdminActionPopupProfile((prev) =>
+      prev && prev.profileId === profile.profileId
+        ? { ...prev, editToken: token || prev.editToken || "", editLinkEnabled: Boolean(nextEnabled), editLinkUpdatedAt: nowIso }
+        : prev
+    );
+    setAdminEditSavedMsg(
+      nextEnabled
+        ? `🔓 Edit Link OPENED for ${profile.profileId} (${profile.fullName}) — candidate can now edit their biodata.`
+        : `🔒 Edit Link CLOSED for ${profile.profileId} (${profile.fullName}) — candidate can no longer edit via link.`
+    );
+    setTimeout(() => setAdminEditSavedMsg(""), 5000);
   };
 
   const handleCopyCandidateEditLink = async (profile) => {
@@ -4033,7 +4082,16 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         (p) => String(p.profileId || "").trim().toUpperCase() === editId.toUpperCase()
       );
       if (matched && matched.editToken && String(matched.editToken).trim() === token) {
-        handleStartEditProfile(matched, { allowSelfEdit: true });
+        if (matched.editLinkEnabled === false) {
+          setActiveTab("register");
+          setSelfEditError(
+            lang === "gu"
+              ? "🔒 આ બાયોડેટા એડિટ લિંક એડમિન દ્વારા બંધ કરવામાં આવી છે. જો તમારે ફેરફાર કરવા હોય તો કૃપા કરીને એડમિનનો સંપર્ક કરો."
+              : "🔒 This biodata edit link has been closed by the Matrimony Admin. Please contact the Admin to reopen it if you need to make changes."
+          );
+        } else {
+          handleStartEditProfile(matched, { allowSelfEdit: true });
+        }
       } else {
         setActiveTab("register");
         setSelfEditError(
@@ -7832,7 +7890,31 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             return (
                               <tr key={p.profileId}>
                                 <td style={{ textAlign: "center", fontWeight: 700, color: "#64748B" }}>{rowIdx + 1}</td>
-                                <td style={{ fontWeight: 700, color: "#0D4B5E" }}>{p.profileId}</td>
+                                <td style={{ fontWeight: 700, color: "#0D4B5E" }}>
+                                <div>{p.profileId}</div>
+                                {isAdmin && p.editToken && (
+                                  <div
+                                    style={{
+                                      display: "inline-block",
+                                      marginTop: 3,
+                                      padding: "1px 6px",
+                                      borderRadius: 999,
+                                      fontSize: "0.66rem",
+                                      fontWeight: 700,
+                                      background: p.editLinkEnabled === false ? "#FEE2E2" : "#DCFCE7",
+                                      color: p.editLinkEnabled === false ? "#991B1B" : "#166534",
+                                      border: p.editLinkEnabled === false ? "1px solid #FECACA" : "1px solid #86EFAC"
+                                    }}
+                                    title={
+                                      p.editLinkEnabled === false
+                                        ? "Candidate Edit Link is CLOSED (click ⋮ Action menu to reopen)"
+                                        : "Candidate Edit Link is OPEN (click ⋮ Action menu to close)"
+                                    }
+                                  >
+                                    {p.editLinkEnabled === false ? "🔒 Edit Closed" : "🔓 Edit Open"}
+                                  </div>
+                                )}
+                              </td>
                                 <td>
                                   <span className={`mat-badge ${p.gender === "Male" ? "male" : "female"}`}>
                                     {p.gender === "Male" ? `♂ ${t.maleShort}` : `♀ ${t.femaleShort}`}
@@ -10880,7 +10962,31 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   </div>
                                 )}
                               </td>
-                              <td style={{ fontWeight: 700, color: "#0D4B5E" }}>{p.profileId}</td>
+                              <td style={{ fontWeight: 700, color: "#0D4B5E" }}>
+                                <div>{p.profileId}</div>
+                                {isAdmin && p.editToken && (
+                                  <div
+                                    style={{
+                                      display: "inline-block",
+                                      marginTop: 3,
+                                      padding: "1px 6px",
+                                      borderRadius: 999,
+                                      fontSize: "0.66rem",
+                                      fontWeight: 700,
+                                      background: p.editLinkEnabled === false ? "#FEE2E2" : "#DCFCE7",
+                                      color: p.editLinkEnabled === false ? "#991B1B" : "#166534",
+                                      border: p.editLinkEnabled === false ? "1px solid #FECACA" : "1px solid #86EFAC"
+                                    }}
+                                    title={
+                                      p.editLinkEnabled === false
+                                        ? "Candidate Edit Link is CLOSED (click ⋮ Action menu to reopen)"
+                                        : "Candidate Edit Link is OPEN (click ⋮ Action menu to close)"
+                                    }
+                                  >
+                                    {p.editLinkEnabled === false ? "🔒 Edit Closed" : "🔓 Edit Open"}
+                                  </div>
+                                )}
+                              </td>
                               <td style={{ fontWeight: 700 }}>{p.fullName}</td>
                               <td>{p.surname}</td>
                               <td>
@@ -11135,6 +11241,35 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           >
                             💬 WA Edit Link
                           </button>
+                          {ap.editToken && ap.editLinkEnabled !== false ? (
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-outline mat-btn-sm"
+                              style={{ borderColor: "#DC2626", color: "#B91C1C", background: "#FEF2F2", fontWeight: 700 }}
+                              disabled={saving}
+                              onClick={async () => {
+                                await handleToggleCandidateEditLink(ap, false);
+                                closePopup();
+                              }}
+                              title="Close this candidate's edit link so they can no longer edit their biodata"
+                            >
+                              🔒 Close Edit Link
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-outline mat-btn-sm"
+                              style={{ borderColor: "#059669", color: "#047857", background: "#ECFDF5", fontWeight: 700 }}
+                              disabled={saving}
+                              onClick={async () => {
+                                await handleToggleCandidateEditLink(ap, true);
+                                closePopup();
+                              }}
+                              title="Open / enable this candidate's edit link so they can update their biodata"
+                            >
+                              🔓 Open Edit Link
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="mat-btn mat-btn-teal mat-btn-sm"
@@ -12517,7 +12652,31 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           <tbody>
                             {portalEngagedList.map((p) => (
                               <tr key={p.profileId}>
-                                <td style={{ fontWeight: 700, color: "#0D4B5E" }}>{p.profileId}</td>
+                                <td style={{ fontWeight: 700, color: "#0D4B5E" }}>
+                                <div>{p.profileId}</div>
+                                {isAdmin && p.editToken && (
+                                  <div
+                                    style={{
+                                      display: "inline-block",
+                                      marginTop: 3,
+                                      padding: "1px 6px",
+                                      borderRadius: 999,
+                                      fontSize: "0.66rem",
+                                      fontWeight: 700,
+                                      background: p.editLinkEnabled === false ? "#FEE2E2" : "#DCFCE7",
+                                      color: p.editLinkEnabled === false ? "#991B1B" : "#166534",
+                                      border: p.editLinkEnabled === false ? "1px solid #FECACA" : "1px solid #86EFAC"
+                                    }}
+                                    title={
+                                      p.editLinkEnabled === false
+                                        ? "Candidate Edit Link is CLOSED (click ⋮ Action menu to reopen)"
+                                        : "Candidate Edit Link is OPEN (click ⋮ Action menu to close)"
+                                    }
+                                  >
+                                    {p.editLinkEnabled === false ? "🔒 Edit Closed" : "🔓 Edit Open"}
+                                  </div>
+                                )}
+                              </td>
                                 <td style={{ fontWeight: 700 }}>
                                   {p.fullName}
                                   <div style={{ fontSize: "0.74rem", color: "#64748B", fontWeight: 500 }}>
@@ -12598,7 +12757,31 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           <tbody>
                             {outsideEngagedList.map((p) => (
                               <tr key={p.profileId}>
-                                <td style={{ fontWeight: 700, color: "#0D4B5E" }}>{p.profileId}</td>
+                                <td style={{ fontWeight: 700, color: "#0D4B5E" }}>
+                                <div>{p.profileId}</div>
+                                {isAdmin && p.editToken && (
+                                  <div
+                                    style={{
+                                      display: "inline-block",
+                                      marginTop: 3,
+                                      padding: "1px 6px",
+                                      borderRadius: 999,
+                                      fontSize: "0.66rem",
+                                      fontWeight: 700,
+                                      background: p.editLinkEnabled === false ? "#FEE2E2" : "#DCFCE7",
+                                      color: p.editLinkEnabled === false ? "#991B1B" : "#166534",
+                                      border: p.editLinkEnabled === false ? "1px solid #FECACA" : "1px solid #86EFAC"
+                                    }}
+                                    title={
+                                      p.editLinkEnabled === false
+                                        ? "Candidate Edit Link is CLOSED (click ⋮ Action menu to reopen)"
+                                        : "Candidate Edit Link is OPEN (click ⋮ Action menu to close)"
+                                    }
+                                  >
+                                    {p.editLinkEnabled === false ? "🔒 Edit Closed" : "🔓 Edit Open"}
+                                  </div>
+                                )}
+                              </td>
                                 <td style={{ fontWeight: 700 }}>
                                   {p.fullName}
                                   <div style={{ fontSize: "0.74rem", color: "#64748B", fontWeight: 500 }}>
