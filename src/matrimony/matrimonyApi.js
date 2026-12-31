@@ -1965,6 +1965,46 @@ const combineEnGu = (enVal, guVal) => {
   return e || g || "-";
 };
 
+const isTitleCustomDesc = (desc) => {
+  const lbl = String(desc?.labelEn || "").trim().toLowerCase();
+  const key = String(desc?.key || "").trim().toLowerCase();
+  return lbl === "title" || lbl === "salutation" || lbl === "prefix" || key === "title" || key === "salutation";
+};
+
+const TITLE_GU_MAP = {
+  "mr.": "શ્રી",
+  mr: "શ્રી",
+  "ms.": "કુ.",
+  ms: "કુ.",
+  miss: "કુ.",
+  "miss.": "કુ.",
+  "mrs.": "શ્રીમતી",
+  mrs: "શ્રીમતી",
+  "dr.": "ડૉ.",
+  dr: "ડૉ.",
+  shri: "શ્રી",
+  "smt.": "શ્રીમતી",
+  smt: "શ્રીમતી",
+  "kum.": "કુ.",
+  kum: "કુ."
+};
+
+const extractTitlePrefix = (p, expanded = []) => {
+  const titleDesc = expanded.find((d) => isTitleCustomDesc(d));
+  const rawTitle = titleDesc ? String(p?.customFields?.[titleDesc.key] || "").trim() : "";
+  const cleanEn = rawTitle && rawTitle !== "-" && !/^n\/?a$/i.test(rawTitle) ? rawTitle : "";
+  const cleanGu = cleanEn ? TITLE_GU_MAP[cleanEn.toLowerCase()] || cleanEn : "";
+  return { titleDesc, titleEn: cleanEn, titleGu: cleanGu };
+};
+
+const applyTitlePrefix = (name, prefix) => {
+  const n = String(name || "").trim();
+  const pre = String(prefix || "").trim();
+  if (!n || !pre) return n;
+  if (n.toLowerCase().startsWith(pre.toLowerCase())) return n;
+  return `${pre} ${n}`;
+};
+
 const buildBilingualProfileRows = (p, customFields = [], supportTables = [], masterTables = {}) => {
   const age = calculateAge(p.dob) ?? "-";
   const expanded = expandCustomFieldDescriptors(customFields, supportTables, masterTables);
@@ -2005,9 +2045,12 @@ const buildBilingualProfileRows = (p, customFields = [], supportTables = [], mas
   const showFather = isExportFieldActive("fatherName") || (isExportFieldActive("fullName") && isMeaningfulExportVal(p.middleName || p.fatherName));
   const showMother = isExportFieldActive("motherName") || (isExportFieldActive("fullName") && isMeaningfulExportVal(p.motherFirstName || p.motherName));
   const nriSuffix = isExportFieldActive("isNri") && p.isNri ? " (NRI)" : "";
+  const { titleEn, titleGu } = extractTitlePrefix(p, expanded);
+  const titledNameEn = applyTitlePrefix(p.fullName, titleEn);
+  const titledNameGu = guF.fullName ? applyTitlePrefix(guF.fullName, titleGu) : "";
 
   const rows = [
-    ...(isExportFieldActive("fullName") ? [["Full Name / પૂરું નામ", combineEnGu(p.fullName, guF.fullName)]] : []),
+    ...(isExportFieldActive("fullName") ? [["Full Name / પૂરું નામ", combineEnGu(titledNameEn, titledNameGu)]] : []),
     ...(isExportFieldActive("surname") || isExportFieldActive("fullName") ? [["Surname / અટક", combineEnGu(p.surname, surnameGu)]] : []),
     ...(isExportFieldActive("gender") ? [["Gender / લિંગ", combineEnGu(p.gender, genderGu)]] : []),
     ...(isExportFieldActive("dob") && p.dob ? [["DOB & Age / જન્મ તારીખ અને ઉંમર", `${p.dob} (${age} Yrs / ${age} વર્ષ)`]] : []),
@@ -2042,7 +2085,7 @@ const buildBilingualProfileRows = (p, customFields = [], supportTables = [], mas
       : []),
     ...(isExportFieldActive("email") && p.email ? [["Email / ઈમેલ", p.email]] : []),
     ...expanded
-      .filter((desc) => isExportFieldActive(desc.key))
+      .filter((desc) => isExportFieldActive(desc.key) && !isTitleCustomDesc(desc))
       .map((desc) => {
         const val = p.customFields?.[desc.key];
         const display = Array.isArray(val)
@@ -2109,9 +2152,12 @@ const buildBilingualBiodataSections = (p, customFields = [], supportTables = [],
   const showFather = isExportFieldActive("fatherName") || (isExportFieldActive("fullName") && isMeaningfulExportVal(p.middleName || p.fatherName));
   const showMother = isExportFieldActive("motherName") || (isExportFieldActive("fullName") && isMeaningfulExportVal(p.motherFirstName || p.motherName));
   const nriSuffix = isExportFieldActive("isNri") && p.isNri ? " (NRI)" : "";
+  const { titleEn, titleGu } = extractTitlePrefix(p, expanded);
+  const titledNameEn = applyTitlePrefix(p.fullName, titleEn);
+  const titledNameGu = guF.fullName ? applyTitlePrefix(guF.fullName, titleGu) : "";
 
   const customRows = expanded
-    .filter((desc) => isExportFieldActive(desc.key))
+    .filter((desc) => isExportFieldActive(desc.key) && !isTitleCustomDesc(desc))
     .map((desc) => {
       const val = p.customFields?.[desc.key];
       const display = Array.isArray(val)
@@ -2131,7 +2177,7 @@ const buildBilingualBiodataSections = (p, customFields = [], supportTables = [],
     });
 
   const personalRows = filterValid([
-    ...(isExportFieldActive("fullName") ? [["પૂરું નામ (Full Name)", combineEnGu(p.fullName, guF.fullName)]] : []),
+    ...(isExportFieldActive("fullName") ? [["પૂરું નામ (Full Name)", combineEnGu(titledNameEn, titledNameGu)]] : []),
     ...(isExportFieldActive("surname") || isExportFieldActive("fullName") ? [["અટક (Surname)", combineEnGu(p.surname, surnameGu)]] : []),
     ...(isExportFieldActive("gender") ? [["લિંગ (Gender)", combineEnGu(p.gender, genderGu)]] : []),
     ...(isExportFieldActive("dob") && p.dob ? [["જન્મ તારીખ (DOB & Age)", `${p.dob}  (${age} Yrs / ${age} વર્ષ)`]] : []),
@@ -2296,6 +2342,14 @@ const renderBilingualBiodataCanvases = async (
   const PAD = 54;
   const FONT_FAMILY = "'Noto Sans Gujarati', 'Shruti', 'Nirmala UI', 'Segoe UI', Arial, sans-serif";
   const sections = buildBilingualBiodataSections(p, customFields, supportTables, masterTables);
+  const _expandedForHeader = expandCustomFieldDescriptors(customFields, supportTables, masterTables);
+  const { titleEn: _hdrTitleEn, titleGu: _hdrTitleGu } = extractTitlePrefix(p, _expandedForHeader);
+  const resolvedSubLine2 =
+    subLine2 && _hdrTitleEn && p.fullName && subLine2.includes(p.fullName)
+      ? `${applyTitlePrefix(p.fullName, _hdrTitleEn)}${
+          p.guFields?.fullName ? `  |  ${applyTitlePrefix(p.guFields.fullName, _hdrTitleGu)}` : ""
+        }`
+      : subLine2;
   const photoImg = p.photo ? await loadImageSafeForCanvas(p.photo) : null;
 
   const createPageCanvas = (pageNum) => {
@@ -2343,7 +2397,7 @@ const renderBilingualBiodataCanvases = async (
       if (subLine1) ctx.fillText(subLine1, PAD, 134);
       ctx.fillStyle = "#FFFFFF";
       ctx.font = `700 24px ${FONT_FAMILY}`;
-      if (subLine2) ctx.fillText(subLine2, PAD, 168);
+      if (resolvedSubLine2) ctx.fillText(resolvedSubLine2, PAD, 168);
     }
 
     // Optional custom office/contact footer strip (configured in Reports & Settings)
