@@ -2229,7 +2229,9 @@ const renderBilingualBiodataCanvases = async (
     subLine2 = "",
     customFields = [],
     supportTables = [],
-    masterTables = {}
+    masterTables = {},
+    pdfFooterEnabled,
+    pdfFooterText
   } = {}
 ) => {
   const W = 1240;
@@ -2289,11 +2291,11 @@ const renderBilingualBiodataCanvases = async (
 
     // Optional custom office/contact footer strip (configured in Reports & Settings)
     const customFooterEnabled =
-      options.pdfFooterEnabled !== undefined
-        ? Boolean(options.pdfFooterEnabled)
+      pdfFooterEnabled !== undefined
+        ? Boolean(pdfFooterEnabled)
         : _activePdfFooterSettings.pdfFooterEnabled !== false;
     const customFooterText = String(
-      options.pdfFooterText !== undefined ? options.pdfFooterText : _activePdfFooterSettings.pdfFooterText || ""
+      pdfFooterText !== undefined ? pdfFooterText : _activePdfFooterSettings.pdfFooterText || ""
     ).trim();
     const showCustomFooter = customFooterEnabled && Boolean(customFooterText);
 
