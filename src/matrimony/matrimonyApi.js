@@ -110,7 +110,25 @@ export const DEFAULT_MATRIMONY_SETTINGS = {
   feeAmount: 500,
   upiId: "",
   paymentNote: "Pay via UPI and enter the 12-digit UTR / Transaction ID below.",
-  paymentNoteGu: "UPI દ્વારા ફી ભરીને નીચે ૧૨-અંકનો UTR / ટ્રાન્ઝેક્શન નંબર દાખલ કરો."
+  paymentNoteGu: "UPI દ્વારા ફી ભરીને નીચે ૧૨-અંકનો UTR / ટ્રાન્ઝેક્શન નંબર દાખલ કરો.",
+  pdfFooterEnabled: true,
+  pdfFooterText: "Office: C/o. B - 4, Sant Veer Meghmaya Marg, Tulsiwadi, Mahalaxmi, Mumbai - 400034 • Mob. 97692 13507 • E-mail: mmpcwc13507@gmail.com"
+};
+
+let _activePdfFooterSettings = {
+  pdfFooterEnabled: DEFAULT_MATRIMONY_SETTINGS.pdfFooterEnabled,
+  pdfFooterText: DEFAULT_MATRIMONY_SETTINGS.pdfFooterText
+};
+
+export const setActivePdfFooterSettings = (settings = {}) => {
+  if (!settings || typeof settings !== "object") return;
+  _activePdfFooterSettings = {
+    pdfFooterEnabled: settings.pdfFooterEnabled !== false,
+    pdfFooterText:
+      typeof settings.pdfFooterText === "string"
+        ? settings.pdfFooterText
+        : DEFAULT_MATRIMONY_SETTINGS.pdfFooterText
+  };
 };
 
 export const DEFAULT_MASTER_DATA = {
@@ -2269,9 +2287,56 @@ const renderBilingualBiodataCanvases = async (
       if (subLine2) ctx.fillText(subLine2, PAD, 168);
     }
 
+    // Optional custom office/contact footer strip (configured in Reports & Settings)
+    const customFooterEnabled =
+      options.pdfFooterEnabled !== undefined
+        ? Boolean(options.pdfFooterEnabled)
+        : _activePdfFooterSettings.pdfFooterEnabled !== false;
+    const customFooterText = String(
+      options.pdfFooterText !== undefined ? options.pdfFooterText : _activePdfFooterSettings.pdfFooterText || ""
+    ).trim();
+    const showCustomFooter = customFooterEnabled && Boolean(customFooterText);
+
+    if (showCustomFooter) {
+      const stripX = PAD;
+      const stripW = W - PAD * 2;
+      const stripH = 44;
+      const stripY = H - 102;
+
+      // Subtle bordered footer strip (matches official office letterhead style)
+      ctx.fillStyle = "#F8FAFC";
+      ctx.fillRect(stripX, stripY, stripW, stripH);
+      ctx.fillStyle = "#4338CA";
+      ctx.fillRect(stripX, stripY, stripW, 1.5);
+      ctx.fillRect(stripX, stripY + stripH - 2.5, stripW, 2.5);
+
+      // Auto-fit font size so single-line office footer fits cleanly; wrap to 2 lines if very long
+      let fSize = 18;
+      ctx.font = `700 ${fSize}px ${FONT_FAMILY}`;
+      while (fSize > 13 && ctx.measureText(customFooterText).width > stripW - 24) {
+        fSize -= 1;
+        ctx.font = `700 ${fSize}px ${FONT_FAMILY}`;
+      }
+      ctx.fillStyle = "#312E81";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      if (ctx.measureText(customFooterText).width <= stripW - 20) {
+        ctx.fillText(customFooterText, W / 2, stripY + stripH / 2);
+      } else {
+        const lines = wrapCanvasText(ctx, customFooterText, stripW - 24).slice(0, 2);
+        const lineH = fSize + 4;
+        const baseY = stripY + stripH / 2 - ((lines.length - 1) * lineH) / 2;
+        lines.forEach((ln, idx) => {
+          ctx.fillText(ln, W / 2, baseY + idx * lineH);
+        });
+      }
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+    }
+
     // Footer bar (kept same + clickable website link on right)
     const portalUrl = getMatrimonyPortalUrl();
-    const footerY = H - 58;
+    const footerY = showCustomFooter ? H - 48 : H - 58;
     ctx.fillStyle = "#334155";
     ctx.font = `600 17px ${FONT_FAMILY}`;
     ctx.fillText(
@@ -2291,13 +2356,13 @@ const renderBilingualBiodataCanvases = async (
 
     const footerLinkRect = { x: linkX - 4, y: footerY - 4, w: linkW + 8, h: 30, url: portalUrl };
 
-    return { canvas, ctx, startY: 26 + headerH + 28, footerLinkRect };
+    return { canvas, ctx, startY: 26 + headerH + 28, footerLinkRect, hasCustomFooter: showCustomFooter };
   };
 
   let pageNum = 1;
-  let { canvas, ctx, startY, footerLinkRect } = createPageCanvas(pageNum);
+  let { canvas, ctx, startY, footerLinkRect, hasCustomFooter } = createPageCanvas(pageNum);
   let y = startY;
-  const bottomLimit = H - 84;
+  const bottomLimit = hasCustomFooter ? H - 122 : H - 84;
 
   // Draw prominent portrait photo on Page 1 top-right (matching traditional biodata format)
   const photoW = 290;

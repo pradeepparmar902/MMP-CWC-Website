@@ -23,6 +23,7 @@ import {
   exportMasterExcel,
   exportProfilesJson,
   exportSingleBiodataPdf,
+  setActivePdfFooterSettings,
   exportSurnameSummaryExcel,
   findDuplicateProfileByNameCombo,
   generateNextProfileId,
@@ -1637,6 +1638,9 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
   // Admin Settings Draft
   const [settingsDraft, setSettingsDraft] = useState(DEFAULT_MATRIMONY_DATA.settings);
+  useEffect(() => {
+    setActivePdfFooterSettings(store?.settings || DEFAULT_MATRIMONY_DATA.settings);
+  }, [store?.settings]);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState("");
 
   // Persist language preference
@@ -13253,6 +13257,89 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                       </button>
                     </form>
                   )}
+                </div>
+
+                {/* PDF & Image Biodata Footer Card */}
+                <div className="mat-card" style={{ borderLeft: "4px solid #4338CA" }}>
+                  <h3 className="mat-card-title">
+                    <span>📄 PDF &amp; Image Biodata Footer</span>
+                    {settingsSavedMsg && (
+                      <span style={{ fontSize: "0.8rem", color: "#15803D", fontWeight: 700 }}>
+                        ✓ {settingsSavedMsg}
+                      </span>
+                    )}
+                  </h3>
+                  <p className="mat-card-sub" style={{ marginBottom: 12 }}>
+                    Customize the office address, contact number, and email shown at the bottom of every exported Biodata PDF, Proposed Match PDF, and Biodata Image.
+                  </p>
+                  <form onSubmit={handleSaveSettings}>
+                    <div className="mat-switch-row" style={{ marginBottom: 12 }}>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: "0.9rem", color: "#1E3A5F" }}>
+                          Show Custom Footer on PDF &amp; Image Biodata
+                        </div>
+                        <div style={{ fontSize: "0.78rem", color: "#64748B", marginTop: 2 }}>
+                          {settingsDraft.pdfFooterEnabled !== false
+                            ? "Enabled — your footer bar will appear at the bottom of every biodata page."
+                            : "Disabled — custom footer strip is hidden on exported PDFs and images."}
+                        </div>
+                      </div>
+                      <label className="mat-switch" title="Show or hide custom PDF footer">
+                        <input
+                          type="checkbox"
+                          checked={settingsDraft.pdfFooterEnabled !== false}
+                          onChange={(e) =>
+                            setSettingsDraft({ ...settingsDraft, pdfFooterEnabled: e.target.checked })
+                          }
+                        />
+                        <span className="mat-slider" />
+                      </label>
+                    </div>
+
+                    <div className="mat-field" style={{ marginBottom: 12 }}>
+                      <label className="mat-label">Footer Text (Office Address, Mobile, Email, etc.)</label>
+                      <textarea
+                        className="mat-textarea"
+                        rows={2}
+                        value={
+                          settingsDraft.pdfFooterText !== undefined
+                            ? settingsDraft.pdfFooterText
+                            : DEFAULT_MATRIMONY_DATA.settings.pdfFooterText
+                        }
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, pdfFooterText: e.target.value })
+                        }
+                        placeholder="e.g. Office: C/o. B - 4, Sant Veer Meghmaya Marg, Tulsiwadi, Mahalaxmi, Mumbai - 400034 • Mob. 97692 13507 • E-mail: mmpcwc13507@gmail.com"
+                      />
+                    </div>
+
+                    {settingsDraft.pdfFooterEnabled !== false && String(settingsDraft.pdfFooterText || "").trim() && (
+                      <div style={{ marginBottom: 14 }}>
+                        <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "#64748B", marginBottom: 5 }}>
+                          Live PDF Footer Preview:
+                        </div>
+                        <div
+                          style={{
+                            background: "#F8FAFC",
+                            borderTop: "1.5px solid #4338CA",
+                            borderBottom: "2.5px solid #4338CA",
+                            padding: "8px 12px",
+                            textAlign: "center",
+                            color: "#312E81",
+                            fontWeight: 700,
+                            fontSize: "0.82rem",
+                            lineHeight: 1.4
+                          }}
+                        >
+                          {settingsDraft.pdfFooterText}
+                        </div>
+                      </div>
+                    )}
+
+                    <button type="submit" className="mat-btn mat-btn-teal" disabled={saving}>
+                      💾 Save PDF Footer
+                    </button>
+                  </form>
                 </div>
 
                 {/* Database Upload, Export & Backup Card */}
