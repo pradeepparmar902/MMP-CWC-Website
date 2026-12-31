@@ -1633,6 +1633,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
 
   const [adminViewProfile, setAdminViewProfile] = useState(null);
   const [adminActionPopupProfile, setAdminActionPopupProfile] = useState(null);
+  const [editLinkTargetMobile, setEditLinkTargetMobile] = useState("");
 
   // Admin Settings Draft
   const [settingsDraft, setSettingsDraft] = useState(DEFAULT_MATRIMONY_DATA.settings);
@@ -4059,7 +4060,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     }
   };
 
-  const handleSendCandidateEditLinkWhatsApp = async (profile) => {
+  const handleSendCandidateEditLinkWhatsApp = async (profile, customMobile = "") => {
     const url = await ensureCandidateEditLink(profile);
     if (!url) return;
     const name = profile.fullName || profile.surname || profile.profileId;
@@ -4068,7 +4069,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       `Please use this private link to review & update your Matrimony Biodata on Mumbai Meghwal Panchayat (CWC):\n${url}\n\n` +
       `નમસ્તે ${name} (${profile.profileId}),\n` +
       `તમારો મેટ્રિમોની બાયોડેટા સુધારવા / અપડેટ કરવા માટે નીચેની લિંક પર ક્લિક કરો:\n${url}`;
-    const digits = String(profile.mobile || "").replace(/\D/g, "");
+    const rawTarget = String(customMobile || profile.mobile || "").trim();
+    const digits = rawTarget.replace(/\D/g, "");
     const waNum = digits.length === 10 ? `91${digits}` : digits;
     const waUrl = waNum
       ? `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`
@@ -10966,7 +10968,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                                   type="button"
                                   className="mat-btn mat-btn-teal mat-btn-sm"
                                   style={{ padding: "5px 9px", fontSize: "0.76rem", fontWeight: 700 }}
-                                  onClick={() => setAdminActionPopupProfile(p)}
+                                  onClick={() => {
+                                    setEditLinkTargetMobile(p.mobile || p.alternateMobile || "");
+                                    setAdminActionPopupProfile(p);
+                                  }}
                                   title={`Actions for ${p.profileId} (${p.fullName})`}
                                 >
                                   ⋮
@@ -11253,60 +11258,6 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           </button>
                           <button
                             type="button"
-                            className="mat-btn mat-btn-outline mat-btn-sm"
-                            style={{ borderColor: "#7C3AED", color: "#5B21B6", background: "#F5F3FF", fontWeight: 700 }}
-                            disabled={saving}
-                            onClick={async () => {
-                              await handleCopyCandidateEditLink(ap);
-                              closePopup();
-                            }}
-                            title="Generate & copy private edit link to share with this candidate"
-                          >
-                            🔗 Copy Edit Link
-                          </button>
-                          <button
-                            type="button"
-                            className="mat-btn mat-btn-success mat-btn-sm"
-                            disabled={saving}
-                            onClick={async () => {
-                              await handleSendCandidateEditLinkWhatsApp(ap);
-                              closePopup();
-                            }}
-                            title="Send private edit link directly to this candidate on WhatsApp"
-                          >
-                            💬 WA Edit Link
-                          </button>
-                          {ap.editToken && ap.editLinkEnabled !== false ? (
-                            <button
-                              type="button"
-                              className="mat-btn mat-btn-outline mat-btn-sm"
-                              style={{ borderColor: "#DC2626", color: "#B91C1C", background: "#FEF2F2", fontWeight: 700 }}
-                              disabled={saving}
-                              onClick={async () => {
-                                await handleToggleCandidateEditLink(ap, false);
-                                closePopup();
-                              }}
-                              title="Close this candidate's edit link so they can no longer edit their biodata"
-                            >
-                              🔒 Close Edit Link
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="mat-btn mat-btn-outline mat-btn-sm"
-                              style={{ borderColor: "#059669", color: "#047857", background: "#ECFDF5", fontWeight: 700 }}
-                              disabled={saving}
-                              onClick={async () => {
-                                await handleToggleCandidateEditLink(ap, true);
-                                closePopup();
-                              }}
-                              title="Open / enable this candidate's edit link so they can update their biodata"
-                            >
-                              🔓 Open Edit Link
-                            </button>
-                          )}
-                          <button
-                            type="button"
                             className="mat-btn mat-btn-teal mat-btn-sm"
                             onClick={() => {
                               exportSingleBiodataPdf(ap, activeCustomFields, activeSupportTables, activeMasterTables);
@@ -11394,6 +11345,136 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                           >
                             🗑️ {t.delete}
                           </button>
+                        </div>
+
+                        {/* Dedicated Candidate Edit Link Box: Share to given mobile number & Open/Close toggle */}
+                        <div
+                          style={{
+                            marginTop: 14,
+                            padding: "10px 12px",
+                            borderRadius: 10,
+                            background: "#F5F3FF",
+                            border: "1.5px solid #DDD6FE"
+                          }}
+                        >
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+                            <div style={{ fontWeight: 800, fontSize: "0.8rem", color: "#5B21B6", display: "flex", alignItems: "center", gap: 6 }}>
+                              <span>🔗 Candidate Edit Link</span>
+                              {ap.editToken && (
+                                <span
+                                  style={{
+                                    padding: "1px 7px",
+                                    borderRadius: 999,
+                                    fontSize: "0.68rem",
+                                    fontWeight: 700,
+                                    background: ap.editLinkEnabled === false ? "#FEE2E2" : "#DCFCE7",
+                                    color: ap.editLinkEnabled === false ? "#991B1B" : "#166534",
+                                    border: ap.editLinkEnabled === false ? "1px solid #FECACA" : "1px solid #86EFAC"
+                                  }}
+                                >
+                                  {ap.editLinkEnabled === false ? "🔒 Closed" : "🔓 Open"}
+                                </span>
+                              )}
+                            </div>
+                            {ap.editToken && ap.editLinkEnabled !== false ? (
+                              <button
+                                type="button"
+                                className="mat-btn mat-btn-outline mat-btn-sm"
+                                style={{ borderColor: "#DC2626", color: "#B91C1C", background: "#FEF2F2", fontWeight: 700, padding: "3px 9px", fontSize: "0.74rem" }}
+                                disabled={saving}
+                                onClick={() => handleToggleCandidateEditLink(ap, false)}
+                              >
+                                🔒 Close Edit Link
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="mat-btn mat-btn-outline mat-btn-sm"
+                                style={{ borderColor: "#059669", color: "#047857", background: "#ECFDF5", fontWeight: 700, padding: "3px 9px", fontSize: "0.74rem" }}
+                                disabled={saving}
+                                onClick={() => handleToggleCandidateEditLink(ap, true)}
+                              >
+                                🔓 Open Edit Link
+                              </button>
+                            )}
+                          </div>
+
+                          {(ap.mobile || ap.alternateMobile) && (
+                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 7 }}>
+                              {ap.mobile && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditLinkTargetMobile(ap.mobile)}
+                                  style={{
+                                    padding: "2px 8px",
+                                    borderRadius: 999,
+                                    fontSize: "0.72rem",
+                                    fontWeight: 700,
+                                    cursor: "pointer",
+                                    border: editLinkTargetMobile === ap.mobile ? "1.5px solid #5B21B6" : "1px solid #CBD5E1",
+                                    background: editLinkTargetMobile === ap.mobile ? "#EDE9FE" : "#FFFFFF",
+                                    color: "#334155"
+                                  }}
+                                >
+                                  📞 Primary: {ap.mobile}
+                                </button>
+                              )}
+                              {ap.alternateMobile && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditLinkTargetMobile(ap.alternateMobile)}
+                                  style={{
+                                    padding: "2px 8px",
+                                    borderRadius: 999,
+                                    fontSize: "0.72rem",
+                                    fontWeight: 700,
+                                    cursor: "pointer",
+                                    border: editLinkTargetMobile === ap.alternateMobile ? "1.5px solid #5B21B6" : "1px solid #CBD5E1",
+                                    background: editLinkTargetMobile === ap.alternateMobile ? "#EDE9FE" : "#FFFFFF",
+                                    color: "#334155"
+                                  }}
+                                >
+                                  📱 {ap.alternateMobileRelation || "Alt"}: {ap.alternateMobile}
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                            <input
+                              type="tel"
+                              className="mat-input"
+                              style={{ flex: 1, minWidth: 150, padding: "6px 10px", fontSize: "0.82rem", background: "#FFFFFF" }}
+                              value={editLinkTargetMobile}
+                              onChange={(e) => setEditLinkTargetMobile(e.target.value)}
+                              placeholder="Enter mobile number to share link..."
+                            />
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-success mat-btn-sm"
+                              disabled={saving || !String(editLinkTargetMobile || "").replace(/\D/g, "")}
+                              onClick={async () => {
+                                await handleSendCandidateEditLinkWhatsApp(ap, editLinkTargetMobile);
+                                closePopup();
+                              }}
+                              title="Send private edit link to the entered mobile number on WhatsApp"
+                            >
+                              💬 Share on WA
+                            </button>
+                            <button
+                              type="button"
+                              className="mat-btn mat-btn-outline mat-btn-sm"
+                              style={{ borderColor: "#7C3AED", color: "#5B21B6", background: "#FFFFFF", fontWeight: 700 }}
+                              disabled={saving}
+                              onClick={async () => {
+                                await handleCopyCandidateEditLink(ap);
+                                closePopup();
+                              }}
+                              title="Copy private edit link"
+                            >
+                              🔗 Copy Link
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
