@@ -2297,11 +2297,34 @@ const renderBilingualBiodataCanvases = async (
     ).trim();
     const showCustomFooter = customFooterEnabled && Boolean(customFooterText);
 
+    let customFooterHeight = 0;
     if (showCustomFooter) {
       const stripX = PAD;
       const stripW = W - PAD * 2;
-      const stripH = 44;
-      const stripY = H - 102;
+      const rawParagraphs = customFooterText
+        .split(/\r?\n/)
+        .map((ln) => ln.trim())
+        .filter(Boolean);
+
+      // Auto-fit font size so each paragraph ideally stays on 1 clean line, then wrap any extra-long line
+      const longestPara = rawParagraphs.reduce((a, b) => (b.length > a.length ? b : a), "");
+      let fSize = rawParagraphs.length > 2 ? 16 : 17;
+      ctx.font = `700 ${fSize}px ${FONT_FAMILY}`;
+      while (fSize > 13 && ctx.measureText(longestPara).width > stripW - 24) {
+        fSize -= 1;
+        ctx.font = `700 ${fSize}px ${FONT_FAMILY}`;
+      }
+
+      const renderedLines = [];
+      for (const para of rawParagraphs) {
+        const wrapped = wrapCanvasText(ctx, para, stripW - 24);
+        renderedLines.push(...wrapped);
+      }
+      const finalLines = renderedLines.slice(0, 5);
+      const lineH = fSize + 7;
+      const stripH = Math.max(44, finalLines.length * lineH + 18);
+      const stripY = H - 58 - stripH;
+      customFooterHeight = stripH;
 
       // Subtle bordered footer strip (matches official office letterhead style)
       ctx.fillStyle = "#F8FAFC";
@@ -2310,33 +2333,21 @@ const renderBilingualBiodataCanvases = async (
       ctx.fillRect(stripX, stripY, stripW, 1.5);
       ctx.fillRect(stripX, stripY + stripH - 2.5, stripW, 2.5);
 
-      // Auto-fit font size so single-line office footer fits cleanly; wrap to 2 lines if very long
-      let fSize = 18;
-      ctx.font = `700 ${fSize}px ${FONT_FAMILY}`;
-      while (fSize > 13 && ctx.measureText(customFooterText).width > stripW - 24) {
-        fSize -= 1;
-        ctx.font = `700 ${fSize}px ${FONT_FAMILY}`;
-      }
       ctx.fillStyle = "#312E81";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      if (ctx.measureText(customFooterText).width <= stripW - 20) {
-        ctx.fillText(customFooterText, W / 2, stripY + stripH / 2);
-      } else {
-        const lines = wrapCanvasText(ctx, customFooterText, stripW - 24).slice(0, 2);
-        const lineH = fSize + 4;
-        const baseY = stripY + stripH / 2 - ((lines.length - 1) * lineH) / 2;
-        lines.forEach((ln, idx) => {
-          ctx.fillText(ln, W / 2, baseY + idx * lineH);
-        });
-      }
+      const totalTextH = (finalLines.length - 1) * lineH;
+      const firstLineY = stripY + stripH / 2 - totalTextH / 2;
+      finalLines.forEach((ln, idx) => {
+        ctx.fillText(ln, W / 2, firstLineY + idx * lineH);
+      });
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
     }
 
     // Footer bar (kept same + clickable website link on right)
     const portalUrl = getMatrimonyPortalUrl();
-    const footerY = showCustomFooter ? H - 48 : H - 58;
+    const footerY = showCustomFooter ? H - 46 : H - 58;
     ctx.fillStyle = "#334155";
     ctx.font = `600 17px ${FONT_FAMILY}`;
     ctx.fillText(
@@ -2356,13 +2367,13 @@ const renderBilingualBiodataCanvases = async (
 
     const footerLinkRect = { x: linkX - 4, y: footerY - 4, w: linkW + 8, h: 30, url: portalUrl };
 
-    return { canvas, ctx, startY: 26 + headerH + 28, footerLinkRect, hasCustomFooter: showCustomFooter };
+    return { canvas, ctx, startY: 26 + headerH + 28, footerLinkRect, customFooterHeight };
   };
 
   let pageNum = 1;
-  let { canvas, ctx, startY, footerLinkRect, hasCustomFooter } = createPageCanvas(pageNum);
+  let { canvas, ctx, startY, footerLinkRect, customFooterHeight } = createPageCanvas(pageNum);
   let y = startY;
-  const bottomLimit = hasCustomFooter ? H - 122 : H - 84;
+  const bottomLimit = customFooterHeight > 0 ? H - 76 - customFooterHeight : H - 84;
 
   // Draw prominent portrait photo on Page 1 top-right (matching traditional biodata format)
   const photoW = 290;

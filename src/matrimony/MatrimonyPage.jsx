@@ -13297,10 +13297,10 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     </div>
 
                     <div className="mat-field" style={{ marginBottom: 12 }}>
-                      <label className="mat-label">Footer Text (Office Address, Mobile, Email, etc.)</label>
+                      <label className="mat-label">Footer Text (Multi-line supported — press Enter for each new line)</label>
                       <textarea
                         className="mat-textarea"
-                        rows={2}
+                        rows={4}
                         value={
                           settingsDraft.pdfFooterText !== undefined
                             ? settingsDraft.pdfFooterText
@@ -13309,7 +13309,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                         onChange={(e) =>
                           setSettingsDraft({ ...settingsDraft, pdfFooterText: e.target.value })
                         }
-                        placeholder="e.g. Office: C/o. B - 4, Sant Veer Meghmaya Marg, Tulsiwadi, Mahalaxmi, Mumbai - 400034 • Mob. 97692 13507 • E-mail: mmpcwc13507@gmail.com"
+                        placeholder={"Line 1: For More Information & Status Contact: J.K. Maru - 98336 45623\nLine 2: Office: C/o. B - 4, Sant Veer Meghmaya Marg, Tulsiwadi, Mahalaxmi, Mumbai - 400034 • Mob. 97692 13507 • E-mail: mmpcwc13507@gmail.com"}
                       />
                     </div>
 
@@ -13328,10 +13328,15 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                             color: "#312E81",
                             fontWeight: 700,
                             fontSize: "0.82rem",
-                            lineHeight: 1.4
+                            lineHeight: 1.55,
+                            whiteSpace: "pre-line"
                           }}
                         >
-                          {settingsDraft.pdfFooterText}
+                          {String(settingsDraft.pdfFooterText || "")
+                            .split(/\r?\n/)
+                            .map((ln) => ln.trim())
+                            .filter(Boolean)
+                            .join("\n")}
                         </div>
                       </div>
                     )}
