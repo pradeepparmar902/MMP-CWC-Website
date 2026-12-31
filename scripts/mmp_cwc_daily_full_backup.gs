@@ -55,6 +55,7 @@ function runDailyFullBackup() {
   var matrimonyStandaloneBlob = null;
   var registrationsJsonBlob = null;
   var registrationsCsvBlob = null;
+  var includeEventRegistrations = true;
 
   // ── 1. Collect ALL Google Drive Database_Collections JSON files ──
   var files = dbFolder.getFiles();
@@ -75,6 +76,9 @@ function runDailyFullBackup() {
         if (parsedMat && parsedMat.settings && parsedMat.settings.dailyFullBackupEnabled === false) {
           Logger.log("⏸️ Daily Full Backup is turned OFF in Admin Settings — skipping tonight's backup.");
           return;
+        }
+        if (parsedMat && parsedMat.settings && parsedMat.settings.dailyEventRegBackupEnabled === false) {
+          includeEventRegistrations = false;
         }
         if (parsedMat && Array.isArray(parsedMat.profiles)) {
           extraNote = parsedMat.profiles.length + " profile(s) • " + sizeKb + " KB";
@@ -116,6 +120,10 @@ function runDailyFullBackup() {
 
   for (var i = 0; i < paginatedCollections.length; i++) {
     var col = paginatedCollections[i];
+    if (col.key === "registrations" && !includeEventRegistrations) {
+      summaryRows.push(["Hostinger • " + col.label, "⏸️ Paused in Admin Settings"]);
+      continue;
+    }
     try {
       var fetched = _fetchAllPaginatedHostingerDocs(col.key);
       var docs = fetched.documents || [];

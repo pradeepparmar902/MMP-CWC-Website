@@ -117,6 +117,7 @@ export const DEFAULT_MATRIMONY_SETTINGS = {
   autoEmailBackupEnabled: true,
   autoEmailBackupOnEdit: true,
   dailyFullBackupEnabled: true,
+  dailyEventRegBackupEnabled: true,
   autoEmailBackupTo: "mmpcwc13507@gmail.com"
 };
 
