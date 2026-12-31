@@ -131,6 +131,14 @@ export const setActivePdfFooterSettings = (settings = {}) => {
   };
 };
 
+let _activePdfHiddenFieldKeys = new Set();
+
+export const setActivePdfHiddenFieldKeys = (keys = []) => {
+  _activePdfHiddenFieldKeys = new Set(Array.isArray(keys) ? keys : []);
+};
+
+const isExportFieldActive = (key) => !_activePdfHiddenFieldKeys.has(key);
+
 export const DEFAULT_MASTER_DATA = {
   surnames: [
     "Baria",
@@ -1971,66 +1979,91 @@ const buildBilingualProfileRows = (p, customFields = [], supportTables = [], mas
   const villageGu = guF.nativeVillage || lookupMasterGu(masterTables, "nativeVillages", p.nativeVillage);
   const mosalSurGu = guF.mosalSurname || lookupMasterGu(masterTables, "surnames", p.mosalSurname);
   const mosalVilGu = guF.mosalVillage || lookupMasterGu(masterTables, "nativeVillages", p.mosalVillage);
-  const mosalEn = p.mosal || [p.mosalSurname, p.mosalVillage ? `(${p.mosalVillage})` : ""].filter(Boolean).join(" ");
+  const showMosalSur = isExportFieldActive("mosalSurname");
+  const showMosalVil = isExportFieldActive("mosalVillage");
+  const showMosal = showMosalSur || showMosalVil;
+  const mosalEn =
+    [showMosalSur ? p.mosalSurname : "", showMosalVil && p.mosalVillage ? `(${p.mosalVillage})` : ""]
+      .filter(Boolean)
+      .join(" ") || (showMosal ? p.mosal || "" : "");
   const mosalGu =
     guF.mosal ||
-    [mosalSurGu || p.mosalSurname, mosalVilGu ? `(${mosalVilGu})` : ""].filter(Boolean).join(" ");
+    [showMosalSur ? (mosalSurGu || p.mosalSurname) : "", showMosalVil && (mosalVilGu || p.mosalVillage) ? `(${mosalVilGu || p.mosalVillage})` : ""]
+      .filter(Boolean)
+      .join(" ");
   const gotraGu = guF.gotra || lookupMasterGu(masterTables, "gotras", p.gotra);
   const eduGu = guF.education || lookupMasterGu(masterTables, "educations", p.education);
   const occGu = guF.occupation || lookupMasterGu(masterTables, "occupations", p.occupation);
   const incGu = guF.income || lookupMasterGu(masterTables, "incomes", p.income);
   const managedGu = guF.managedBy || lookupMasterGu(masterTables, "managedBys", p.managedBy);
 
+  const isMeaningfulExportVal = (val) => {
+    const s = String(val || "").trim();
+    if (!s || s === "-" || s === "- / -" || /^n\/?a$/i.test(s)) return false;
+    return true;
+  };
+  const showFather = isExportFieldActive("fatherName") || (isExportFieldActive("fullName") && isMeaningfulExportVal(p.middleName || p.fatherName));
+  const showMother = isExportFieldActive("motherName") || (isExportFieldActive("fullName") && isMeaningfulExportVal(p.motherFirstName || p.motherName));
+  const nriSuffix = isExportFieldActive("isNri") && p.isNri ? " (NRI)" : "";
+
   const rows = [
-    ["Full Name / પૂરું નામ", combineEnGu(p.fullName, guF.fullName)],
-    ["Surname / અટક", combineEnGu(p.surname, surnameGu)],
-    ["Gender / લિંગ", combineEnGu(p.gender, genderGu)],
-    ["DOB & Age / જન્મ તારીખ અને ઉંમર", `${p.dob || "-"} (${age} Yrs / ${age} વર્ષ)`],
-    ["Height / ઊંચાઈ", combineEnGu(p.height, heightGu)],
-    ["Marital Status / વૈવાહિક સ્થિતિ", combineEnGu(p.maritalStatus, maritalGu)],
-    ["Diet / આહાર", combineEnGu(p.diet, dietGu)],
-    [
-      "Current City / હાલનું શહેર",
-      combineEnGu(`${p.city || "-"}${p.isNri ? " (NRI)" : ""}`, cityGu ? `${cityGu}${p.isNri ? " (NRI)" : ""}` : "")
-    ],
-    ...(p.currentAddress || guF.currentAddress
+    ...(isExportFieldActive("fullName") ? [["Full Name / પૂરું નામ", combineEnGu(p.fullName, guF.fullName)]] : []),
+    ...(isExportFieldActive("surname") || isExportFieldActive("fullName") ? [["Surname / અટક", combineEnGu(p.surname, surnameGu)]] : []),
+    ...(isExportFieldActive("gender") ? [["Gender / લિંગ", combineEnGu(p.gender, genderGu)]] : []),
+    ...(isExportFieldActive("dob") && p.dob ? [["DOB & Age / જન્મ તારીખ અને ઉંમર", `${p.dob} (${age} Yrs / ${age} વર્ષ)`]] : []),
+    ...(isExportFieldActive("height") ? [["Height / ઊંચાઈ", combineEnGu(p.height, heightGu)]] : []),
+    ...(isExportFieldActive("maritalStatus") ? [["Marital Status / વૈવાહિક સ્થિતિ", combineEnGu(p.maritalStatus, maritalGu)]] : []),
+    ...(isExportFieldActive("diet") ? [["Diet / આહાર", combineEnGu(p.diet, dietGu)]] : []),
+    ...(isExportFieldActive("city") && p.city
+      ? [[
+          "Current City / હાલનું શહેર",
+          combineEnGu(`${p.city}${nriSuffix}`, cityGu ? `${cityGu}${nriSuffix}` : "")
+        ]]
+      : isExportFieldActive("isNri") && p.isNri
+      ? [["NRI Status / વિદેશમાં રહેતા", "Yes (NRI) / હા (NRI)"]]
+      : []),
+    ...(isExportFieldActive("currentAddress") && (p.currentAddress || guF.currentAddress)
       ? [["Residential Address / હાલનું સરનામું", combineEnGu(p.currentAddress, guF.currentAddress)]]
       : []),
-    ["Native Village / મૂળ વતન", combineEnGu(p.nativeVillage, villageGu)],
-    ["Mosal / મોસાળ", combineEnGu(mosalEn, mosalGu)],
-    ["Gotra & Kuldevi / ગોત્ર અને કુળદેવી", combineEnGu(p.gotra, gotraGu)],
-    ["Education / શિક્ષણ", combineEnGu(p.education, eduGu)],
-    ["Occupation / વ્યવસાય", combineEnGu(p.occupation, occGu)],
-    ["Company & Business / કંપની અને ધંધો", combineEnGu(p.company, guF.company)],
-    ["Annual Income / વાર્ષિક આવક", combineEnGu(p.income, incGu)],
-    ["Father Details / પિતાની વિગત", combineEnGu(p.fatherName, guF.fatherName)],
-    ["Mother Details / માતાની વિગત", combineEnGu(p.motherName, guF.motherName)],
-    ["Siblings / ભાઈ-બહેન", combineEnGu(p.siblings, guF.siblings)],
-    ["Managed By / પ્રોફાઇલ સંભાળનાર", combineEnGu(p.managedBy, managedGu)],
-    ["Mobile & WhatsApp / મોબાઇલ", p.mobile || "-"],
-    ...(p.alternateMobile
+    ...(isExportFieldActive("nativeVillage") ? [["Native Village / મૂળ વતન", combineEnGu(p.nativeVillage, villageGu)]] : []),
+    ...(showMosal ? [["Mosal / મોસાળ", combineEnGu(mosalEn, mosalGu)]] : []),
+    ...(isExportFieldActive("gotra") ? [["Gotra & Kuldevi / ગોત્ર અને કુળદેવી", combineEnGu(p.gotra, gotraGu)]] : []),
+    ...(isExportFieldActive("education") ? [["Education / શિક્ષણ", combineEnGu(p.education, eduGu)]] : []),
+    ...(isExportFieldActive("occupation") ? [["Occupation / વ્યવસાય", combineEnGu(p.occupation, occGu)]] : []),
+    ...(isExportFieldActive("company") ? [["Company & Business / કંપની અને ધંધો", combineEnGu(p.company, guF.company)]] : []),
+    ...(isExportFieldActive("income") ? [["Annual Income / વાર્ષિક આવક", combineEnGu(p.income, incGu)]] : []),
+    ...(showFather ? [["Father Details / પિતાની વિગત", combineEnGu(p.fatherName, guF.fatherName)]] : []),
+    ...(showMother ? [["Mother Details / માતાની વિગત", combineEnGu(p.motherName, guF.motherName)]] : []),
+    ...(isExportFieldActive("siblings") ? [["Siblings / ભાઈ-બહેન", combineEnGu(p.siblings, guF.siblings)]] : []),
+    ...(isExportFieldActive("managedBy") ? [["Managed By / પ્રોફાઇલ સંભાળનાર", combineEnGu(p.managedBy, managedGu)]] : []),
+    ...(isExportFieldActive("mobile") ? [["Mobile & WhatsApp / મોબાઇલ", p.mobile || "-"]] : []),
+    ...(isExportFieldActive("alternateMobile") && p.alternateMobile
       ? [[`Alternate Mobile (${p.alternateMobileRelation || "Alt"}) / વૈકલ્પિક મોબાઇલ`, p.alternateMobile]]
       : []),
-    ...(p.email ? [["Email / ઈમેલ", p.email]] : []),
-    ...expanded.map((desc) => {
-      const val = p.customFields?.[desc.key];
-      const display = Array.isArray(val)
-        ? val.join(", ") || "-"
-        : typeof val === "boolean"
-        ? val
-          ? "Yes / હા"
-          : "No / ના"
-        : desc.type === "file" && val
-        ? "File Attached"
-        : val || "-";
-      const lbl =
-        desc.labelGu && desc.labelGu !== desc.labelEn
-          ? `${desc.labelEn || desc.key} / ${desc.labelGu}`
-          : desc.labelEn || desc.key;
-      return [lbl, String(display)];
-    }),
-    ...(p.notes || guF.notes ? [["Additional Notes / વધારાની નોંધ", combineEnGu(p.notes, guF.notes)]] : [])
-  ];
+    ...(isExportFieldActive("email") && p.email ? [["Email / ઈમેલ", p.email]] : []),
+    ...expanded
+      .filter((desc) => isExportFieldActive(desc.key))
+      .map((desc) => {
+        const val = p.customFields?.[desc.key];
+        const display = Array.isArray(val)
+          ? val.join(", ") || "-"
+          : typeof val === "boolean"
+          ? val
+            ? "Yes / હા"
+            : "No / ના"
+          : desc.type === "file" && val
+          ? "File Attached"
+          : val || "-";
+        const lbl =
+          desc.labelGu && desc.labelGu !== desc.labelEn
+            ? `${desc.labelEn || desc.key} / ${desc.labelGu}`
+            : desc.labelEn || desc.key;
+        return [lbl, String(display)];
+      }),
+    ...(isExportFieldActive("notes") && (p.notes || guF.notes)
+      ? [["Additional Notes / વધારાની નોંધ", combineEnGu(p.notes, guF.notes)]]
+      : [])
+  ].filter(([, val]) => isMeaningfulExportVal(val));
 
   return rows;
 };
@@ -2049,75 +2082,99 @@ const buildBilingualBiodataSections = (p, customFields = [], supportTables = [],
   const villageGu = guF.nativeVillage || lookupMasterGu(masterTables, "nativeVillages", p.nativeVillage);
   const mosalSurGu = guF.mosalSurname || lookupMasterGu(masterTables, "surnames", p.mosalSurname);
   const mosalVilGu = guF.mosalVillage || lookupMasterGu(masterTables, "nativeVillages", p.mosalVillage);
-  const mosalEn = p.mosal || [p.mosalSurname, p.mosalVillage ? `(${p.mosalVillage})` : ""].filter(Boolean).join(" ");
+  const showMosalSur = isExportFieldActive("mosalSurname");
+  const showMosalVil = isExportFieldActive("mosalVillage");
+  const showMosal = showMosalSur || showMosalVil;
+  const mosalEn =
+    [showMosalSur ? p.mosalSurname : "", showMosalVil && p.mosalVillage ? `(${p.mosalVillage})` : ""]
+      .filter(Boolean)
+      .join(" ") || (showMosal ? p.mosal || "" : "");
   const mosalGu =
     guF.mosal ||
-    [mosalSurGu || p.mosalSurname, mosalVilGu ? `(${mosalVilGu})` : ""].filter(Boolean).join(" ");
+    [showMosalSur ? (mosalSurGu || p.mosalSurname) : "", showMosalVil && (mosalVilGu || p.mosalVillage) ? `(${mosalVilGu || p.mosalVillage})` : ""]
+      .filter(Boolean)
+      .join(" ");
   const gotraGu = guF.gotra || lookupMasterGu(masterTables, "gotras", p.gotra);
   const eduGu = guF.education || lookupMasterGu(masterTables, "educations", p.education);
   const occGu = guF.occupation || lookupMasterGu(masterTables, "occupations", p.occupation);
   const incGu = guF.income || lookupMasterGu(masterTables, "incomes", p.income);
   const managedGu = guF.managedBy || lookupMasterGu(masterTables, "managedBys", p.managedBy);
 
-  const filterValid = (items) => items.filter(([, val]) => val && String(val).trim() !== "-");
+  const isMeaningfulExportVal = (val) => {
+    const s = String(val || "").trim();
+    if (!s || s === "-" || s === "- / -" || /^n\/?a$/i.test(s)) return false;
+    return true;
+  };
+  const filterValid = (items) => items.filter(([, val]) => isMeaningfulExportVal(val));
+  const showFather = isExportFieldActive("fatherName") || (isExportFieldActive("fullName") && isMeaningfulExportVal(p.middleName || p.fatherName));
+  const showMother = isExportFieldActive("motherName") || (isExportFieldActive("fullName") && isMeaningfulExportVal(p.motherFirstName || p.motherName));
+  const nriSuffix = isExportFieldActive("isNri") && p.isNri ? " (NRI)" : "";
 
-  const customRows = expanded.map((desc) => {
-    const val = p.customFields?.[desc.key];
-    const display = Array.isArray(val)
-      ? val.join(", ") || "-"
-      : typeof val === "boolean"
-      ? val
-        ? "Yes / હા"
-        : "No / ના"
-      : desc.type === "file" && val
-      ? "File Attached"
-      : val || "-";
-    const lbl =
-      desc.labelGu && desc.labelGu !== desc.labelEn
-        ? `${desc.labelGu} (${desc.labelEn || desc.key})`
-        : desc.labelEn || desc.key;
-    return [lbl, formatOtherPrefixForExport(display) || "-"];
-  });
+  const customRows = expanded
+    .filter((desc) => isExportFieldActive(desc.key))
+    .map((desc) => {
+      const val = p.customFields?.[desc.key];
+      const display = Array.isArray(val)
+        ? val.join(", ") || "-"
+        : typeof val === "boolean"
+        ? val
+          ? "Yes / હા"
+          : "No / ના"
+        : desc.type === "file" && val
+        ? "File Attached"
+        : val || "-";
+      const lbl =
+        desc.labelGu && desc.labelGu !== desc.labelEn
+          ? `${desc.labelGu} (${desc.labelEn || desc.key})`
+          : desc.labelEn || desc.key;
+      return [lbl, formatOtherPrefixForExport(display) || "-"];
+    });
 
   const personalRows = filterValid([
-    ["પૂરું નામ (Full Name)", combineEnGu(p.fullName, guF.fullName)],
-    ["અટક (Surname)", combineEnGu(p.surname, surnameGu)],
-    ["લિંગ (Gender)", combineEnGu(p.gender, genderGu)],
-    ["જન્મ તારીખ (DOB & Age)", p.dob ? `${p.dob}  (${age} Yrs / ${age} વર્ષ)` : "-"],
-    ["ઊંચાઈ (Height)", combineEnGu(p.height, heightGu)],
-    ["વૈવાહિક સ્થિતિ (Marital)", combineEnGu(p.maritalStatus, maritalGu)],
-    ["આહાર (Diet)", combineEnGu(p.diet, dietGu)],
-    ["શિક્ષણ (Education)", combineEnGu(p.education, eduGu)],
-    ["વ્યવસાય (Occupation)", combineEnGu(p.occupation, occGu)],
-    ["કંપની / ધંધો (Company)", combineEnGu(p.company, guF.company)],
-    ["વાર્ષિક આવક (Income)", combineEnGu(p.income, incGu)],
-    ["ગોત્ર / કુળદેવી (Gotra)", combineEnGu(p.gotra, gotraGu)],
+    ...(isExportFieldActive("fullName") ? [["પૂરું નામ (Full Name)", combineEnGu(p.fullName, guF.fullName)]] : []),
+    ...(isExportFieldActive("surname") || isExportFieldActive("fullName") ? [["અટક (Surname)", combineEnGu(p.surname, surnameGu)]] : []),
+    ...(isExportFieldActive("gender") ? [["લિંગ (Gender)", combineEnGu(p.gender, genderGu)]] : []),
+    ...(isExportFieldActive("dob") && p.dob ? [["જન્મ તારીખ (DOB & Age)", `${p.dob}  (${age} Yrs / ${age} વર્ષ)`]] : []),
+    ...(isExportFieldActive("height") ? [["ઊંચાઈ (Height)", combineEnGu(p.height, heightGu)]] : []),
+    ...(isExportFieldActive("maritalStatus") ? [["વૈવાહિક સ્થિતિ (Marital)", combineEnGu(p.maritalStatus, maritalGu)]] : []),
+    ...(isExportFieldActive("diet") ? [["આહાર (Diet)", combineEnGu(p.diet, dietGu)]] : []),
+    ...(isExportFieldActive("education") ? [["શિક્ષણ (Education)", combineEnGu(p.education, eduGu)]] : []),
+    ...(isExportFieldActive("occupation") ? [["વ્યવસાય (Occupation)", combineEnGu(p.occupation, occGu)]] : []),
+    ...(isExportFieldActive("company") ? [["કંપની / ધંધો (Company)", combineEnGu(p.company, guF.company)]] : []),
+    ...(isExportFieldActive("income") ? [["વાર્ષિક આવક (Income)", combineEnGu(p.income, incGu)]] : []),
+    ...(isExportFieldActive("gotra") ? [["ગોત્ર / કુળદેવી (Gotra)", combineEnGu(p.gotra, gotraGu)]] : []),
     ...customRows
   ]);
 
   const familyRows = filterValid([
-    ["પિતા (Father)", combineEnGu(p.fatherName, guF.fatherName)],
-    ["માતા (Mother)", combineEnGu(p.motherName, guF.motherName)],
-    ["ભાઈ / બહેન (Siblings)", combineEnGu(p.siblings, guF.siblings)],
-    ["મૂળ વતન (Native Village)", combineEnGu(p.nativeVillage, villageGu)],
-    ["મોસાળ (Mosal)", combineEnGu(mosalEn, mosalGu)]
+    ...(showFather ? [["પિતા (Father)", combineEnGu(p.fatherName, guF.fatherName)]] : []),
+    ...(showMother ? [["માતા (Mother)", combineEnGu(p.motherName, guF.motherName)]] : []),
+    ...(isExportFieldActive("siblings") ? [["ભાઈ / બહેન (Siblings)", combineEnGu(p.siblings, guF.siblings)]] : []),
+    ...(isExportFieldActive("nativeVillage") ? [["મૂળ વતન (Native Village)", combineEnGu(p.nativeVillage, villageGu)]] : []),
+    ...(showMosal ? [["મોસાળ (Mosal)", combineEnGu(mosalEn, mosalGu)]] : [])
   ]);
 
   const contactRows = filterValid([
-    [
-      "હાલનું શહેર (Current City)",
-      combineEnGu(`${p.city || "-"}${p.isNri ? " (NRI)" : ""}`, cityGu ? `${cityGu}${p.isNri ? " (NRI)" : ""}` : "")
-    ],
-    ...(p.currentAddress || guF.currentAddress
+    ...(isExportFieldActive("city") && p.city
+      ? [[
+          "હાલનું શહેર (Current City)",
+          combineEnGu(`${p.city}${nriSuffix}`, cityGu ? `${cityGu}${nriSuffix}` : "")
+        ]]
+      : isExportFieldActive("isNri") && p.isNri
+      ? [["NRI / વિદેશમાં રહેતા", "Yes (NRI) / હા (NRI)"]]
+      : []),
+    ...(isExportFieldActive("currentAddress") && (p.currentAddress || guF.currentAddress)
       ? [["હાલનું સરનામું (Address)", combineEnGu(p.currentAddress, guF.currentAddress)]]
       : []),
-    ["સંભાળનાર (Managed By)", combineEnGu(p.managedBy, managedGu)],
-    ["મોબાઇલ (Mobile / WA)", p.mobile || "-"],
-    ...(p.alternateMobile
+    ...(isExportFieldActive("managedBy") ? [["સંભાળનાર (Managed By)", combineEnGu(p.managedBy, managedGu)]] : []),
+    ...(isExportFieldActive("mobile") ? [["મોબાઇલ (Mobile / WA)", p.mobile || "-"]] : []),
+    ...(isExportFieldActive("alternateMobile") && p.alternateMobile
       ? [[`વૈકલ્પિક મોબાઇલ (${p.alternateMobileRelation || "Alt"})`, p.alternateMobile]]
       : []),
-    ...(p.email ? [["ઈમેલ (Email)", p.email]] : []),
-    ...(p.notes || guF.notes ? [["વધારાની નોંધ (Notes)", combineEnGu(p.notes, guF.notes)]] : [])
+    ...(isExportFieldActive("email") && p.email ? [["ઈમેલ (Email)", p.email]] : []),
+    ...(isExportFieldActive("notes") && (p.notes || guF.notes)
+      ? [["વધારાની નોંધ (Notes)", combineEnGu(p.notes, guF.notes)]]
+      : [])
   ]);
 
   return [

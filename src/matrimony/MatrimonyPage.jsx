@@ -24,6 +24,7 @@ import {
   exportProfilesJson,
   exportSingleBiodataPdf,
   setActivePdfFooterSettings,
+  setActivePdfHiddenFieldKeys,
   exportSurnameSummaryExcel,
   findDuplicateProfileByNameCombo,
   generateNextProfileId,
@@ -5030,6 +5031,16 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     }
     return Boolean(activeFieldConfig?.[fieldKey]?.hidden);
   };
+
+  // Keep PDF / Image / WhatsApp biodata exports synced with active (unhidden) fields dynamically
+  useEffect(() => {
+    const allKeys = [
+      ...Object.values(DEFAULT_SECTION_FIELD_ORDER).flat(),
+      ...activeCustomFields.map((f) => f.id)
+    ];
+    const hiddenKeys = allKeys.filter((k) => isFieldHidden(k));
+    setActivePdfHiddenFieldKeys(hiddenKeys);
+  }, [activeFieldConfig, activeMasterTables, activeCustomFields]);
 
   // In Normal Bilingual Form: hide completely for regular users, but keep visible (muted) for Admins so they can 1-click Unhide
   const canShowFieldInBilingualForm = (fieldKey) => isAdmin || !isFieldHidden(fieldKey);
