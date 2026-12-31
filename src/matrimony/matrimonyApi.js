@@ -3,6 +3,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import {
   getStorageConfig,
+  callGoogleDriveScript,
   fbFetchMatrimonyStore,
   fbSaveMatrimonyStore,
   fetchRemoteUrlAsDataUrl,
@@ -112,7 +113,10 @@ export const DEFAULT_MATRIMONY_SETTINGS = {
   paymentNote: "Pay via UPI and enter the 12-digit UTR / Transaction ID below.",
   paymentNoteGu: "UPI દ્વારા ફી ભરીને નીચે ૧૨-અંકનો UTR / ટ્રાન્ઝેક્શન નંબર દાખલ કરો.",
   pdfFooterEnabled: true,
-  pdfFooterText: "Office: C/o. B - 4, Sant Veer Meghmaya Marg, Tulsiwadi, Mahalaxmi, Mumbai - 400034 • Mob. 97692 13507 • E-mail: mmpcwc13507@gmail.com"
+  pdfFooterText: "Office: C/o. B - 4, Sant Veer Meghmaya Marg, Tulsiwadi, Mahalaxmi, Mumbai - 400034 • Mob. 97692 13507 • E-mail: mmpcwc13507@gmail.com",
+  autoEmailBackupEnabled: true,
+  autoEmailBackupOnEdit: true,
+  autoEmailBackupTo: "mmpcwc13507@gmail.com"
 };
 
 let _activePdfFooterSettings = {
@@ -3069,4 +3073,135 @@ export const translateMatrimonyText = async (text, targetLang = "gu", sourceLang
     _matrimonyTranslateCache.set(cacheKey, translated);
   }
   return translated;
+};
+
+// Send instant backup email (HTML summary + re-importable JSON attachment) via Google Apps Script MailApp
+const utf8ToBase64 = (str) => {
+  const bytes = new TextEncoder().encode(String(str || ""));
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+};
+
+const escapeHtmlBasic = (v) =>
+  String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+export const sendSubmissionBackupEmail = async ({
+  profile,
+  eventType = "new",
+  recipientEmail = "",
+  customFields = [],
+  supportTables = [],
+  masterTables = {}
+} = {}) => {
+  try {
+    const cfg = getStorageConfig();
+    const scriptUrl = String(cfg?.gdriveScriptUrl || "").trim();
+    const to = String(recipientEmail || DEFAULT_MATRIMONY_SETTINGS.autoEmailBackupTo || "").trim();
+    if (!scriptUrl) {
+      return { ok: false, error: "Google Drive Script URL is not configured in Storage Routing." };
+    }
+    if (!to) {
+      return { ok: false, error: "No recipient email configured." };
+    }
+
+    const isTest = eventType === "test";
+    const p = profile || {};
+    const rows = isTest
+      ? [
+          ["Test Status", "Email Backup Connector is active and working!"],
+          ["Portal", "Mumbai Meghwal Panchayat (CWC) — Community Matrimony"],
+          ["Timestamp", new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })]
+        ]
+      : buildBilingualProfileRows(p, customFields, supportTables, masterTables);
+
+    const badgeText = isTest
+      ? "TEST EMAIL BACKUP"
+      : eventType === "edit"
+      ? "CANDIDATE EDIT LINK UPDATE"
+      : "NEW BIODATA SUBMISSION";
+    const pid = p.profileId || "TEST";
+    const name = p.fullName || p.surname || "Candidate";
+    const subject = isTest
+      ? "[MMP-CWC Matrimony] Test Email Backup — Connection Verified"
+      : `[MMP-CWC Matrimony] ${eventType === "edit" ? "Updated" : "New"} Biodata Backup: ${pid} — ${name}`;
+
+    const textLines = [
+      `MUMBAI MEGHWAL PANCHAYAT (CWC) — MATRIMONY BACKUP`,
+      `Event: ${badgeText}`,
+      `Profile ID: ${pid}`,
+      `Time: ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}`,
+      `----------------------------------------`,
+      ...rows.map(([k, v]) => `${k}: ${v}`),
+      ...(p.photo ? [`Photo URL: ${p.photo}`] : []),
+      `----------------------------------------`,
+      `JSON backup file is attached (can be re-imported directly in Admin -> Upload Excel / CSV / JSON).`
+    ];
+
+    const htmlRows = rows
+      .map(
+        ([k, v]) =>
+          `<tr><td style="padding:6px 10px;border:1px solid #E2E8F0;background:#F8FAFC;font-weight:700;color:#0F172A;width:36%;">${escapeHtmlBasic(
+            k
+          )}</td><td style="padding:6px 10px;border:1px solid #E2E8F0;color:#1E293B;">${escapeHtmlBasic(v)}</td></tr>`
+      )
+      .join("");
+
+    const htmlBody = `
+      <div style="font-family:Segoe UI,Arial,sans-serif;max-width:680px;margin:0 auto;border:1px solid #CBD5E1;border-radius:10px;overflow:hidden;">
+        <div style="background:#083344;color:#FFFFFF;padding:14px 18px;border-bottom:4px solid #F59E0B;">
+          <div style="font-size:12px;color:#FDE68A;font-weight:700;letter-spacing:0.5px;">MUMBAI MEGHWAL PANCHAYAT (CWC) • MATRIMONY BACKUP</div>
+          <div style="font-size:18px;font-weight:800;margin-top:4px;">${escapeHtmlBasic(badgeText)} — ${escapeHtmlBasic(pid)}</div>
+        </div>
+        <div style="padding:16px 18px;background:#FFFFFF;">
+          <table style="width:100%;border-collapse:collapse;font-size:13px;">${htmlRows}</table>
+          ${
+            p.photo
+              ? `<p style="margin-top:12px;font-size:12px;"><strong>Profile Photo:</strong> <a href="${escapeHtmlBasic(
+                  p.photo
+                )}" target="_blank">${escapeHtmlBasic(p.photo)}</a></p>`
+              : ""
+          }
+          <p style="margin-top:14px;font-size:12px;color:#64748B;">
+            📎 A backup JSON file is attached to this email. You can restore this entry anytime using <strong>Admin: All Profiles → Upload Excel / CSV / JSON</strong>.
+          </p>
+        </div>
+      </div>
+    `;
+
+    const backupPayload = isTest
+      ? null
+      : {
+          exportedAt: new Date().toISOString(),
+          source: "MMP-CWC Matrimony Instant Submission Backup",
+          eventType,
+          profiles: [p]
+        };
+
+    const res = await callGoogleDriveScript(scriptUrl, {
+      action: "sendEmail",
+      to,
+      subject,
+      textBody: textLines.join("\n"),
+      htmlBody,
+      ...(backupPayload
+        ? {
+            attachmentName: `${pid}_${String(p.surname || "Biodata").replace(/[^a-zA-Z0-9_-]+/g, "_")}_backup.json`,
+            attachmentMime: "application/json",
+            attachmentBase64: utf8ToBase64(JSON.stringify(backupPayload, null, 2))
+          }
+        : {})
+    });
+
+    if (res?.error) {
+      return { ok: false, error: String(res.error) };
+    }
+    return { ok: true, sentTo: to };
+  } catch (err) {
+    return { ok: false, error: err?.message || "Failed to send backup email." };
+  }
 };

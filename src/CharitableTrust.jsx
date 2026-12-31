@@ -12486,6 +12486,28 @@ function doPost(e) {
       return jsonOut({ success: true, trashedFileId: payload.fileId });
     }
 
+    if (action === "sendEmail") {
+      var toEmail = String(payload.to || "").trim();
+      if (!toEmail) return jsonOut({ error: "Missing recipient email (to)" });
+      var mailOpts = {
+        to: toEmail,
+        subject: String(payload.subject || "Matrimony Biodata Backup"),
+        body: String(payload.textBody || "New matrimony biodata entry received.")
+      };
+      if (payload.htmlBody) mailOpts.htmlBody = String(payload.htmlBody);
+      if (payload.attachmentBase64 && payload.attachmentName) {
+        var attBytes = Utilities.base64Decode(payload.attachmentBase64);
+        var attBlob = Utilities.newBlob(
+          attBytes,
+          payload.attachmentMime || "application/json",
+          String(payload.attachmentName)
+        );
+        mailOpts.attachments = [attBlob];
+      }
+      MailApp.sendEmail(mailOpts);
+      return jsonOut({ success: true, sentTo: toEmail });
+    }
+
     if (action === "cleanFolder") {
       var cFolder = getSubFolder(root, payload.folderName || "Uploads");
       var keepIds = payload.keepFileIds || [];

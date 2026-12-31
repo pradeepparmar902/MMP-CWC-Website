@@ -25,6 +25,7 @@ import {
   exportSingleBiodataPdf,
   setActivePdfFooterSettings,
   setActivePdfHiddenFieldKeys,
+  sendSubmissionBackupEmail,
   exportSurnameSummaryExcel,
   findDuplicateProfileByNameCombo,
   generateNextProfileId,
@@ -1643,6 +1644,8 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     setActivePdfFooterSettings(store?.settings || DEFAULT_MATRIMONY_DATA.settings);
   }, [store?.settings]);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState("");
+  const [testEmailStatus, setTestEmailStatus] = useState("");
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
 
   // Persist language preference
   useEffect(() => {
@@ -2741,6 +2744,20 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       setAdminEditNote("");
       setForm(EMPTY_FORM);
       if (isSelfEdit) {
+        if (
+          updatedSnapshot &&
+          baseStore.settings?.autoEmailBackupEnabled !== false &&
+          baseStore.settings?.autoEmailBackupOnEdit !== false
+        ) {
+          sendSubmissionBackupEmail({
+            profile: updatedSnapshot,
+            eventType: "edit",
+            recipientEmail: baseStore.settings?.autoEmailBackupTo || DEFAULT_MATRIMONY_DATA.settings.autoEmailBackupTo,
+            customFields: activeCustomFields,
+            supportTables: activeSupportTables,
+            masterTables: activeMasterTables
+          }).catch(() => {});
+        }
         try {
           window.history.replaceState(null, "", "#/matrimony");
         } catch {}
@@ -2823,6 +2840,17 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
           : "સર્વર ડેટાબેઝમાં સેવ થઈ શક્યું નથી (નેટવર્ક અથવા સ્ટોરેજ ખામી). કૃપા કરીને ઇન્ટરનેટ તપાસો અને ફરી સબમિટ કરો."
       );
       return;
+    }
+
+    if (baseStore.settings?.autoEmailBackupEnabled !== false) {
+      sendSubmissionBackupEmail({
+        profile: newProfile,
+        eventType: "new",
+        recipientEmail: baseStore.settings?.autoEmailBackupTo || DEFAULT_MATRIMONY_DATA.settings.autoEmailBackupTo,
+        customFields: activeCustomFields,
+        supportTables: activeSupportTables,
+        masterTables: activeMasterTables
+      }).catch(() => {});
     }
 
     setForm(EMPTY_FORM);
@@ -13355,6 +13383,124 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     <button type="submit" className="mat-btn mat-btn-teal" disabled={saving}>
                       💾 Save PDF Footer
                     </button>
+                  </form>
+                </div>
+
+                {/* Instant Email Backup on Biodata Submission Card */}
+                <div className="mat-card" style={{ borderLeft: "4px solid #059669" }}>
+                  <h3 className="mat-card-title">
+                    <span>📧 Instant Email Backup on Biodata Submission</span>
+                    {settingsSavedMsg && (
+                      <span style={{ fontSize: "0.8rem", color: "#15803D", fontWeight: 700 }}>
+                        ✓ {settingsSavedMsg}
+                      </span>
+                    )}
+                  </h3>
+                  <p className="mat-card-sub" style={{ marginBottom: 12 }}>
+                    Whenever a candidate submits a new biodata (or updates via Edit Link), automatically email a formatted summary + re-importable JSON backup file to your Admin Gmail.
+                  </p>
+                  <form onSubmit={handleSaveSettings}>
+                    <div className="mat-switch-row" style={{ marginBottom: 10 }}>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: "0.9rem", color: "#065F46" }}>
+                          Auto-Email Backup on New Submission
+                        </div>
+                        <div style={{ fontSize: "0.78rem", color: "#64748B", marginTop: 2 }}>
+                          {settingsDraft.autoEmailBackupEnabled !== false
+                            ? "Enabled — instant backup email is sent immediately when a biodata is submitted."
+                            : "Disabled — no automatic email will be sent on new submissions."}
+                        </div>
+                      </div>
+                      <label className="mat-switch" title="Toggle instant email backup on new submission">
+                        <input
+                          type="checkbox"
+                          checked={settingsDraft.autoEmailBackupEnabled !== false}
+                          onChange={(e) =>
+                            setSettingsDraft({ ...settingsDraft, autoEmailBackupEnabled: e.target.checked })
+                          }
+                        />
+                        <span className="mat-slider" />
+                      </label>
+                    </div>
+
+                    <div className="mat-switch-row" style={{ marginBottom: 12 }}>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: "0.86rem", color: "#1E3A5F" }}>
+                          Also Email on Candidate Edit Link Updates
+                        </div>
+                        <div style={{ fontSize: "0.76rem", color: "#64748B", marginTop: 2 }}>
+                          Sends an updated backup email when a candidate edits their profile via private Edit Link.
+                        </div>
+                      </div>
+                      <label className="mat-switch" title="Toggle backup email on candidate edit link update">
+                        <input
+                          type="checkbox"
+                          checked={settingsDraft.autoEmailBackupOnEdit !== false}
+                          onChange={(e) =>
+                            setSettingsDraft({ ...settingsDraft, autoEmailBackupOnEdit: e.target.checked })
+                          }
+                        />
+                        <span className="mat-slider" />
+                      </label>
+                    </div>
+
+                    <div className="mat-field" style={{ marginBottom: 12 }}>
+                      <label className="mat-label">Backup Recipient Email(s) (comma-separated for multiple)</label>
+                      <input
+                        type="text"
+                        className="mat-input"
+                        value={
+                          settingsDraft.autoEmailBackupTo !== undefined
+                            ? settingsDraft.autoEmailBackupTo
+                            : DEFAULT_MATRIMONY_DATA.settings.autoEmailBackupTo
+                        }
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, autoEmailBackupTo: e.target.value })
+                        }
+                        placeholder="e.g. mmpcwc13507@gmail.com, admin2@gmail.com"
+                      />
+                    </div>
+
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                      <button type="submit" className="mat-btn mat-btn-teal" disabled={saving}>
+                        💾 Save Email Backup Settings
+                      </button>
+                      <button
+                        type="button"
+                        className="mat-btn mat-btn-outline"
+                        style={{ borderColor: "#059669", color: "#047857", fontWeight: 700 }}
+                        disabled={sendingTestEmail}
+                        onClick={async () => {
+                          setSendingTestEmail(true);
+                          setTestEmailStatus("");
+                          const res = await sendSubmissionBackupEmail({
+                            eventType: "test",
+                            recipientEmail:
+                              settingsDraft.autoEmailBackupTo || DEFAULT_MATRIMONY_DATA.settings.autoEmailBackupTo
+                          });
+                          setSendingTestEmail(false);
+                          if (res.ok) {
+                            setTestEmailStatus(`✅ Test backup email sent to ${res.sentTo}!`);
+                          } else {
+                            setTestEmailStatus(`⚠️ ${res.error}`);
+                          }
+                        }}
+                      >
+                        {sendingTestEmail ? "⏳ Sending..." : "📧 Send Test Email"}
+                      </button>
+                    </div>
+                    {testEmailStatus && (
+                      <div
+                        style={{
+                          marginTop: 10,
+                          fontSize: "0.82rem",
+                          fontWeight: 700,
+                          color: testEmailStatus.startsWith("✅") ? "#15803D" : "#B91C1C"
+                        }}
+                      >
+                        {testEmailStatus}
+                      </div>
+                    )}
                   </form>
                 </div>
 
