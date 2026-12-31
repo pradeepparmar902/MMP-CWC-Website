@@ -1562,6 +1562,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
   const [editingProfileId, setEditingProfileId] = useState(null);
   const [selfEditMode, setSelfEditMode] = useState(false);
   const [selfEditError, setSelfEditError] = useState("");
+  const [selfEditClosed, setSelfEditClosed] = useState(false);
   const selfEditHandledRef = useRef(false);
   const [editingReturnTab, setEditingReturnTab] = useState("adminProfiles");
   const [adminEditNote, setAdminEditNote] = useState("");
@@ -2410,6 +2411,15 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       return;
     }
 
+    if (selfEditClosed && !isAdmin) {
+      setSelfEditError(
+        lang === "gu"
+          ? "🔒 એડિટ વિકલ્પ બંધ છે (Edit option is closed). કૃપા કરીને એડમિનનો સંપર્ક કરો."
+          : "🔒 Edit option is closed — This biodata edit link has been closed by the Admin."
+      );
+      return;
+    }
+
     // Fallback: if Surname was synced/hidden and form.surname is empty, derive from composite Candidate Full Name if present
     let effectiveSurname = String(form.surname || "").trim();
     if (!effectiveSurname && activeFieldConfig?.fullName?.type === "composite") {
@@ -2665,10 +2675,11 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
         if (!liveTarget || !liveTarget.editToken || liveTarget.editLinkEnabled === false) {
           setEditingProfileId(null);
           setSelfEditMode(false);
+          setSelfEditClosed(true);
           setSelfEditError(
             lang === "gu"
-              ? "🔒 આ બાયોડેટા એડિટ લિંક એડમિન દ્વારા બંધ કરવામાં આવી છે. જો તમારે ફેરફાર કરવા હોય તો કૃપા કરીને એડમિનનો સંપર્ક કરો."
-              : "🔒 This biodata edit link has been closed by the Matrimony Admin. Please contact the Admin to reopen it if you need to make changes."
+              ? "🔒 એડિટ વિકલ્પ બંધ છે (Edit option is closed). કૃપા કરીને એડમિનનો સંપર્ક કરો."
+              : "🔒 Edit option is closed — This biodata edit link has been closed by the Admin."
           );
           return;
         }
@@ -3969,6 +3980,7 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
     setEditingProfileId(profile.profileId);
     setSelfEditMode(allowSelfEdit);
     setSelfEditError("");
+    setSelfEditClosed(false);
     setEditingReturnTab(allowSelfEdit ? "register" : activeTab === "register" ? "adminProfiles" : activeTab);
     setAdminEditNote("");
     setSubmittedProfileId("");
@@ -4084,20 +4096,23 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
       if (matched && matched.editToken && String(matched.editToken).trim() === token) {
         if (matched.editLinkEnabled === false) {
           setActiveTab("register");
+          setSelfEditClosed(true);
           setSelfEditError(
             lang === "gu"
-              ? "🔒 આ બાયોડેટા એડિટ લિંક એડમિન દ્વારા બંધ કરવામાં આવી છે. જો તમારે ફેરફાર કરવા હોય તો કૃપા કરીને એડમિનનો સંપર્ક કરો."
-              : "🔒 This biodata edit link has been closed by the Matrimony Admin. Please contact the Admin to reopen it if you need to make changes."
+              ? "🔒 એડિટ વિકલ્પ બંધ છે (Edit option is closed). કૃપા કરીને એડમિનનો સંપર્ક કરો."
+              : "🔒 Edit option is closed — This biodata edit link has been closed by the Admin."
           );
         } else {
+          setSelfEditClosed(false);
           handleStartEditProfile(matched, { allowSelfEdit: true });
         }
       } else {
         setActiveTab("register");
+        setSelfEditClosed(true);
         setSelfEditError(
           lang === "gu"
-            ? "⚠️ આ એડિટ લિંક અમાન્ય અથવા સમાપ્ત થઈ ગઈ છે. કૃપા કરીને એડમિન પાસેથી નવી લિંક મેળવો."
-            : "⚠️ This biodata edit link is invalid or has expired. Please request a fresh edit link from the Matrimony Admin."
+            ? "🔒 એડિટ વિકલ્પ બંધ છે અથવા લિંક અમાન્ય છે (Edit option is closed)."
+            : "🔒 Edit option is closed — This biodata edit link is invalid or closed."
         );
       }
     } catch {
@@ -10711,13 +10726,33 @@ export default function MatrimonyPage({ onBack, lang: propLang, onToggleLang }) 
                     )}
 
                     {formViewMode !== "labels" && (
-                      <button type="submit" className="mat-btn mat-btn-primary" disabled={saving}>
-                        {saving
-                          ? t.submitting
-                          : editingProfileId
-                          ? `💾 ${t.saveChanges}`
-                          : `✅ ${t.submitBiodata}`}
-                      </button>
+                      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                        <button
+                          type="submit"
+                          className="mat-btn mat-btn-primary"
+                          disabled={saving || (selfEditClosed && !isAdmin)}
+                          style={
+                            selfEditClosed && !isAdmin
+                              ? { background: "#94A3B8", borderColor: "#94A3B8", color: "#FFFFFF", cursor: "not-allowed", opacity: 0.75 }
+                              : undefined
+                          }
+                        >
+                          {selfEditClosed && !isAdmin
+                            ? "🔒 Edit option is closed"
+                            : saving
+                            ? t.submitting
+                            : editingProfileId
+                            ? `💾 ${t.saveChanges}`
+                            : `✅ ${t.submitBiodata}`}
+                        </button>
+                        {selfEditClosed && !isAdmin && (
+                          <span style={{ color: "#B91C1C", fontWeight: 700, fontSize: "0.86rem" }}>
+                            {lang === "gu"
+                              ? "🔒 એડિટ વિકલ્પ બંધ છે (Edit option is closed)"
+                              : "🔒 Edit option is closed"}
+                          </span>
+                        )}
+                      </div>
                     )}
                   </form>
                 )}
